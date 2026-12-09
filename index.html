@@ -202,7 +202,8 @@ const ICON = {
   download:'<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
   menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
   refresh:'<path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/>',
-  pin:'<path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>'
+  pin:'<path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  swap:'<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>'
 };
 const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ""}</svg>`;
 
@@ -235,7 +236,7 @@ const TABLES = {
     sort: ["hours_in_stage", -1], prio: prioHours("hours_in_stage"),
     cols: orderCols("hours_in_stage", "Lama di tahap"),
     filters: [["source", "Semua kanal"], ["courier", "Semua kurir"], ["stage", "Semua tahap"]],
-    hint: "Order yang terlalu lama berada di tahap picking, packing, atau siap kirim."
+    hint: "Pesanan pelanggan yang terlalu lama berada di tahap picking, packing, atau siap kirim. Tidak termasuk transfer internal."
   },
   terlambat: {
     title: "Pengiriman Terlambat", icon: "truck", view: "v_late_shipments", pk: ["order_id"],
@@ -243,7 +244,17 @@ const TABLES = {
     sort: ["hours_late", -1], prio: prioHours("hours_late"),
     cols: orderCols("hours_late", "Lewat batas"),
     filters: [["source", "Semua kanal"], ["courier", "Semua kurir"], ["stage", "Semua tahap"]],
-    hint: "Order yang belum dikirim melewati batas waktu sejak tanggal transaksi."
+    hint: "Pesanan pelanggan yang belum dikirim melewati batas waktu sejak tanggal transaksi. Tidak termasuk transfer internal."
+  },
+  transfer: {
+    title: "Transfer Internal", icon: "swap", view: "v_internal_transfers", pk: ["order_id"],
+    select: "order_id,order_no,source,courier,stage,jubelio_status,warehouse,hours_open,ordered_at",
+    sort: ["hours_open", -1], prio: prioHours("hours_open"),
+    cols: [prioCol, C("order_no", "No. Transfer"), C("courier", "Kurir"), C("warehouse", "Gudang asal"),
+      C("stage", "Tahap", { fmt: (v) => STAGE[v] || v }), C("hours_open", "Menunggu", { num: true, fmt: fmtH }),
+      C("ordered_at", "Tgl dibuat", { fmt: fmtDate })],
+    filters: [["stage", "Semua tahap"], ["courier", "Semua kurir"]],
+    hint: "Perpindahan stok antar gudang/toko (kanal INTERNAL, nomor STTB-/ACB-) yang belum diambil atau dikirim. Dipisah dari pesanan pelanggan."
   },
   stok: {
     title: "Stok Menipis & Minus", icon: "box", view: "v_low_stock", pk: ["item_id", "location_id"],
@@ -274,7 +285,7 @@ const TABLES = {
 };
 const NAV = [
   ["ringkasan", "Ringkasan", "home"], ["tertahan", "Order Tertahan", "clock"], ["terlambat", "Pengiriman Terlambat", "truck"],
-  ["stok", "Stok", "box"], ["inbound", "Inbound", "inbox"], ["analisis", "Analisis", "chart"]
+  ["stok", "Stok", "box"], ["inbound", "Inbound", "inbox"], ["transfer", "Transfer Internal", "swap"], ["analisis", "Analisis", "chart"]
 ];
 
 // ---------- state ----------
@@ -291,7 +302,7 @@ async function fetchAll(name) {
     out.push(...data);
     if (data.length < 1000) break;
   }
-  out.forEach((r) => { if ("source" in r) r.source = r.source || "(tanpa kanal)"; if ("courier" in r) r.courier = r.courier || "(tanpa kurir)"; if ("warehouse" in r) r.warehouse = r.warehouse || "(tanpa gudang)"; });
+  out.forEach((r) => { if ("source" in r) r.source = /tokopedia/i.test(r.source || "") ? "TOKOPEDIA" : (r.source || "(tanpa kanal)"); if ("courier" in r) r.courier = r.courier || "(tanpa kurir)"; if ("warehouse" in r) r.warehouse = r.warehouse || "(tanpa gudang)"; });
   return (S.data[name] = out);
 }
 async function loadSummary() {
@@ -344,10 +355,10 @@ function exportCsv(name) {
 const counts = () => {
   const rows = S.summary ? (S.wh ? S.summary.filter((r) => r.warehouse === S.wh) : S.summary) : [];
   const s = (k) => rows.reduce((n, r) => n + (r[k] || 0), 0);
-  return { stuck: s("stuck_orders"), late: s("late_shipments"), low: s("low_stock"), neg: s("negative_stock"), inb: s("inbound_pending") };
+  return { stuck: s("stuck_orders"), late: s("late_shipments"), low: s("low_stock"), neg: s("negative_stock"), inb: s("inbound_pending"), tr: s("internal_transfers") };
 };
 function paintNav() {
-  const c = counts(), m = { tertahan: c.stuck, terlambat: c.late, stok: c.low, inbound: c.inb };
+  const c = counts(), m = { tertahan: c.stuck, terlambat: c.late, stok: c.low, inbound: c.inb, transfer: c.tr };
   $("nav").innerHTML = '<div class="nav-title">Menu</div>' + NAV.map(([id, label, ic]) =>
     `<a href="#${id}" class="${S.page === id ? "on" : ""}">${icon(ic)}<span>${label}</span>${m[id] != null && S.summary ? `<span class="cnt ${id === "terlambat" && m[id] ? "hot" : ""}">${fmtNum(m[id])}</span>` : ""}</a>`).join("");
 }
@@ -399,6 +410,7 @@ function renderHome() {
       ${kpiCard("stok", "mid", "box", "Stok menipis", c.low, "item × gudang")}
       ${kpiCard("stok:neg", "bad", "alert", "Stok minus", c.neg, "perlu dikoreksi")}
       ${kpiCard("inbound", "acc", "inbox", "Inbound belum diterima", c.inb, "PO terbuka / sebagian")}
+      ${kpiCard("transfer", "acc", "swap", "Transfer internal menunggu", c.tr, "antar gudang/toko, belum diambil")}
     </div>
     <div class="prio-strip">
       <span class="chip high"><i></i>Prioritas tinggi: ${fmtNum(pc.high)}</span>
@@ -409,8 +421,8 @@ function renderHome() {
     <div class="grid cols2">
       <div class="panel" style="grid-column:1/-1">
         <h3>Ringkasan per gudang</h3><div class="sub">Urut dari gudang dengan masalah terbanyak. Klik nama gudang untuk menyaring seluruh dashboard.</div>
-        <div class="tablewrap" style="box-shadow:none"><table><thead><tr><th>Gudang</th><th class="num">Tertahan</th><th class="num">Terlambat</th><th class="num">Stok menipis</th><th class="num">Stok minus</th><th class="num">Inbound</th></tr></thead><tbody>
-        ${wrows.map((r) => `<tr><td><a href="#" data-wh="${esc(r.warehouse)}" style="color:var(--acc);font-weight:600;text-decoration:none">${esc(r.warehouse)}</a></td><td class="num">${heat("stuck_orders", r)}</td><td class="num">${heat("late_shipments", r)}</td><td class="num">${heat("low_stock", r)}</td><td class="num">${heat("negative_stock", r)}</td><td class="num">${heat("inbound_pending", r)}</td></tr>`).join("") || '<tr><td colspan="6" class="empty">Belum ada data</td></tr>'}
+        <div class="tablewrap" style="box-shadow:none"><table><thead><tr><th>Gudang</th><th class="num">Tertahan</th><th class="num">Terlambat</th><th class="num">Stok menipis</th><th class="num">Stok minus</th><th class="num">Inbound</th><th class="num">Transfer</th></tr></thead><tbody>
+        ${wrows.map((r) => `<tr><td><a href="#" data-wh="${esc(r.warehouse)}" style="color:var(--acc);font-weight:600;text-decoration:none">${esc(r.warehouse)}</a></td><td class="num">${heat("stuck_orders", r)}</td><td class="num">${heat("late_shipments", r)}</td><td class="num">${heat("low_stock", r)}</td><td class="num">${heat("negative_stock", r)}</td><td class="num">${heat("inbound_pending", r)}</td><td class="num">${heat("internal_transfers", r)}</td></tr>`).join("") || '<tr><td colspan="7" class="empty">Belum ada data</td></tr>'}
         </tbody></table></div>
       </div>
       <div class="panel"><h3>Terlambat paling lama</h3><div class="sub">5 teratas · <a href="#" data-go="terlambat" style="color:var(--acc)">lihat semua</a></div>
@@ -472,7 +484,7 @@ function renderAnalysis() {
       ${bars("Order tertahan per tahap", fmtNum(stuck.length) + " order", stuck, "stage", "tertahan", (x) => STAGE[x] || x)}
       ${bars("Order tertahan per kurir", fmtNum(stuck.length) + " order", stuck, "courier", "tertahan")}
     </div>
-    <div class="note">Catatan: lama tertahan untuk order yang sudah ada sebelum sistem ini berjalan adalah perkiraan dari waktu modifikasi terakhir di Jubelio.</div>`;
+    <div class="note">Hanya pesanan pelanggan; transfer internal (kanal INTERNAL) dipisah di menu Transfer Internal. Kanal Tokopedia digabung. Lama tertahan untuk order yang sudah ada sebelum sistem ini berjalan adalah perkiraan dari waktu modifikasi terakhir di Jubelio.</div>`;
 }
 
 // ---------- navigasi ----------
