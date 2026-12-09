@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Warehouse Monitor</title>
+<script>document.documentElement.dataset.theme = localStorage.getItem("wm-theme") || "dark";</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root {
     --bg:#f3f5f9; --card:#fff; --ink:#0f172a; --mute:#64748b; --line:#e5e9f0; --side:#0f172a; --side2:#1e293b;
@@ -139,6 +142,60 @@
   .err { background:var(--bad-soft); color:var(--bad); padding:14px; border-radius:var(--r); }
   .scrim { display:none; }
 
+  /* ---------- tema (terang / gelap) ---------- */
+  :root { color-scheme:light; --bg:#f4f6fb; --card:#fff; --surface2:#f2f4fa; --ink:#0f172a; --mute:#5b6478; --line:#e5e8f1; --acc:#4f46e5; --acc-soft:#eef0ff;
+    --nav-bg:linear-gradient(180deg,#0f1530 0%,#1b1846 100%); --hdr:#f4f6fbe6; --r:16px;
+    --shadow:0 1px 2px rgba(16,24,40,.04),0 6px 20px -8px rgba(16,24,40,.08); }
+  :root[data-theme="dark"] { color-scheme:dark; --bg:#0b1020; --card:#121a2f; --surface2:#18213b; --ink:#e9edf7; --mute:#a3acc6; --line:#243050; --acc:#818cf8; --acc-soft:#1f2650;
+    --bad:#f87171; --bad-soft:#3b1d27; --mid:#fb923c; --mid-soft:#3b2512; --low:#facc15; --low-soft:#352b0e; --ok:#34d399; --ok-soft:#0f2f25;
+    --nav-bg:linear-gradient(180deg,#0a0f22 0%,#141838 100%); --hdr:#0b1020e6;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px -10px rgba(0,0,0,.5); }
+  body { font-family:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; font-size:13px; -webkit-font-smoothing:antialiased; }
+  aside { background:var(--nav-bg); padding:18px 12px; gap:3px; }
+  .brand { gap:10px; padding:0 6px 16px; margin-bottom:8px; border-bottom:1px solid #ffffff14; }
+  .brand .logo { width:36px; height:36px; border-radius:11px; margin:0; background:linear-gradient(135deg,#6366f1,#a855f7); box-shadow:0 6px 16px -4px #815cf699; }
+  .brand b { display:block; font-size:14px; letter-spacing:-.01em; line-height:1.2; }
+  .brand small { display:block; font-size:11.5px; color:#b9bfd8; font-weight:500; opacity:.8; }
+  .nav-title { font-size:10.5px; color:#6f78a0; font-weight:600; }
+  nav a { position:relative; padding:9px 10px; border-radius:10px; color:#b9bfd8; transition:background .15s,color .15s; }
+  nav a:hover { background:#ffffff0f; color:#fff; }
+  nav a.on { background:linear-gradient(90deg,#6366f159,#8b5cf62e); font-weight:600; }
+  nav a.on::before { content:""; position:absolute; left:-12px; top:8px; bottom:8px; width:3px; border-radius:0 3px 3px 0; background:linear-gradient(#818cf8,#c084fc); }
+  nav a .cnt { background:#ffffff12; color:#cdd2ea; font-variant-numeric:tabular-nums; }
+  nav a.on .cnt { background:#ffffff2e; }
+  nav a .cnt.hot { background:#ef4444; color:#fff; }
+  .side-foot { border-top:1px solid #ffffff14; display:flex; flex-direction:column; gap:10px; padding:12px 6px 0; }
+  .side-foot .btn { justify-content:center; background:#ffffff0f; border-color:#ffffff1a; color:#dfe3f5; box-shadow:none; height:34px; }
+  .side-foot .btn:hover { background:#ffffff1f; }
+  header.top { background:var(--hdr); }
+  h2#ptitle { font-weight:800; letter-spacing:-.02em; }
+  .field, .btn, .pager button, .chip, .burger { background:var(--card); border-color:var(--line); color:var(--ink); box-shadow:0 1px 2px rgba(16,24,40,.04); }
+  .btn:hover, .pager button:hover:not(:disabled) { background:var(--surface2); }
+  .btn.pri { background:linear-gradient(135deg,#4f46e5,#7c3aed); border:0; color:#fff; font-weight:600; box-shadow:0 6px 16px -6px #6346e5b3; }
+  .btn.pri:hover { filter:brightness(1.08); background:linear-gradient(135deg,#4f46e5,#7c3aed); }
+  .field:focus-within { border-color:var(--acc); outline:2px solid color-mix(in srgb,var(--acc) 30%,transparent); }
+  select { background-color:var(--card); border:1px solid var(--line); border-radius:10px; padding:6px 10px; }
+  .field select, .field input { background:transparent; border:0; padding:0; }
+  .kpi, .panel, .login-card, .tablewrap { border-radius:16px; background:var(--card); border-color:var(--line); }
+  .kpi { padding:14px 15px; }
+  .kpi b { font-size:28px; font-weight:800; letter-spacing:-.02em; }
+  .kpi .ico { border-radius:10px; }
+  .t-acc .ico { background:var(--acc-soft); color:var(--acc); }
+  .panel h3 { font-weight:700; letter-spacing:-.01em; }
+  th { background:var(--surface2); color:var(--mute); font-size:11px; font-weight:700; }
+  th, td { padding:9px 12px; border-color:var(--line); }
+  tbody tr:nth-child(2n) td { background:color-mix(in srgb,var(--surface2) 45%,transparent); }
+  tbody tr:hover td { background:var(--acc-soft); }
+  .b-gray { background:var(--surface2); color:var(--mute); }
+  .bar:hover { background:var(--acc-soft); }
+  .bar .bt { background:var(--surface2); }
+  .bar .bt i { background:linear-gradient(90deg,#6366f1,#a855f7); }
+  .btn-google { background:var(--card); border-color:var(--line); color:var(--ink); }
+  #login { background:radial-gradient(1000px 500px at 10% -10%, #6366f133, transparent), radial-gradient(900px 500px at 110% 110%, #a855f726, transparent), var(--bg); }
+  .logo { background:linear-gradient(135deg,#6366f1,#a855f7); box-shadow:0 8px 20px -6px #815cf699; }
+  .btn.sq { width:34px; }
+  .field, .btn { height:36px; }
+
   @media (max-width: 900px) {
     #app { grid-template-columns:1fr; }
     aside { position:fixed; z-index:30; left:0; top:0; width:260px; transform:translateX(-102%); transition:transform .2s; }
@@ -170,10 +227,11 @@
 
 <div id="app" hidden>
   <aside>
-    <div class="brand"><span class="logo" id="brand-logo"></span> Warehouse Monitor</div>
+    <div class="brand"><span class="logo" id="brand-logo"></span><div><b>Warehouse Monitor</b><small>Jubelio WMS</small></div></div>
     <nav id="nav"></nav>
     <div class="side-foot">
       <div class="sync"><span class="dot" id="sync-dot"></span><span id="sync-txt">Sinkron: –</span></div>
+      <button class="btn" id="btn-theme" title="Ganti tema terang/gelap">Ganti tema</button>
     </div>
   </aside>
   <div class="scrim" id="scrim"></div>
@@ -573,6 +631,7 @@ document.addEventListener("click", (e) => {
   if (w) { e.preventDefault(); S.wh = w.dataset.wh; $("wh").value = S.wh; S.pg = 1; return render(); }
   const th = e.target.closest("th[data-s]");
   if (th && TABLES[S.page]) { const k = th.dataset.s, cur = S.sort || TABLES[S.page].sort; S.sort = [k, cur[0] === k ? -cur[1] : 1]; return renderTable(S.page); }
+  if (e.target.closest("#btn-theme")) { const d = document.documentElement, n = d.dataset.theme === "dark" ? "light" : "dark"; d.dataset.theme = n; localStorage.setItem("wm-theme", n); return; }
   if (e.target.closest("#btn-out")) return sb.auth.signOut().then(() => location.reload());
   if (e.target.closest("#nu-add")) {
     const em = $("nu-email").value.trim().toLowerCase();
