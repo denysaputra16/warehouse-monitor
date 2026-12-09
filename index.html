@@ -49,13 +49,26 @@
   .dot { width:9px; height:9px; border-radius:50%; background:#94a3b8; flex:none; }
   .dot.ok { background:#22c55e; box-shadow:0 0 0 3px #22c55e33; } .dot.warn { background:#f59e0b; box-shadow:0 0 0 3px #f59e0b33; } .dot.bad { background:#ef4444; box-shadow:0 0 0 3px #ef444433; }
   .main { min-width:0; display:flex; flex-direction:column; }
-  header.top { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:12px; padding:12px 24px; background:#ffffffcc; backdrop-filter:blur(8px); border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  [hidden] { display:none !important; }
+  header.top { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:16px; padding:0 24px; min-height:64px; background:#ffffffe6; backdrop-filter:blur(8px); border-bottom:1px solid var(--line); }
+  header.top .tools { display:flex; align-items:center; gap:10px; margin-left:auto; }
+  .btn.sq { width:38px; padding:0; justify-content:center; }
+  .btn.sq .ic { width:18px; height:18px; }
+  .acc { display:flex; align-items:center; gap:14px; }
+  .acc .av { width:46px; height:46px; border-radius:50%; background:var(--acc-soft); color:var(--acc); display:grid; place-items:center; font-weight:700; font-size:18px; flex:none; }
+  .acc b { display:block; word-break:break-all; }
+  .acc .mute { color:var(--mute); font-size:13px; margin-top:3px; }
+  .uform { display:flex; gap:10px; flex-wrap:wrap; margin:12px 0; }
+  .uform .field { flex:1 1 220px; }
+  #u-msg { min-height:18px; font-size:13px; color:var(--mute); margin-bottom:8px; }
+  #u-msg.bad { color:var(--bad); }
+  .btn.del { color:var(--bad); }
   .burger { display:none; border:1px solid var(--line); background:#fff; border-radius:10px; padding:7px; }
-  h2#ptitle { margin:0; font-size:18px; margin-right:auto; }
+  h2#ptitle { margin:0; font-size:20px; letter-spacing:-.01em; }
   .field { display:flex; align-items:center; gap:8px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:0 10px; height:38px; }
   .field .ic { color:var(--mute); width:16px; height:16px; }
   .field input, .field select { border:0; outline:0; background:transparent; height:100%; min-width:0; }
-  #q { width:220px; }
+  #q { width:260px; }
   .who { font-size:12px; color:var(--mute); text-align:right; line-height:1.2; }
   .who b { color:var(--ink); display:block; font-size:13px; }
   .btn { border:1px solid var(--line); background:#fff; border-radius:10px; padding:0 12px; height:38px; display:inline-flex; align-items:center; gap:8px; font-weight:600; }
@@ -133,8 +146,10 @@
     body.nav-open .scrim { display:block; position:fixed; inset:0; background:#0f172a66; z-index:20; }
     .burger { display:inline-flex; }
     header.top, main#view { padding-left:14px; padding-right:14px; }
-    #q { width:140px; }
-    .who { display:none; }
+    header.top { flex-wrap:wrap; padding-top:10px; padding-bottom:10px; gap:10px; }
+    header.top .tools { width:100%; margin-left:0; }
+    header.top .tools .field:first-child { flex:1; }
+    #q { width:100%; }
   }
 </style>
 </head>
@@ -166,11 +181,11 @@
     <header class="top">
       <button class="burger" id="burger" aria-label="Menu"></button>
       <h2 id="ptitle"></h2>
-      <label class="field" id="qbox"><span id="q-ic"></span><input id="q" type="search" placeholder="Cari no. order, SKU, nama…"></label>
-      <label class="field" title="Filter gudang"><span id="wh-ic"></span><select id="wh"><option value="">Semua gudang</option></select></label>
-      <button class="btn" id="btn-refresh" title="Muat ulang data"></button>
-      <div class="who"><b id="who-mail"></b><span id="who-role"></span></div>
-      <button class="btn" id="btn-out">Keluar</button>
+      <div class="tools">
+        <label class="field" id="qbox"><span id="q-ic"></span><input id="q" type="search" placeholder="Cari no. order, SKU, nama…"></label>
+        <label class="field" id="whbox" title="Filter gudang"><span id="wh-ic"></span><select id="wh"><option value="">Semua gudang</option></select></label>
+        <button class="btn sq" id="btn-refresh" title="Muat ulang data" aria-label="Muat ulang data"></button>
+      </div>
     </header>
     <main id="view"></main>
   </div>
@@ -204,7 +219,8 @@ const ICON = {
   menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
   refresh:'<path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/>',
   pin:'<path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
-  swap:'<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>'
+  swap:'<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/>'
 };
 const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ""}</svg>`;
 
@@ -288,7 +304,8 @@ const TABLES = {
 };
 const NAV = [
   ["ringkasan", "Ringkasan", "home"], ["tertahan", "Order Tertahan", "clock"], ["terlambat", "Pengiriman Terlambat", "truck"],
-  ["stok", "Stok", "box"], ["inbound", "Inbound", "inbox"], ["transfer", "Transfer Internal", "swap"], ["analisis", "Analisis", "chart"]
+  ["stok", "Stok", "box"], ["inbound", "Inbound", "inbox"], ["transfer", "Transfer Internal", "swap"], ["analisis", "Analisis", "chart"],
+  ["akun", "Akun & Pengguna", "user"]
 ];
 
 // ---------- state ----------
@@ -378,9 +395,11 @@ async function render() {
   $("ptitle").textContent = (NAV.find((n) => n[0] === page) || [0, "Ringkasan"])[1];
   const isTable = !!TABLES[page];
   $("qbox").hidden = !isTable;
+  $("whbox").hidden = page === "akun";
   document.body.classList.remove("nav-open");
   paintNav();
   try {
+    if (page === "akun") { loading(); await renderAccount(); return; }
     if (page === "ringkasan") { loading(); await Promise.all([loadSummary(), fetchAll("tertahan"), fetchAll("terlambat")]); paintNav(); if (S.page === page) renderHome(); return; }
     if (page === "analisis") { loading(); await Promise.all([loadSummary(), fetchAll("tertahan"), fetchAll("terlambat")]); paintNav(); if (S.page === page) renderAnalysis(); return; }
     if (isTable) {
@@ -490,6 +509,49 @@ function renderAnalysis() {
     <div class="note">Hanya pesanan pelanggan; transfer internal (kanal INTERNAL) dipisah di menu Transfer Internal. Kanal Tokopedia digabung. Lama tertahan untuk order yang sudah ada sebelum sistem ini berjalan adalah perkiraan dari waktu modifikasi terakhir di Jubelio.</div>`;
 }
 
+// ---------- akun & pengguna ----------
+const ROLES = [["admin", "Admin"], ["supervisor", "Supervisor"], ["viewer", "Viewer"]];
+const roleOpts = (cur) => ROLES.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${l}</option>`).join("");
+async function renderAccount(msg, bad) {
+  const admin = S.role === "admin";
+  let users = [], uerr = "";
+  if (admin) {
+    const r = await sb.from("app_users").select("email,role,created_at").order("email");
+    users = r.data || []; uerr = r.error ? r.error.message : "";
+  }
+  if (S.page !== "akun") return;
+  const me = (S.email || "").toLowerCase();
+  $("view").innerHTML = `<div class="grid cols2">
+    <div class="panel"><h3>Akun saya</h3><div class="sub">Anda masuk dengan Google.</div>
+      <div class="acc"><div class="av">${esc((S.email || "?")[0].toUpperCase())}</div><div><b>${esc(S.email)}</b><div class="mute">Peran: <span class="badge b-gray">${esc(S.role)}</span></div></div></div>
+      <button class="btn" id="btn-out" style="margin-top:16px">Keluar</button>
+    </div>
+    <div class="panel"><h3>Hak akses</h3><div class="sub">Siapa yang bisa melakukan apa.</div>
+      <div><b>Admin</b> — melihat semua data dan mengelola pengguna.</div>
+      <div style="margin-top:6px"><b>Supervisor</b> — melihat semua data.</div>
+      <div style="margin-top:6px"><b>Viewer</b> — melihat data.</div>
+    </div>
+    ${admin ? `<div class="panel" style="grid-column:1/-1"><h3>Kelola pengguna</h3>
+      <div class="sub">Hanya email yang terdaftar di sini yang bisa masuk ke dashboard.</div>
+      <div class="uform">
+        <label class="field"><input id="nu-email" type="email" placeholder="email@gmail.com" autocomplete="off"></label>
+        <label class="field"><select id="nu-role">${roleOpts("viewer")}</select></label>
+        <button class="btn pri" id="nu-add">Tambah pengguna</button>
+      </div>
+      <div id="u-msg" class="${bad || uerr ? "bad" : ""}">${esc(uerr || msg || "")}</div>
+      <div class="tablewrap"><table><thead><tr><th>Email</th><th>Peran</th><th>Ditambahkan</th><th></th></tr></thead><tbody>
+      ${users.map((u) => { const self = u.email.toLowerCase() === me; return `<tr><td>${esc(u.email)}${self ? ' <span class="badge b-gray">Anda</span>' : ""}</td>
+        <td><select data-ur="${esc(u.email)}" ${self ? "disabled" : ""}>${roleOpts(u.role)}</select></td>
+        <td>${fmtDate(u.created_at)}</td>
+        <td style="text-align:right">${self ? "" : `<button class="btn del" data-ud="${esc(u.email)}">Hapus</button>`}</td></tr>`; }).join("") || '<tr><td colspan="4" class="empty">Belum ada pengguna</td></tr>'}
+      </tbody></table></div></div>` : ""}
+  </div>`;
+}
+async function userAction(fn, okMsg) {
+  const { error } = await fn();
+  return renderAccount(error ? "Gagal: " + error.message : okMsg, !!error);
+}
+
 // ---------- navigasi ----------
 function readHash() {
   const p = (location.hash || "#ringkasan").slice(1).split(":")[0];
@@ -511,6 +573,14 @@ document.addEventListener("click", (e) => {
   if (w) { e.preventDefault(); S.wh = w.dataset.wh; $("wh").value = S.wh; S.pg = 1; return render(); }
   const th = e.target.closest("th[data-s]");
   if (th && TABLES[S.page]) { const k = th.dataset.s, cur = S.sort || TABLES[S.page].sort; S.sort = [k, cur[0] === k ? -cur[1] : 1]; return renderTable(S.page); }
+  if (e.target.closest("#btn-out")) return sb.auth.signOut().then(() => location.reload());
+  if (e.target.closest("#nu-add")) {
+    const em = $("nu-email").value.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return renderAccount("Email tidak valid.", true);
+    return userAction(() => sb.from("app_users").insert({ email: em, role: $("nu-role").value }), "Pengguna ditambahkan: " + em);
+  }
+  const ud = e.target.closest("[data-ud]");
+  if (ud) { if (!confirm("Hapus akses " + ud.dataset.ud + "?")) return; return userAction(() => sb.from("app_users").delete().eq("email", ud.dataset.ud), "Akses dihapus: " + ud.dataset.ud); }
   if (e.target.closest("#btn-csv")) return exportCsv(S.page);
   if (e.target.closest("#prev")) { S.pg--; return renderTable(S.page); }
   if (e.target.closest("#next")) { S.pg++; return renderTable(S.page); }
@@ -519,6 +589,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", (e) => {
   const t = e.target;
   if (t.dataset && t.dataset.f !== undefined) { S.filters[t.dataset.f] = t.value; S.pg = 1; return renderTable(S.page); }
+  if (t.dataset && t.dataset.ur) return userAction(() => sb.from("app_users").update({ role: t.value }).eq("email", t.dataset.ur), "Peran diperbarui: " + t.dataset.ur);
   if (t.id === "extra") { S.extra = t.value; S.pg = 1; return renderTable(S.page); }
   if (t.id === "size") { S.size = Number(t.value); S.pg = 1; return renderTable(S.page); }
 });
@@ -528,7 +599,6 @@ $("wh").addEventListener("change", (e) => { S.wh = e.target.value; S.pg = 1; ren
 $("burger").onclick = () => document.body.classList.toggle("nav-open");
 $("btn-refresh").onclick = () => { S.data = {}; S.summary = null; render(); };
 $("btn-login").onclick = () => sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.href.split("#")[0] } });
-$("btn-out").onclick = async () => { await sb.auth.signOut(); location.reload(); };
 
 // ---------- mulai ----------
 async function boot() {
@@ -545,12 +615,12 @@ async function boot() {
   }
   S.role = role;
   $("login").hidden = true; $("app").hidden = false;
-  $("who-mail").textContent = session.user.email; $("who-role").textContent = role;
+  S.email = session.user.email;
   const [whs, st] = await Promise.all([sb.from("warehouses").select("name").order("name"), sb.from("settings").select("key,value").in("key", ["prio_high_hours", "prio_mid_hours"])]);
   (whs.data || []).forEach((w) => $("wh").add(new Option(w.name, w.name)));
   (st.data || []).forEach((s) => { if (s.key === "prio_high_hours") P.high = Number(s.value); if (s.key === "prio_mid_hours") P.mid = Number(s.value); });
   readHash(); await render();
-  setInterval(() => { S.data = {}; S.summary = null; if (!document.hidden) render(); }, 120000);
+  setInterval(() => { if (S.page === "akun") return; S.data = {}; S.summary = null; if (!document.hidden) render(); }, 120000);
 }
 boot();
 </script>
