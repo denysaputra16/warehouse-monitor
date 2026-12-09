@@ -101,6 +101,7 @@
   tr.p-high td:first-child { box-shadow:inset 4px 0 0 var(--bad); }
   tr.p-mid td:first-child { box-shadow:inset 4px 0 0 var(--mid); }
   tr.p-low td:first-child { box-shadow:inset 4px 0 0 var(--low); }
+  tr.p-wait td:first-child { box-shadow:inset 4px 0 0 #cbd5e1; }
   .badge { display:inline-block; padding:2px 9px; border-radius:999px; font-size:12px; font-weight:700; }
   .b-high { background:var(--bad-soft); color:var(--bad); } .b-mid { background:var(--mid-soft); color:var(--mid); }
   .b-low { background:var(--low-soft); color:var(--low); } .b-ok { background:var(--ok-soft); color:var(--ok); } .b-gray { background:#f1f5f9; color:#475569; }
@@ -209,8 +210,8 @@ const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="cur
 
 const STAGE = { new:"Baru", picking:"Picking", packing:"Packing", ready_to_ship:"Siap kirim", shipped:"Dikirim", done:"Selesai", cancelled:"Batal" };
 const INB = { open:"Terbuka", partial:"Sebagian" };
-const PRIO = { high:["Tinggi","b-high"], mid:["Sedang","b-mid"], low:["Rendah","b-low"] };
-const PRANK = { high:3, mid:2, low:1 };
+const PRIO = { high:["Tinggi","b-high"], mid:["Sedang","b-mid"], low:["Rendah","b-low"], wait:["Menunggu kurir","b-gray"] };
+const PRANK = { high:3, mid:2, low:1, wait:0 };
 let P = { high: 24, mid: 8 };
 
 // ---------- definisi halaman ----------
@@ -249,12 +250,14 @@ const TABLES = {
   transfer: {
     title: "Transfer Internal", icon: "swap", view: "v_internal_transfers", pk: ["order_id"],
     select: "order_id,order_no,source,courier,stage,jubelio_status,warehouse,hours_open,ordered_at",
-    sort: ["hours_open", -1], prio: prioHours("hours_open"),
+    sort: ["hours_open", -1],
+    // Siap kirim + Ambil Sendiri = normal, menunggu jadwal kurir dari PIC (tanpa batas waktu)
+    prio: (r) => r.stage === "ready_to_ship" && /ambil sendiri/i.test(r.courier || "") ? "wait" : prioHours("hours_open")(r),
     cols: [prioCol, C("order_no", "No. Transfer"), C("courier", "Kurir"), C("warehouse", "Gudang asal"),
       C("stage", "Tahap", { fmt: (v) => STAGE[v] || v }), C("hours_open", "Menunggu", { num: true, fmt: fmtH }),
       C("ordered_at", "Tgl dibuat", { fmt: fmtDate })],
     filters: [["stage", "Semua tahap"], ["courier", "Semua kurir"]],
-    hint: "Perpindahan stok antar gudang/toko (kanal INTERNAL, nomor STTB-/ACB-) yang belum diambil atau dikirim. Dipisah dari pesanan pelanggan."
+    hint: "Transfer antar gudang (kanal INTERNAL) yang belum selesai. STTB- = Warehouse ke Store/Event; ACB- = aksesoris dari Warehouse ke Gourmet. Status \"Menunggu kurir\" (Siap kirim + Ambil Sendiri) normal: menunggu jadwal kurir dari PIC, tanpa batas waktu."
   },
   stok: {
     title: "Stok Menipis & Minus", icon: "box", view: "v_low_stock", pk: ["item_id", "location_id"],
