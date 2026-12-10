@@ -1194,6 +1194,11 @@ function pkBeep(ok) {
   if (!ok && navigator.vibrate) navigator.vibrate([120, 60, 120]);
 }
 
+// asal = gudang pengirim di detail STTB Jubelio; tujuan = nama store penerima (shipping_full_name / catatan)
+function pkRoute() {
+  const h = (PK.doc && PK.doc.detail && PK.doc.detail.head) || {};
+  return { from: h.location_name || PK.doc?.warehouse_name || "-", to: h.shipping_full_name || h.note || "-", addr: h.shipping_address || "" };
+}
 // ---- hitung ringkasan dari item + scan ----
 function pkCalc() {
   const scanned = new Map(), boxes = new Map(), boxTot = new Map();
@@ -1320,6 +1325,7 @@ async function pkReopen() {
 function pkSlipHtml() {
   const c = pkCalc(), now = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "long", timeStyle: "short" });
   const byKey = new Map(PK.items.map((i) => [i.key, i]));
+  const rt = pkRoute();
   const shortHtml = PK.short.length ? `<h3>Stok kosong / tidak dikirim</h3><table><thead><tr><th>SKU</th><th>Produk</th><th class="n">Qty STTB</th><th class="n">Dikirim</th><th class="n">Kurang</th></tr></thead><tbody>${PK.short.map((s) => { const it = byKey.get(String(s.sku).toUpperCase()); const sent = c.scanned.get(String(s.sku).toUpperCase()) || 0; return `<tr><td>${esc(s.sku)}</td><td>${esc(it?.name || "")}</td><td class="n">${fmtNum(it?.qty)}</td><td class="n">${fmtNum(sent)}</td><td class="n"><b>${fmtNum(s.qty_short)}</b></td></tr>`; }).join("")}</tbody></table>` : "";
   const boxHtml = c.boxes.map((b) => `<div class="bx"><h4>BOX #${b.no} <span>${fmtNum(b.total)} pcs</span></h4><table><thead><tr><th>SKU</th><th>Produk</th><th class="n">Qty</th></tr></thead><tbody>${b.lines.map((l) => `<tr><td>${esc(l.it?.sku || "")}</td><td>${esc(l.it?.name || "")}</td><td class="n">${fmtNum(l.qty)}</td></tr>`).join("")}</tbody></table></div>`).join("");
   return `<!doctype html><html><head><meta charset="utf-8"><title>Surat Jalan ${esc(PK.no)}</title><style>
@@ -1331,7 +1337,8 @@ function pkSlipHtml() {
   .bx{break-inside:avoid;margin-bottom:12px}.sign{display:flex;gap:30px;margin-top:34px}.sign div{flex:1;text-align:center;border-top:1px solid #111;padding-top:4px}
   @media print{body{margin:8mm}}</style></head><body>
   <div class="top"><div><h1>SURAT JALAN TRANSFER</h1><div>No. STTB: <b>${esc(PK.no)}</b></div></div><div style="text-align:right">Dicetak: ${esc(now)}</div></div>
-  <table class="meta" style="width:auto;border:0"><tr><td style="border:0">Gudang asal</td><td style="border:0">: ${esc(PK.doc?.warehouse_name || "-")}</td></tr>
+  <table class="meta" style="width:auto;border:0"><tr><td style="border:0">Gudang asal</td><td style="border:0">: <b>${esc(rt.from)}</b></td></tr>
+  <tr><td style="border:0">Store tujuan</td><td style="border:0">: <b>${esc(rt.to)}</b></td></tr>${rt.addr ? `<tr><td style="border:0">Alamat tujuan</td><td style="border:0">: ${esc(rt.addr)}</td></tr>` : ""}
   <tr><td style="border:0">Dipacking oleh</td><td style="border:0">: ${esc(PK.sess?.confirmed_by || PK.sess?.created_by || "-")}</td></tr></table>
   <div class="sum"><div><b>${fmtNum(c.boxes.length)}</b>Total box</div><div><b>${fmtNum(c.totScan)}</b>Total pcs dikirim</div><div><b>${fmtNum(c.totQty)}</b>Qty di STTB</div><div><b>${fmtNum(PK.short.reduce((n, s) => n + Number(s.qty_short), 0))}</b>Stok kosong</div></div>
   ${boxHtml}${shortHtml}
@@ -1416,7 +1423,7 @@ function pkPaint() {
   }
   const open = PK.sess.status === "open", c = pkCalc();
   root.innerHTML = `
-  <div class="pk-card"><div class="pk-row" style="justify-content:space-between"><div><div class="sub">No. STTB</div><b style="font-size:18px">${esc(PK.no)}</b> <span class="pk-tag ${open ? "wip" : "ok"}">${open ? "Sedang packing" : "Sudah dikonfirmasi"}</span><div class="sub">Gudang asal: ${esc(PK.doc?.warehouse_name || "-")}</div></div>
+  <div class="pk-card"><div class="pk-row" style="justify-content:space-between"><div><div class="sub">No. STTB</div><b style="font-size:18px">${esc(PK.no)}</b> <span class="pk-tag ${open ? "wip" : "ok"}">${open ? "Sedang packing" : "Sudah dikonfirmasi"}</span><div class="sub">Gudang asal: <b>${esc(pkRoute().from)}</b> &nbsp;→&nbsp; Store tujuan: <b>${esc(pkRoute().to)}</b></div></div>
     <div class="pk-row"><button class="pk-btn" data-pk="reset">← Ganti STTB</button></div></div><div id="pk-prog" style="margin-top:10px">${pkProgressHtml(c)}</div></div>
   ${open ? `<div class="pk-card pk-scan"><h3>Scan produk</h3>
     <div class="pk-row"><label class="pk-lbl">Box aktif</label><button class="pk-btn" data-pk="boxdec">−</button><input id="pk-box" class="pk-in pk-num" type="number" min="1" inputmode="numeric" value="${PK.box}"><button class="pk-btn" data-pk="boxinc">+</button><button class="pk-btn pri" data-pk="boxnew">Box baru</button><span id="pk-boxtot" class="sub"></span></div>
