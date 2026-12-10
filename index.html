@@ -622,7 +622,7 @@ async function stepRows(from, to) {
   if (S.cache[key]) return S.cache[key];
   const out = [];
   for (let o = 0; o < 30000; o += 1000) {
-    let qy = sb.from("v_process_steps").select("step,order_no,start_at,end_at,minutes,day").eq("kind", S.pkind).gte("day", from).lte("day", to);
+    let qy = sb.from("v_process_steps").select("step,order_no,start_at,end_at,minutes,day,qty").eq("kind", S.pkind).gte("day", from).lte("day", to);
     if (S.wh) qy = qy.eq("location_id", Number(S.wh));
     const { data, error } = await qy.order("step").order("order_id").range(o, o + 999);
     if (error) throw new Error(error.message);
@@ -637,26 +637,33 @@ async function renderProd() {
   const [p0, p1] = prevRange();
   const [rows, prev] = await Promise.all([stepRows(S.from, S.to), stepRows(p0, p1)]);
   const vals = (arr, k) => arr.filter((r) => r.step === k).map((r) => Number(r.minutes));
-  const st = psteps().map((s) => { const v = vals(rows, sn(s)); return { ...s, v, cnt: v.length, avg: mean(v), med: quant(v, 0.5), p90: quant(v, 0.9), max: v.length ? Math.max(...v) : null, pavg: mean(vals(prev, sn(s))) }; });
+  const pcsOf = (arr, k) => arr.filter((r) => r.step === k).reduce((n, r) => n + (Number(r.qty) || 0), 0);
+  const st = psteps().map((s) => { const v = vals(rows, sn(s)); return { ...s, v, cnt: v.length, pcs: pcsOf(rows, sn(s)), avg: mean(v), med: quant(v, 0.5), p90: quant(v, 0.9), max: v.length ? Math.max(...v) : null, pavg: mean(vals(prev, sn(s))) }; });
   // rata-rata per hari / per bulan untuk tiap tahap
   const b = buckets([], S.from, S.to, S.per, []);
   const agg = new Map();
-  for (const r of rows) { const key = r.step + "|" + (S.per === "day" ? r.day : monthKey(r.day)); const a = agg.get(key) || { s: 0, n: 0 }; a.s += Number(r.minutes); a.n++; agg.set(key, a); }
-  b.rows = b.keys.map((k) => { const o = {}; psteps().forEach((s) => { const a = agg.get(sn(s) + "|" + k); o["s" + s.k] = a ? a.s / a.n : 0; o["n" + s.k] = a ? a.n : 0; }); return o; });
+  for (const r of rows) { const key = r.step + "|" + (S.per === "day" ? r.day : monthKey(r.day)); const a = agg.get(key) || { s: 0, n: 0, p: 0 }; a.s += Number(r.minutes); a.n++; a.p += Number(r.qty) || 0; agg.set(key, a); }
+  b.rows = b.keys.map((k) => { const o = {}; psteps().forEach((s) => { const a = agg.get(sn(s) + "|" + k); o["s" + s.k] = a ? a.s / a.n : 0; o["n" + s.k] = a ? a.n : 0; o["p" + s.k] = a ? a.p : 0; }); return o; });
   const kindName = S.pkind === "transfer" ? "Transfer STTB/ACB" : "Order marketplace";
   const cmp = (a, p) => { if (a == null || p == null || p <= 0) return ""; const d = Math.round(((a - p) / p) * 100); return d === 0 ? "sama dengan periode sebelumnya" : `${d < 0 ? "lebih cepat" : "lebih lambat"} ${Math.abs(d)}% dari periode sebelumnya`; };
+  const last = st[st.length - 1], lastRows = rows.filter((r) => r.step === sn(last));
+  const noQty = lastRows.filter((r) => r.qty == null).length;
+  const activeDays = new Set(lastRows.map((r) => r.day)).size;
   const measured = st.filter((s) => s.cnt);
   const slow = measured.reduce((m, s) => (!m || s.med > m.med ? s : m), null);
   const tips = [
     slow ? [`Tahap paling lama: <b>${esc(slow.name)}</b>, median <b>${fmtDur(slow.med)}</b> (rata-rata ${fmtDur(slow.avg)}, 9 dari 10 order selesai dalam ${fmtDur(slow.p90)}).`, "warn"] : ["Belum ada order dengan waktu proses terukur pada rentang ini.", "warn"],
     ...st.filter((s) => s.cnt).map((s) => [`${esc(s.name)}: rata-rata <b>${fmtDur(s.avg)}</b> dari ${fmtNum(s.cnt)} order${cmp(s.avg, s.pavg) ? ", " + cmp(s.avg, s.pavg) : ""}.`]),
     ...st.filter((s) => !s.cnt).map((s) => [`${esc(s.name)}: belum ada data pada rentang ini.`, "warn"]),
+    last.cnt ? [`Pcs yang <b>${esc(last.short.toLowerCase())}</b>: <b>${fmtNum(last.pcs)} pcs</b> dari ${fmtNum(last.cnt)} order, rata-rata <b>${fmtNum(Math.round(last.pcs / Math.max(1, activeDays)))} pcs per hari</b> (${activeDays} hari ada pengiriman).${noQty ? ` Qty ${fmtNum(noQty)} order belum terisi, jadi angka pcs bisa lebih kecil.` : ""}`, noQty ? "warn" : ""] : null,
     S.pkind === "transfer" ? ["Pada transfer STTB/ACB, packed = berstatus siap kirim di Jubelio. Transfer langsung berstatus siap kirim, jadi tahap picklist, picked, dan packed tidak dipisah.", "warn"] : null,
     ["Tahap picking, packing, dan kirim dihitung dari perubahan status yang terpantau sejak 9 Des 2026 (selisih beberapa menit; dicek tiap 5 menit). Order yang sudah berada di tahap itu sebelum pemantauan dimulai tidak terhitung.", "warn"],
   ];
   const body = b.keys.map((k, i) => ({ k, r: b.rows[i] })).reverse().map(({ k, r }) =>
     `<tr><td>${esc(b.long(k))}</td>${psteps().map((s) => `<td class="num">${r["n" + s.k] ? fmtDur(r["s" + s.k]) : "–"}</td>`).join("")}</tr>`).join("");
-  const sumBody = st.map((s) => `<tr><td>${esc(s.k + ". " + s.name)}</td><td class="num">${fmtNum(s.cnt)}</td><td class="num"><b>${fmtDur(s.avg)}</b></td><td class="num">${fmtDur(s.med)}</td><td class="num">${fmtDur(s.p90)}</td><td class="num">${fmtDur(s.max)}</td></tr>`).join("");
+  const sumBody = st.map((s) => `<tr><td>${esc(s.k + ". " + s.name)}</td><td class="num">${fmtNum(s.cnt)}</td><td class="num"><b>${fmtDur(s.avg)}</b></td><td class="num">${fmtDur(s.med)}</td><td class="num">${fmtDur(s.p90)}</td><td class="num">${fmtDur(s.max)}</td><td class="num">${fmtNum(s.pcs)}</td></tr>`).join("");
+  const pcsBody = b.keys.map((k, i) => ({ k, r: b.rows[i] })).reverse().map(({ k, r }) =>
+    `<tr><td>${esc(b.long(k))}</td>${psteps().map((s) => `<td class="num">${r["n" + s.k] ? `<b>${fmtNum(r["p" + s.k])}</b> <small style="opacity:.6">(${fmtNum(r["n" + s.k])} order)</small>` : "–"}</td>`).join("")}</tr>`).join("");
   S.prows = rows;
   el.innerHTML = controls() + `
     <section class="grid kpis">
@@ -666,8 +673,12 @@ async function renderProd() {
       ${st.map((s) => `<div class="panel"><h3>${s.k}. ${esc(s.name)}</h3><div class="sub">Rata-rata waktu proses ${bucketName()} (menit) · ${rangeText()} · ${esc(whName())} · ${kindName}.</div>${vbars(b, [{ f: "s" + s.k, l: "Rata-rata (menit)", c: s.c }])}</div>`).join("")}
     </section>
     <section class="grid cols2" style="margin-bottom:14px">
+      <div class="panel"><h3>Performa pcs ${bucketName()}</h3><div class="sub">Jumlah pcs yang selesai di tiap tahap pada hari tahap itu selesai · ${rangeText()} · ${esc(whName())} · ${kindName}.</div>${vbars(b, st.map((s) => ({ f: "p" + s.k, l: s.short + " (pcs)", c: s.c })))}</div>
+      <div class="panel"><h3>Rincian pcs ${bucketName()}</h3><div class="sub">Pcs dan jumlah order yang selesai tiap tahap.</div>${table([firstCol(), ...psteps().map((s) => s.short + " (pcs)")], pcsBody)}</div>
+    </section>
+    <section class="grid cols2" style="margin-bottom:14px">
       <div class="panel"><h3>Poin penting</h3>${insights(tips)}</div>
-      <div class="panel"><h3>Ringkasan per tahap</h3><div class="sub">Rata-rata, median, P90, dan terlama dari semua order pada rentang ini.</div>${table(["Tahap", "Order", "Rata-rata", "Median", "P90", "Terlama"], sumBody)}</div>
+      <div class="panel"><h3>Ringkasan per tahap</h3><div class="sub">Rata-rata, median, P90, dan terlama dari semua order pada rentang ini.</div>${table(["Tahap", "Order", "Rata-rata", "Median", "P90", "Terlama", "Pcs"], sumBody)}</div>
     </section>
     <section class="grid cols2">
       <div class="panel"><h3>Rincian ${bucketName()}</h3><div class="sub">Rata-rata waktu proses tiap tahap.</div>${table([firstCol(), ...psteps().map((s) => s.k + ". " + s.short)], body)}</div>
