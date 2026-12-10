@@ -3,6 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1020">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="WH Monitor">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Warehouse Monitor</title>
 <script>document.documentElement.dataset.theme = localStorage.getItem("wm-theme") || "dark";</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -442,8 +450,12 @@
     header.top { position:sticky; top:0; margin:0; border-radius:0 0 18px 18px; }
     table.stk thead { display:none; } table.stk, table.stk tbody, table.stk tr, table.stk td { display:block; width:100%; }
     table.stk tr { border:1px solid var(--line); border-radius:14px; padding:8px 12px; margin-bottom:8px; background:var(--card); }
-    table.stk td { display:flex; justify-content:space-between; gap:12px; padding:5px 0 !important; border:0 !important; text-align:right !important; }
-    table.stk td::before { content:attr(data-l); color:var(--mute); font-size:12px; font-weight:600; text-align:left; }
+    table.stk td { display:grid; grid-template-columns:minmax(72px,36%) minmax(0,1fr); gap:10px; align-items:start; padding:6px 0 !important; border:0 !important; text-align:right !important; white-space:normal !important; overflow-wrap:anywhere; word-break:break-word; }
+    table.stk td::before { content:attr(data-l); color:var(--mute); font-size:12px; font-weight:600; text-align:left; text-transform:none; letter-spacing:0; }
+    table.stk td .sv { min-width:0; text-align:right; white-space:normal; }
+    .tablewrap:has(table.stk) { max-height:none !important; overflow:visible; border:0; background:none; box-shadow:none; }
+    table.stk thead { display:none; }
+    table.stk td[colspan] { display:block; text-align:center !important; } table.stk td[colspan]::before { display:none; }
     .kpis { grid-template-columns:repeat(2,minmax(0,1fr)) !important; } .tablewrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
   }</style>
 </head>
@@ -470,6 +482,7 @@
       <div class="sync"><span class="dot" id="sync-dot"></span><span id="sync-txt">Sinkron: –</span></div>
       <div class="me" id="me"></div>
       <button class="btn" id="btn-theme" title="Ganti tema terang/gelap">Ganti tema</button>
+      <button class="btn" id="btn-install" hidden>Pasang aplikasi</button>
       <button class="btn" id="btn-out">Keluar</button>
     </div>
   </aside>
@@ -1585,10 +1598,23 @@ function mobStack() {
   document.querySelectorAll("#view table").forEach((tb) => {
     const hs = [...tb.querySelectorAll("thead th")].map((h) => h.textContent.trim());
     if (!hs.length || hs.length > 6 || tb.dataset.stk) return; tb.dataset.stk = "1"; tb.classList.add("stk");
-    tb.querySelectorAll("tbody tr").forEach((tr) => [...tr.children].forEach((td, i) => td.setAttribute("data-l", hs[i] || "")));
+    tb.querySelectorAll("tbody tr").forEach((tr) => [...tr.children].forEach((td, i) => { if (td.hasAttribute("colspan")) return; td.setAttribute("data-l", hs[i] || ""); const w = document.createElement("span"); w.className = "sv"; while (td.firstChild) w.appendChild(td.firstChild); td.appendChild(w); }));
   });
 }
 new MutationObserver(() => mobStack()).observe(document.getElementById("view"), { childList: true, subtree: true });
+// ---------- PWA: pasang ke layar utama ----------
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => {});
+let installEv = null;
+const isStandalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEv = e; const b = $("btn-install"); if (b) b.hidden = false; });
+window.addEventListener("appinstalled", () => { installEv = null; const b = $("btn-install"); if (b) b.hidden = true; });
+document.addEventListener("click", async (e) => {
+  if (!e.target.closest("#btn-install")) return;
+  if (installEv) { installEv.prompt(); await installEv.userChoice; installEv = null; $("btn-install").hidden = true; }
+  else alert("Di iPhone/iPad: buka lewat Safari, ketuk tombol Bagikan, lalu pilih 'Tambah ke Layar Utama'.");
+});
+if (isIOS && !isStandalone()) { const b = document.getElementById("btn-install"); if (b) b.hidden = false; }
 // ---------- mulai ----------
 async function boot() {
   $("login-logo").innerHTML = icon("box"); $("brand-logo").innerHTML = icon("box");
