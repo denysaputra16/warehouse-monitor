@@ -528,6 +528,7 @@ const GLOSS = {
   bin: [["Bin", "satu lokasi rak penyimpanan, ditandai kode seperti A2-R1-B1-BIN1."], ["Qty / kapasitas", "dalam pcs. Kapasitas = jumlah pcs maksimal yang dianjurkan untuk satu bin."], ["Over / Penuh / Under / Kosong", "over = isi melebihi kapasitas; penuh = tepat kapasitas; under = terisi tapi di bawah kapasitas; kosong = tidak ada isi."], ["Utilisasi", "total pcs dibagi total kapasitas (pcs)."]]
 };
 GLOSS.user = [["Manpower", "jumlah user berbeda yang tercatat melakukan picking atau packing pada hari itu (satu orang yang melakukan keduanya dihitung satu). Nama diambil dari Jubelio selama order berada di status picking/packing dan dicatat tiap 5 menit, jadi hanya tersedia sejak pencatatan dimulai (10 Des 2026)."], ["Pcs per hari / jam / bulan per manpower", "pilih satuannya lewat tombol di atas bagian manpower. Per hari: pcs di-packing dibagi jumlah user pada hari itu. Per jam: dibagi jumlah jam aktif seluruh user (jam aktif = jam WIB yang ada order tercatat atas nama user itu). Per bulan: pcs sebulan dibagi jumlah user pada bulan itu. Pcs per picker = pcs di-pick dibagi jumlah picker; pcs per packer = pcs di-packing dibagi jumlah packer."], ["Jam aktif", "jumlah jam (WIB) yang ada order tercatat atas nama user itu. Jam istirahat atau menganggur tanpa order tidak terhitung, dan satu order pun dihitung satu jam penuh."], ["Cakupan", "hanya order marketplace. Transfer STTB/ACB tidak dihitung. Pcs diambil dari total qty tiap order."]];
+GLOSS.userin = [["Receiving", "dokumen penerimaan barang (PO, transfer masuk, retur). Dihitung atas nama pembuat dokumen pada tanggal terima; pcs = qty diterima."], ["Putaway", "dokumen penempatan barang ke bin. Dihitung atas nama staf putaway pada tanggal dokumen selesai; pcs = qty yang sudah ditempatkan."], ["Manpower", "jumlah user berbeda yang tercatat melakukan receiving atau putaway pada hari itu (satu orang yang melakukan keduanya dihitung satu)."], ["Pcs per hari / jam / bulan per manpower", "total pcs diterima ditambah pcs ditempatkan, dibagi jumlah manpower (per hari / bulan) atau jam aktif seluruh user (per jam). Jam aktif = jam WIB yang ada dokumen tercatat atas nama user itu."], ["Akun sistem", "akun \"World White Enterprise\" bukan perorangan (kemungkinan proses otomatis, mis. auto putaway) sehingga tidak dihitung sebagai manpower."]];
 const gloss = (k) => `<details class="gloss"><summary>Penjelasan istilah dan satuan</summary><dl>${GLOSS[k].map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl></details>`;
 
 function vbars(s, defs) {
@@ -544,7 +545,7 @@ function vbars(s, defs) {
 const table = (heads, body, firstText = 1) => `<div class="tablewrap scroll"><table><thead><tr>${heads.map((h, i) => `<th class="${i >= firstText ? "num" : ""}">${esc(h)}</th>`).join("")}</tr></thead><tbody>${body || `<tr><td colspan="${heads.length}" class="empty">Belum ada data.</td></tr>`}</tbody></table></div>`;
 
 // Filter: rentang tanggal (dari – sampai) + cara tampil (per hari / per bulan).
-const subtabs = () => S.page === "productivity" ? `<div class="subtabs"><button data-pkind="marketplace" class="${S.pkind === "marketplace" ? "on" : ""}">Order marketplace</button><button data-pkind="transfer" class="${S.pkind === "transfer" ? "on" : ""}">Transfer STTB / ACB</button></div>` : S.page !== "outbound" ? "" : `<div class="subtabs"><button data-osub="ship" class="${S.osub === "ship" ? "on" : ""}">Pengiriman</button><button data-osub="fail" class="${S.osub === "fail" ? "on" : ""}">Order gagal fulfil</button></div>`;
+const subtabs = () => S.page === "userperf" ? `<div class="subtabs"><button data-upsub="out" class="${S.upsub !== "in" ? "on" : ""}">Outbound</button><button data-upsub="in" class="${S.upsub === "in" ? "on" : ""}">Inbound</button></div>` : S.page === "productivity" ? `<div class="subtabs"><button data-pkind="marketplace" class="${S.pkind === "marketplace" ? "on" : ""}">Order marketplace</button><button data-pkind="transfer" class="${S.pkind === "transfer" ? "on" : ""}">Transfer STTB / ACB</button></div>` : S.page !== "outbound" ? "" : `<div class="subtabs"><button data-osub="ship" class="${S.osub === "ship" ? "on" : ""}">Pengiriman</button><button data-osub="fail" class="${S.osub === "fail" ? "on" : ""}">Order gagal fulfil</button></div>`;
 function controls() {
   const t = wibToday();
   const pre = [["7", "7 hari"], ["30", "30 hari"], ["mtd", "Bulan ini"], ["90", "3 bulan"], ["ytd", "Tahun ini"]];
@@ -740,11 +741,13 @@ async function stepRows(from, to) {
 }
 // Manpower (hanya marketplace): nama picker/packer dicatat dari Jubelio (tabel staff_activity)
 async function staffRows(from, to) {
-  const key = `sf:${from}:${to}:${S.wh}`;
+  const inb = S.upsub === "in";
+  const key = `sf:${inb ? "in" : "out"}:${from}:${to}:${S.wh}`;
   if (S.cache[key]) return S.cache[key];
   const out = [];
   for (let o = 0; o < 20000; o += 1000) {
-    let qy = sb.from("v_staff_daily").select("day,staff,role,orders,pcs,orders_noqty,hours").eq("kind", "marketplace").gte("day", from).lte("day", to);
+    let qy = sb.from(inb ? "v_inbound_staff_daily" : "v_staff_daily").select("day,staff,role,orders,pcs,orders_noqty,hours").gte("day", from).lte("day", to);
+    if (!inb) qy = qy.eq("kind", "marketplace");
     if (S.wh) qy = qy.eq("location_id", Number(S.wh));
     const { data, error } = await qy.order("day").order("staff").range(o, o + 999);
     if (error) throw new Error(error.message);
@@ -753,82 +756,100 @@ async function staffRows(from, to) {
   }
   return (S.cache[key] = out);
 }
-function manpowerHtml(sr) {
+// akun sistem/default (bukan orang) tidak dihitung sebagai manpower
+const SYS_USERS = /^world white enterprise$/i;
+const UCFG = {
+  out: { title: "Manpower picking &amp; packing", doc: "Order", headline: "b", headTxt: "pcs di-packing", gl: "user",
+    a: { role: "picker", name: "Picker", pcs: "Pcs picked", past: "di-pick", box: "Performa picker" },
+    b: { role: "packer", name: "Packer", pcs: "Pcs packed", past: "di-packing", box: "Performa packer" },
+    note: "Data nama baru ada sejak pencatatan dimulai (10 Des 2026). Order yang sudah selesai packing sebelum itu tidak punya nama. Hari pertama bisa berisi order sisa hari sebelumnya." },
+  in: { title: "Manpower receiving &amp; putaway", doc: "Dokumen", headline: "sum", headTxt: "pcs diterima + ditempatkan", gl: "userin",
+    a: { role: "receiver", name: "Receiving", pcs: "Pcs diterima", past: "diterima", box: "Performa receiving" },
+    b: { role: "putaway", name: "Putaway", pcs: "Pcs ditempatkan", past: "ditempatkan", box: "Performa putaway" },
+    note: "Receiving dihitung per dokumen penerimaan pada tanggal terima, atas nama pembuat dokumen. Putaway dihitung per dokumen putaway yang selesai, atas nama staf putaway." },
+};function manpowerHtml(sr0) {
+  const C = UCFG[S.upsub === "in" ? "in" : "out"], A = C.a, B = C.b;
+  const sys = sr0.filter((r) => SYS_USERS.test(r.staff)), sr = sr0.filter((r) => !SYS_USERS.test(r.staff));
   const U = S.munit || "day", ul = { day: "hari", hour: "jam", month: "bulan" }[U];
   const seg = `<div class="seg" style="margin-left:auto">${[["day", "Pcs / hari"], ["hour", "Pcs / jam"], ["month", "Pcs / bulan"]].map(([k, l]) => `<button data-munit="${k}" class="${U === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
-  const head = `<div class="sechead"><span>Manpower picking &amp; packing · pcs per ${ul} per manpower</span>${seg}</div>`;
-  if (!sr.length) return `${head}<section class="panel" style="margin-bottom:14px"><div class="sub">Belum ada data manpower pada rentang dan gudang ini. Nama picker dan packer dicatat otomatis dari Jubelio tiap 5 menit sejak 10 Des 2026; hari-hari sebelumnya tidak punya data nama.</div></section>`;
+  const head = `<div class="sechead"><span>${C.title} · pcs per ${ul} per manpower</span>${seg}</div>`;
+  if (!sr.length) return `${head}<section class="panel" style="margin-bottom:14px"><div class="sub">Belum ada data manpower pada rentang dan gudang ini.${S.upsub === "in" ? "" : " Nama picker dan packer dicatat otomatis dari Jubelio tiap 5 menit sejak 10 Des 2026; hari-hari sebelumnya tidak punya data nama."}</div></section>`;
   const bk = (d) => (U === "month" ? monthKey(d) : d);
-  // satuan penyebut: hari/bulan = user berbeda per hari/bulan; jam = jumlah jam aktif tiap user (jam-orang)
   const bks = new Map(), users = new Map();
   let noQty = 0;
   for (const r of sr) {
     const k = bk(r.day), hrs = Number(r.hours) || 0, pcs = Number(r.pcs) || 0, ord = Number(r.orders) || 0;
-    const d = bks.get(k) || { key: k, pkS: new Set(), pcS: new Set(), all: new Set(), hPk: 0, hPc: 0, pcsPick: 0, pcsPack: 0 };
+    const d = bks.get(k) || { key: k, aS: new Set(), bS: new Set(), all: new Set(), hA: 0, hB: 0, pcsA: 0, pcsB: 0 };
     d.all.add(r.staff);
-    if (r.role === "picker") { d.pkS.add(r.staff); d.hPk += hrs; d.pcsPick += pcs; } else { d.pcS.add(r.staff); d.hPc += hrs; d.pcsPack += pcs; }
+    if (r.role === A.role) { d.aS.add(r.staff); d.hA += hrs; d.pcsA += pcs; } else { d.bS.add(r.staff); d.hB += hrs; d.pcsB += pcs; }
     bks.set(k, d);
     noQty += Number(r.orders_noqty) || 0;
     const uk = r.staff + "|" + r.role, u = users.get(uk) || { staff: r.staff, role: r.role, days: new Set(), months: new Set(), hours: 0, orders: 0, pcs: 0 };
     u.days.add(r.day); u.months.add(monthKey(r.day)); u.hours += hrs; u.orders += ord; u.pcs += pcs; users.set(uk, u);
   }
-  const list = [...bks.values()].sort((a, c) => (a.key < c.key ? -1 : 1)).map((d) => {
-    const denPk = U === "hour" ? d.hPk : d.pkS.size, denPc = U === "hour" ? d.hPc : d.pcS.size, denAll = U === "hour" ? d.hPk + d.hPc : d.all.size;
-    return { day: d.key, pk: d.pkS.size, pc: d.pcS.size, mp: d.all.size, hrs: d.hPk + d.hPc, denPk, denPc, denAll, pcsPick: d.pcsPick, pcsPack: d.pcsPack, ppm: denAll ? d.pcsPack / denAll : 0 };
+  const hl = (d) => (C.headline === "b" ? d.pcsB : d.pcsA + d.pcsB);
+  const list = [...bks.values()].sort((x, y) => (x.key < y.key ? -1 : 1)).map((d) => {
+    const denA = U === "hour" ? d.hA : d.aS.size, denB = U === "hour" ? d.hB : d.bS.size, denAll = U === "hour" ? d.hA + d.hB : d.all.size;
+    return { day: d.key, na: d.aS.size, nb: d.bS.size, mp: d.all.size, hrs: d.hA + d.hB, denA, denB, denAll, pcsA: d.pcsA, pcsB: d.pcsB, pcsH: hl(d), ppm: denAll ? hl(d) / denAll : 0 };
   });
-  const sum = (f) => list.reduce((n, r) => n + r[f], 0), nb = list.length;
+  const sum = (f) => list.reduce((n, r) => n + r[f], 0), nbk = list.length;
   const unitB = U === "month" ? "bulan" : "hari";
-  const avgMp = sum("mp") / nb, ppm = sum("denAll") ? sum("pcsPack") / sum("denAll") : 0;
-  const ppPick = sum("denPk") ? sum("pcsPick") / sum("denPk") : 0, ppPack = sum("denPc") ? sum("pcsPack") / sum("denPc") : 0;
+  const avgMp = sum("mp") / nbk, ppm = sum("denAll") ? sum("pcsH") / sum("denAll") : 0;
+  const ppA = sum("denA") ? sum("pcsA") / sum("denA") : 0, ppB = sum("denB") ? sum("pcsB") / sum("denB") : 0;
   const r1 = (v) => fmtNum(Math.round(v * 10) / 10), nv = (v) => (v >= 10 ? fmtNum(Math.round(v)) : r1(v));
   const b = U === "month"
     ? (() => { const keys = []; for (let k = monthKey(S.from); k <= S.to; k = addMonths(k, 1)) keys.push(k); const m = new Map(list.map((r) => [r.day, r])); return { keys, rows: keys.map((k) => m.get(k) || {}), lbl: lblMonth, long: lblMonth }; })()
     : buckets(list, S.from, S.to, "day", []);
   const bLong = (k) => (U === "month" ? lblMonth(k) : longDay(k));
-  const dayBody = [...list].reverse().map((r) => `<tr><td>${esc(bLong(r.day))}</td><td class="num">${fmtNum(r.pk)}</td><td class="num">${fmtNum(r.pc)}</td><td class="num"><b>${fmtNum(r.mp)}</b></td>${U === "hour" ? `<td class="num">${fmtNum(r.hrs)}</td>` : ""}<td class="num">${fmtNum(r.pcsPick)}</td><td class="num">${fmtNum(r.pcsPack)}</td><td class="num"><b>${nv(r.ppm)}</b></td></tr>`).join("");
+  const dayBody = [...list].reverse().map((r) => `<tr><td>${esc(bLong(r.day))}</td><td class="num">${fmtNum(r.na)}</td><td class="num">${fmtNum(r.nb)}</td><td class="num"><b>${fmtNum(r.mp)}</b></td>${U === "hour" ? `<td class="num">${fmtNum(r.hrs)}</td>` : ""}<td class="num">${fmtNum(r.pcsA)}</td><td class="num">${fmtNum(r.pcsB)}</td><td class="num"><b>${nv(r.ppm)}</b></td></tr>`).join("");
   const ulist = [...users.values()];
-  const roleBox = (role, title) => {
+  const roleBox = (R) => {
     const den = (u) => (U === "hour" ? u.hours : U === "month" ? u.months.size : u.days.size);
-    const arr = ulist.filter((u) => u.role === role && den(u) > 0).map((u) => ({ ...u, nd: den(u), pph: u.pcs / den(u), oph: u.orders / den(u) })).sort((x, y) => y.pph - x.pph);
+    const arr = ulist.filter((u) => u.role === R.role && den(u) > 0).map((u) => ({ ...u, nd: den(u), pph: u.pcs / den(u), oph: u.orders / den(u) })).sort((x, y) => y.pph - x.pph);
     const top = Math.max(1, ...arr.map((u) => u.pph));
     const tp = arr.reduce((n, u) => n + u.pcs, 0), td = arr.reduce((n, u) => n + u.nd, 0);
     const body = arr.map((u, i) => `<tr><td class="num">${i + 1}</td><td>${esc(u.staff)}</td><td class="num">${fmtNum(u.days.size)}</td><td class="num">${fmtNum(u.hours)}</td><td class="num">${fmtNum(u.orders)}</td><td class="num">${fmtNum(u.pcs)}</td><td class="num"><b>${nv(u.pph)}</b></td><td class="num">${nv(u.oph)}</td><td style="min-width:90px"><span class="bar-sm" style="width:${Math.max(3, Math.round((u.pph / top) * 90))}px"></span></td></tr>`).join("");
-    return `<div class="panel"><h3>${title}</h3><div class="sub">${arr.length ? `${fmtNum(arr.length)} user · rata-rata <b>${nv(td ? tp / td : 0)} pcs per ${ul}</b> per user. Diurutkan dari tertinggi.` : "Belum ada user tercatat pada rentang ini."}</div>${table(["#", "Nama", "Hari aktif", "Jam aktif", "Order", "Pcs", `Pcs/${ul}`, `Order/${ul}`, ""], body, 2)}</div>`;
+    return `<div class="panel"><h3>${R.box}</h3><div class="sub">${arr.length ? `${fmtNum(arr.length)} user · rata-rata <b>${nv(td ? tp / td : 0)} pcs per ${ul}</b> per user. Diurutkan dari tertinggi.` : "Belum ada user tercatat pada rentang ini."}</div>${table(["#", "Nama", "Hari aktif", "Jam aktif", C.doc, "Pcs", `Pcs/${ul}`, `${C.doc}/${ul}`, ""], body, 2)}</div>`;
   };
+  const sysPcs = sys.reduce((n, r) => n + (Number(r.pcs) || 0), 0), sysDocs = sys.reduce((n, r) => n + (Number(r.orders) || 0), 0);
   const tips = [
-    [`Rata-rata <b>${r1(avgMp)} manpower</b> per ${unitB} (${r1(sum("pk") / nb)} picker, ${r1(sum("pc") / nb)} packer) selama ${nb} ${unitB} yang punya data.`],
-    [`Produktivitas: <b>${nv(ppm)} pcs per ${ul} per manpower</b> (pcs di-packing dibagi ${U === "hour" ? "jam aktif seluruh user" : "manpower"}); ${nv(ppPick)} pcs per ${ul} per picker, ${nv(ppPack)} pcs per ${ul} per packer.`],
-    U === "hour" ? ["Jam aktif = jumlah jam (WIB) yang ada order tercatat atas nama user itu; jam istirahat atau menganggur tanpa order tidak terhitung, dan satu order pun dihitung satu jam penuh. Jadi pcs per jam bisa terbaca lebih rendah dari kecepatan kerja sebenarnya.", "warn"] : null,
-    ["Data nama baru ada sejak pencatatan dimulai (10 Des 2026). Order yang sudah selesai packing sebelum itu tidak punya nama. Hari pertama bisa berisi order sisa hari sebelumnya.", "warn"],
+    [`Rata-rata <b>${r1(avgMp)} manpower</b> per ${unitB} (${r1(sum("na") / nbk)} ${A.name.toLowerCase()}, ${r1(sum("nb") / nbk)} ${B.name.toLowerCase()}) selama ${nbk} ${unitB} yang punya data.`],
+    [`Produktivitas: <b>${nv(ppm)} pcs per ${ul} per manpower</b> (${C.headTxt} dibagi ${U === "hour" ? "jam aktif seluruh user" : "manpower"}); ${nv(ppA)} pcs per ${ul} per ${A.name.toLowerCase()}, ${nv(ppB)} pcs per ${ul} per ${B.name.toLowerCase()}.`],
+    U === "hour" ? ["Jam aktif = jumlah jam (WIB) yang ada aktivitas tercatat atas nama user itu; jam istirahat atau menganggur tanpa aktivitas tidak terhitung, dan satu dokumen/order pun dihitung satu jam penuh. Jadi pcs per jam bisa terbaca lebih rendah dari kecepatan kerja sebenarnya.", "warn"] : null,
+    sysDocs ? [`Akun sistem "World White Enterprise" (${fmtNum(sysDocs)} ${C.doc.toLowerCase()}, ${fmtNum(sysPcs)} pcs) tidak dihitung sebagai manpower karena bukan perorangan (kemungkinan proses otomatis).`, "warn"] : null,
+    [C.note, "warn"],
     noQty ? [`Qty ${fmtNum(noQty)} order belum terisi, jadi pcs bisa lebih kecil dari sebenarnya.`, "warn"] : null,
   ];
   return `${head}
     <section class="grid kpis">
-      ${kpi("acc", "chart", `Manpower per ${unitB}`, r1(avgMp), `${r1(sum("pk") / nb)} picker · ${r1(sum("pc") / nb)} packer${U === "hour" ? ` · ${fmtNum(sum("hrs"))} jam aktif` : ""}`, "orang")}
-      ${kpi("ok", "box", `Pcs / ${ul} / manpower`, nv(ppm), `${fmtNum(sum("pcsPack"))} pcs packed · ${nb} ${unitB}`, "pcs")}
-      ${kpi("mid", "check", `Pcs per picker / ${ul}`, nv(ppPick), `${fmtNum(sum("pcsPick"))} pcs di-pick`, "pcs")}
-      ${kpi("low", "out", `Pcs per packer / ${ul}`, nv(ppPack), `${fmtNum(sum("pcsPack"))} pcs di-packing`, "pcs")}
+      ${kpi("acc", "chart", `Manpower per ${unitB}`, r1(avgMp), `${r1(sum("na") / nbk)} ${A.name.toLowerCase()} · ${r1(sum("nb") / nbk)} ${B.name.toLowerCase()}${U === "hour" ? ` · ${fmtNum(sum("hrs"))} jam aktif` : ""}`, "orang")}
+      ${kpi("ok", "box", `Pcs / ${ul} / manpower`, nv(ppm), `${fmtNum(sum("pcsH"))} ${C.headTxt} · ${nbk} ${unitB}`, "pcs")}
+      ${kpi("mid", "check", `Pcs per ${A.name.toLowerCase()} / ${ul}`, nv(ppA), `${fmtNum(sum("pcsA"))} ${A.pcs.toLowerCase()}`, "pcs")}
+      ${kpi("low", "out", `Pcs per ${B.name.toLowerCase()} / ${ul}`, nv(ppB), `${fmtNum(sum("pcsB"))} ${B.pcs.toLowerCase()}`, "pcs")}
     </section>
     <section class="grid cols2" style="margin-bottom:14px">
-      <div class="panel"><h3>Pcs per ${ul} per manpower</h3><div class="sub">Pcs di-packing dibagi ${U === "hour" ? "jam aktif seluruh user (picking + packing)" : "jumlah user picking + packing"} · ${rangeText()} · ${esc(whName())}.</div>${vbars(b, [{ f: "ppm", l: `Pcs/${ul}/manpower`, c: "c4" }])}</div>
-      <div class="panel"><h3>Jumlah manpower per ${unitB}</h3><div class="sub">User berbeda yang tercatat picking atau packing.</div>${vbars(b, [{ f: "pk", l: "Picker", c: "c1" }, { f: "pc", l: "Packer", c: "c3" }])}</div>
+      <div class="panel"><h3>Pcs per ${ul} per manpower</h3><div class="sub">${C.headTxt} dibagi ${U === "hour" ? "jam aktif seluruh user" : "jumlah user"} · ${rangeText()} · ${esc(whName())}.</div>${vbars(b, [{ f: "ppm", l: `Pcs/${ul}/manpower`, c: "c4" }])}</div>
+      <div class="panel"><h3>Jumlah manpower per ${unitB}</h3><div class="sub">User berbeda yang tercatat ${A.name.toLowerCase()} atau ${B.name.toLowerCase()}.</div>${vbars(b, [{ f: "na", l: A.name, c: "c1" }, { f: "nb", l: B.name, c: "c3" }])}</div>
     </section>
     <section class="grid cols2" style="margin-bottom:14px">
       <div class="panel"><h3>Poin penting manpower</h3>${insights(tips)}</div>
-      <div class="panel"><h3>Rincian per ${unitB}</h3><div class="sub">Jumlah user, pcs, dan pcs per ${ul} per manpower.</div>${table([U === "month" ? "Bulan" : "Tanggal", "Picker", "Packer", "Manpower", ...(U === "hour" ? ["Jam aktif"] : []), "Pcs picked", "Pcs packed", `Pcs/${ul}`], dayBody)}</div>
+      <div class="panel"><h3>Rincian per ${unitB}</h3><div class="sub">Jumlah user, pcs, dan pcs per ${ul} per manpower.</div>${table([U === "month" ? "Bulan" : "Tanggal", A.name, B.name, "Manpower", ...(U === "hour" ? ["Jam aktif"] : []), A.pcs, B.pcs, `Pcs/${ul}`], dayBody)}</div>
     </section>
     <section class="grid cols2" style="margin-bottom:14px">
-      ${roleBox("picker", "Performa picker")}
-      ${roleBox("packer", "Performa packer")}
+      ${roleBox(A)}
+      ${roleBox(B)}
     </section>`;
 }async function renderUserPerf() {
   S.whs = await warehouses();
   const el = $("view"); el.innerHTML = controls() + loading();
   const srows = await staffRows(S.from, S.to);
-  el.innerHTML = controls() + `<div class="pagehead"><p class="lede">Performa picker dan packer pada order marketplace: jumlah manpower, pcs per hari / jam / bulan, dan peringkat tiap user. Nama dicatat otomatis dari Jubelio sejak 10 Des 2026.</p></div>` + manpowerHtml(srows) + gloss("user");
+  const inb = S.upsub === "in";
+  const lede = inb
+    ? "Performa user receiving (pembuat dokumen penerimaan) dan putaway (staf penempatan): jumlah manpower, pcs per hari / jam / bulan, dan peringkat tiap user."
+    : "Performa picker dan packer pada order marketplace: jumlah manpower, pcs per hari / jam / bulan, dan peringkat tiap user. Nama dicatat otomatis dari Jubelio sejak 10 Des 2026.";
+  el.innerHTML = controls() + `<div class="pagehead"><p class="lede">${lede}</p></div>` + manpowerHtml(srows) + gloss(UCFG[inb ? "in" : "out"].gl);
   stampNow();
-}
-async function renderProd() {
+}async function renderProd() {
   S.whs = await warehouses();
   const el = $("view"); el.innerHTML = controls() + loading();
   const [p0, p1] = prevRange();
@@ -1038,6 +1059,8 @@ window.addEventListener("hashchange", () => { readHash(); render(); });
 document.addEventListener("click", (e) => {
   const p = e.target.closest("[data-per]");
   if (p) { S.per = p.dataset.per; return render(); }
+  const us = e.target.closest("[data-upsub]");
+  if (us) { S.upsub = us.dataset.upsub; return render(); }
   const mu = e.target.closest("[data-munit]");
   if (mu) { S.munit = mu.dataset.munit; return render(); }
   const pk = e.target.closest("[data-pkind]");
