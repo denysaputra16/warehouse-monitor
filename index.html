@@ -343,12 +343,13 @@ const ICON = {
   check:'<path d="M5 12l5 5 9-10"/>',
   alert:'<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.01"/>',
   chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  prod:'<path d="M4 18a9 9 0 1116 0"/><path d="M12 18l4-5"/>',
   pin:'<path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>'
 };
 const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ""}</svg>`;
 
-const NAV = [["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["bin", "Bin Location & Kapasitas", "bin"]];
-const S = { osub: "ship", fpg: 1, wh: "", whs: [], sq: "", sk: "cust", spg: 1, page: "outbound", per: "day", from: "", to: "", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "" };
+const NAV = [["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["bin", "Bin Location & Kapasitas", "bin"], ["productivity", "Productivity", "prod"]];
+const S = { pstep: 1, osub: "ship", fpg: 1, wh: "", whs: [], sq: "", sk: "cust", spg: 1, page: "outbound", per: "day", from: "", to: "", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "" };
 
 // ---------- tanggal (WIB) ----------
 const wibToday = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });   // YYYY-MM-DD
@@ -417,6 +418,7 @@ const GLOSS = {
   outbound: [["Order", "satu pesanan pelanggan (satu nomor order). Satu order bisa berisi beberapa barang."], ["pcs / qty", "jumlah unit barang. Contoh: 1 order berisi 3 kaos = 3 pcs."], ["Order terkirim", "jumlah order pada batch pengiriman kurir di rentang tanggal terpilih (satuan: order)."], ["Rata-rata per hari kerja", "order terkirim dibagi jumlah hari yang ada pengirimannya (satuan: order per hari)."], ["Sedang picking / packing / Siap kirim", "jumlah order yang saat ini berada di tahap itu, bukan pcs, dan tidak mengikuti rentang tanggal."], ["Batch", "satu kelompok pengiriman untuk satu kurir pada satu hari (mis. SPX 10/12/26)."]],
   fail: [["Gagal fulfil", "order pelanggan yang tidak bisa dipenuhi gudang: Gagal Picking atau Out Of Stock (stok habis), yang kemudian bergeser menjadi dibatalkan oleh penjual."], ["Out Of Stock", "order berstatus stok kosong, atau dibatalkan dengan alasan stok habis."], ["Gagal Picking", "order yang dibatalkan saat picking (barang tidak ditemukan/rusak)."], ["Cancel by seller (lainnya)", "dibatalkan oleh penjual dengan alasan lain, mis. penjual meminta pembatalan atau tidak mengirim."], ["Dampak (%)", "jumlah order gagal fulfil dibagi total order pada tanggal order yang sama dalam rentang terpilih (transfer internal tidak dihitung). Satuan: order."], ["Catatan", "alasan batal pembeli (salah warna/ukuran, berubah pikiran, belum bayar) tidak dihitung sebagai gagal fulfil."]],
   inbound: [["Dokumen", "satu dokumen penerimaan barang (receiving). Satu dokumen bisa berisi banyak barang."], ["Qty / pcs", "jumlah unit barang yang diterima atau ditempatkan."], ["Putaway", "penempatan barang yang sudah diterima ke bin/rak. Persentase = pcs ditempatkan dibagi pcs diterima."], ["Backlog putaway", "jumlah dokumen (bukan pcs) yang penempatannya belum 100%; pcs belum ditempatkan tertera di keterangan kartu."]],
+  prod: [["Waktu proses", "selisih waktu antar dua tahap untuk satu order, dihitung per order lalu dirata-rata. Satuan: menit, jam (j), atau hari (h)."], ["Order dibuat → masuk picklist", "dari order dibuat di marketplace/Jubelio sampai order masuk picklist (status berubah ke picking). Termasuk waktu menunggu sebelum gudang memproses."], ["Picklist dibuat → picked", "dari order masuk picklist sampai selesai di-pick (status berubah ke packing)."], ["Picked → packed", "dari selesai picking sampai selesai packing (status siap kirim)."], ["Packed → shipped", "dari siap kirim sampai diserahkan ke kurir (waktu kirim pada batch pengiriman)."], ["Median / P90", "median = nilai tengah (separuh order lebih cepat, separuh lebih lambat). P90 = 9 dari 10 order selesai dalam waktu ini atau lebih cepat; berguna untuk melihat order yang lambat."], ["Catatan data", "tahap picking, packing dan siap kirim dihitung dari perubahan status yang terpantau sistem sejak 9 Des 2026 (akurasi sekitar jadwal sync, ±10 menit). Order yang sudah berada di tahap itu sebelum pemantauan dimulai tidak ikut dihitung. Transfer internal tidak dihitung."]],
   bin: [["Bin", "satu lokasi rak penyimpanan, ditandai kode seperti A2-R1-B1-BIN1."], ["Qty / kapasitas", "dalam pcs. Kapasitas = jumlah pcs maksimal yang dianjurkan untuk satu bin."], ["Over / Penuh / Under / Kosong", "over = isi melebihi kapasitas; penuh = tepat kapasitas; under = terisi tapi di bawah kapasitas; kosong = tidak ada isi."], ["Utilisasi", "total pcs dibagi total kapasitas (pcs)."]]
 };
 const gloss = (k) => `<details class="gloss"><summary>Penjelasan istilah dan satuan</summary><dl>${GLOSS[k].map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl></details>`;
@@ -435,7 +437,7 @@ function vbars(s, defs) {
 const table = (heads, body, firstText = 1) => `<div class="tablewrap scroll"><table><thead><tr>${heads.map((h, i) => `<th class="${i >= firstText ? "num" : ""}">${esc(h)}</th>`).join("")}</tr></thead><tbody>${body || `<tr><td colspan="${heads.length}" class="empty">Belum ada data.</td></tr>`}</tbody></table></div>`;
 
 // Filter: rentang tanggal (dari – sampai) + cara tampil (per hari / per bulan).
-const subtabs = () => S.page !== "outbound" ? "" : `<div class="subtabs"><button data-osub="ship" class="${S.osub === "ship" ? "on" : ""}">Pengiriman</button><button data-osub="fail" class="${S.osub === "fail" ? "on" : ""}">Order gagal fulfil</button></div>`;
+const subtabs = () => S.page === "productivity" ? '<div class="subtabs"><button class="on">Analisa kecepatan proses</button></div>' : S.page !== "outbound" ? "" : `<div class="subtabs"><button data-osub="ship" class="${S.osub === "ship" ? "on" : ""}">Pengiriman</button><button data-osub="fail" class="${S.osub === "fail" ? "on" : ""}">Order gagal fulfil</button></div>`;
 function controls() {
   const t = wibToday();
   const pre = [["7", "7 hari"], ["30", "30 hari"], ["mtd", "Bulan ini"], ["90", "3 bulan"], ["ytd", "Tahun ini"]];
@@ -598,6 +600,81 @@ function renderFailList() {
   box.innerHTML = table(["No. order", "Kanal", "Tgl order", "Jenis", "Alasan", "Status"], body, 9) +
     `<div class="pager"><span>${fmtNum(list.length)} order</span><button id="fprev" ${S.fpg <= 1 ? "disabled" : ""}>‹ Sebelumnya</button><span>Hal ${S.fpg} / ${pages}</span><button id="fnext" ${S.fpg >= pages ? "disabled" : ""}>Berikutnya ›</button></div>`;
 }
+// ---------- Productivity: kecepatan proses ----------
+const PSTEPS = [
+  { k: 1, name: "Order dibuat → masuk picklist", short: "Masuk picklist", c: "c1", tone: "acc", ic: "clock" },
+  { k: 2, name: "Picklist dibuat → picked", short: "Picked", c: "c2", tone: "mid", ic: "check" },
+  { k: 3, name: "Picked → packed", short: "Packed", c: "c3", tone: "mid", ic: "box" },
+  { k: 4, name: "Packed → shipped", short: "Shipped", c: "c4", tone: "low", ic: "out" },
+];
+const fmtDur = (m) => { if (m == null || isNaN(m)) return "–"; m = Math.round(m); if (m < 60) return m + " mnt"; if (m < 1440) return Math.floor(m / 60) + " j " + (m % 60) + " mnt"; return Math.floor(m / 1440) + " h " + Math.round((m % 1440) / 60) + " j"; };
+const quant = (arr, p) => { if (!arr.length) return null; const a = [...arr].sort((x, y) => x - y), i = (a.length - 1) * p, lo = Math.floor(i), hi = Math.ceil(i); return a[lo] + (a[hi] - a[lo]) * (i - lo); };
+const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+async function stepRows(from, to) {
+  const key = `ps:${from}:${to}:${S.wh}`;
+  if (S.cache[key]) return S.cache[key];
+  const out = [];
+  for (let o = 0; o < 30000; o += 1000) {
+    let qy = sb.from("v_process_steps").select("step,order_no,start_at,end_at,minutes,day").gte("day", from).lte("day", to);
+    if (S.wh) qy = qy.eq("location_id", Number(S.wh));
+    const { data, error } = await qy.order("step").order("order_id").range(o, o + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return (S.cache[key] = out);
+}
+async function renderProd() {
+  S.whs = await warehouses();
+  const el = $("view"); el.innerHTML = controls() + loading();
+  const [p0, p1] = prevRange();
+  const [rows, prev] = await Promise.all([stepRows(S.from, S.to), stepRows(p0, p1)]);
+  const vals = (arr, k) => arr.filter((r) => r.step === k).map((r) => Number(r.minutes));
+  const st = PSTEPS.map((s) => { const v = vals(rows, s.k); return { ...s, v, cnt: v.length, avg: mean(v), med: quant(v, 0.5), p90: quant(v, 0.9), max: v.length ? Math.max(...v) : null, pavg: mean(vals(prev, s.k)) }; });
+  // rata-rata per hari / per bulan untuk tiap tahap
+  const b = buckets([], S.from, S.to, S.per, []);
+  const agg = new Map();
+  for (const r of rows) { const key = r.step + "|" + (S.per === "day" ? r.day : monthKey(r.day)); const a = agg.get(key) || { s: 0, n: 0 }; a.s += Number(r.minutes); a.n++; agg.set(key, a); }
+  b.rows = b.keys.map((k) => { const o = {}; PSTEPS.forEach((s) => { const a = agg.get(s.k + "|" + k); o["s" + s.k] = a ? a.s / a.n : 0; o["n" + s.k] = a ? a.n : 0; }); return o; });
+  const cmp = (a, p) => { if (a == null || p == null || p <= 0) return ""; const d = Math.round(((a - p) / p) * 100); return d === 0 ? "sama dengan periode sebelumnya" : `${d < 0 ? "lebih cepat" : "lebih lambat"} ${Math.abs(d)}% dari periode sebelumnya`; };
+  const measured = st.filter((s) => s.cnt);
+  const slow = measured.reduce((m, s) => (!m || s.med > m.med ? s : m), null);
+  const tips = [
+    slow ? [`Tahap paling lama: <b>${esc(slow.name)}</b>, median <b>${fmtDur(slow.med)}</b> (rata-rata ${fmtDur(slow.avg)}, 9 dari 10 order selesai dalam ${fmtDur(slow.p90)}).`, "warn"] : ["Belum ada order dengan waktu proses terukur pada rentang ini.", "warn"],
+    ...st.filter((s) => s.cnt).map((s) => [`${esc(s.name)}: rata-rata <b>${fmtDur(s.avg)}</b> dari ${fmtNum(s.cnt)} order${cmp(s.avg, s.pavg) ? ", " + cmp(s.avg, s.pavg) : ""}.`]),
+    ...st.filter((s) => !s.cnt).map((s) => [`${esc(s.name)}: belum ada data pada rentang ini.`, "warn"]),
+    ["Tahap picking, packing, dan kirim dihitung dari perubahan status yang terpantau sejak 9 Des 2026 (akurasi sekitar ±10 menit). Order yang sudah berada di tahap itu sebelum pemantauan dimulai tidak terhitung.", "warn"],
+  ];
+  const body = b.keys.map((k, i) => ({ k, r: b.rows[i] })).reverse().map(({ k, r }) =>
+    `<tr><td>${esc(b.long(k))}</td>${PSTEPS.map((s) => `<td class="num">${r["n" + s.k] ? fmtDur(r["s" + s.k]) : "–"}</td>`).join("")}</tr>`).join("");
+  const sumBody = st.map((s) => `<tr><td>${esc(s.k + ". " + s.name)}</td><td class="num">${fmtNum(s.cnt)}</td><td class="num"><b>${fmtDur(s.avg)}</b></td><td class="num">${fmtDur(s.med)}</td><td class="num">${fmtDur(s.p90)}</td><td class="num">${fmtDur(s.max)}</td></tr>`).join("");
+  S.prows = rows;
+  el.innerHTML = controls() + `
+    <section class="grid kpis">
+      ${st.map((s) => kpi(s.tone, s.ic, `${s.k}. ${s.name}`, fmtDur(s.avg), s.cnt ? `median ${fmtDur(s.med)} · ${fmtNum(s.cnt)} order${cmp(s.avg, s.pavg) ? " · " + cmp(s.avg, s.pavg) : ""}` : "belum ada data", "")).join("")}
+    </section>
+    <section class="grid cols2" style="margin-bottom:14px">
+      ${st.map((s) => `<div class="panel"><h3>${s.k}. ${esc(s.name)}</h3><div class="sub">Rata-rata waktu proses ${bucketName()} (menit) · ${rangeText()} · ${esc(whName())}.</div>${vbars(b, [{ f: "s" + s.k, l: "Rata-rata (menit)", c: s.c }])}</div>`).join("")}
+    </section>
+    <section class="grid cols2" style="margin-bottom:14px">
+      <div class="panel"><h3>Poin penting</h3>${insights(tips)}</div>
+      <div class="panel"><h3>Ringkasan per tahap</h3><div class="sub">Rata-rata, median, P90, dan terlama dari semua order pada rentang ini.</div>${table(["Tahap", "Order", "Rata-rata", "Median", "P90", "Terlama"], sumBody)}</div>
+    </section>
+    <section class="grid cols2">
+      <div class="panel"><h3>Rincian ${bucketName()}</h3><div class="sub">Rata-rata waktu proses tiap tahap.</div>${table([firstCol(), "1. Masuk picklist", "2. Picked", "3. Packed", "4. Shipped"], body)}</div>
+      <div class="panel"><h3>Order paling lama</h3><div class="sub">10 order dengan waktu proses terlama pada tahap terpilih.</div>
+        <div class="toolbar"><label class="field"><select id="pstep">${PSTEPS.map((s) => `<option value="${s.k}" ${S.pstep === s.k ? "selected" : ""}>${s.k}. ${esc(s.name)}</option>`).join("")}</select></label></div>
+        <div id="pslow"></div></div>
+    </section>${gloss("prod")}`;
+  renderSlow();
+  stampNow();
+}
+function renderSlow() {
+  const box = $("pslow"); if (!box) return;
+  const dt = (v) => (v ? new Date(v).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }) : "–");
+  const list = (S.prows || []).filter((r) => r.step === S.pstep).sort((x, y) => Number(y.minutes) - Number(x.minutes)).slice(0, 10);
+  box.innerHTML = table(["No. order", "Mulai", "Selesai", "Durasi"], list.map((r) => `<tr><td>${esc(r.order_no)}</td><td>${dt(r.start_at)}</td><td>${dt(r.end_at)}</td><td class="num"><b>${fmtDur(Number(r.minutes))}</b></td></tr>`).join(""), 3);
+}
 // ---------- Inbound ----------
 async function renderInbound() {
   S.whs = await warehouses();
@@ -733,6 +810,7 @@ async function render() {
   try {
     if (S.page === "inbound") await renderInbound();
     else if (S.page === "bin") await renderBin();
+    else if (S.page === "productivity") await renderProd();
     else await renderOutbound();
   } catch (e) { $("view").innerHTML = `<div class="err">Gagal memuat data: ${esc(e.message)}</div>`; }
 }
@@ -769,6 +847,7 @@ document.addEventListener("change", (e) => {
     return render();
   }
   if (t.id === "wh") { S.wh = t.value; return render(); }
+  if (t.id === "pstep") { S.pstep = Number(t.value); return renderSlow(); }
   if (t.id === "sk") { S.sk = t.value; S.spg = 1; return renderShipList(); }
   if (t.id === "bloc") { S.bloc = t.value; S.bq = S.bcat = S.bst = ""; S.bpg = 1; return renderBin(); }
   if (t.id === "bcat") { S.bcat = t.value; S.bpg = 1; return renderBinList(); }
