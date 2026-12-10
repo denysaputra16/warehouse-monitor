@@ -427,7 +427,25 @@
     header.top .tools .field:first-child { flex:1; }
     #q { width:100%; }
   }
-</style>
+  /* akses */
+  .ac-menus { display:flex; flex-wrap:wrap; gap:8px 14px; margin-top:10px; } .ac-chk { display:inline-flex; align-items:center; gap:7px; padding:8px 12px; border:1px solid var(--line); border-radius:10px; cursor:pointer; min-height:40px; } .ac-chk input { width:18px; height:18px; }
+  .ac-del { background:#dc262622; border-color:#dc2626; color:#fca5a5; }
+  /* mobile */
+  #mnav { display:none; }
+  @media (max-width:700px) {
+    body { padding-bottom:calc(68px + env(safe-area-inset-bottom)); }
+    #mnav { display:flex; position:fixed; left:0; right:0; bottom:0; z-index:25; background:var(--card); border-top:1px solid var(--line); padding:6px 6px calc(6px + env(safe-area-inset-bottom)); gap:2px; -webkit-backdrop-filter:blur(14px); backdrop-filter:blur(14px); }
+    #mnav a, #mnav button { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; padding:7px 2px; border-radius:12px; color:var(--mute); font:inherit; font-size:11px; font-weight:600; background:none; border:0; text-decoration:none; min-height:52px; }
+    #mnav svg { width:22px; height:22px; } #mnav .on { color:#fff; background:linear-gradient(135deg,#6d5efc,#8b5cf6); }
+    body.nav-open #mnav { z-index:10; }
+    input, select, textarea, .field { font-size:16px !important; } .btn, button, .chip { min-height:42px; }
+    header.top { position:sticky; top:0; margin:0; border-radius:0 0 18px 18px; }
+    table.stk thead { display:none; } table.stk, table.stk tbody, table.stk tr, table.stk td { display:block; width:100%; }
+    table.stk tr { border:1px solid var(--line); border-radius:14px; padding:8px 12px; margin-bottom:8px; background:var(--card); }
+    table.stk td { display:flex; justify-content:space-between; gap:12px; padding:5px 0 !important; border:0 !important; text-align:right !important; }
+    table.stk td::before { content:attr(data-l); color:var(--mute); font-size:12px; font-weight:600; text-align:left; }
+    .kpis { grid-template-columns:repeat(2,minmax(0,1fr)) !important; } .tablewrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  }</style>
 </head>
 <body>
 
@@ -502,7 +520,10 @@ const ICON = {
 };
 const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ""}</svg>`;
 
-const NAV = [["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["bin", "Bin Location & Kapasitas", "bin"], ["productivity", "Productivity", "prod"], ["userperf", "User Performance", "users"], ["tools", "Tools", "tool"]];
+const NAV = [["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["bin", "Bin Location & Kapasitas", "bin"], ["productivity", "Productivity", "prod"], ["userperf", "User Performance", "users"], ["tools", "Tools", "tool"], ["access", "Manajemen Akses", "users"]];
+const MENU_KEYS = NAV.filter((n) => n[0] !== "access").map((n) => n[0]);
+function navOk(id) { if (id === "access") return S.role === "admin"; return S.role === "admin" || !Array.isArray(S.menus) || S.menus.includes(id); }
+const navList = () => NAV.filter((n) => navOk(n[0]));
 const S = { pkind: "marketplace", pstep: 1, osub: "ship", fpg: 1, wh: "", whs: [], sq: "", sk: "cust", spg: 1, page: "outbound", per: "day", from: "", to: "", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "" };
 
 // ---------- tanggal (WIB) ----------
@@ -1093,14 +1114,17 @@ async function renderBinList() {
 
 // ---------- render ----------
 function paintNav() {
-  $("nav").innerHTML = '<div class="nav-title">Menu</div>' + NAV.map(([id, label, ic]) => `<a href="#${id}" class="${S.page === id ? "on" : ""}">${icon(ic)}<span>${label}</span></a>`).join("");
+  $("nav").innerHTML = '<div class="nav-title">Menu</div>' + navList().map(([id, label, ic]) => `<a href="#${id}" class="${S.page === id ? "on" : ""}">${icon(ic)}<span>${label}</span></a>`).join("");
 }
 async function render() {
-  paintNav();
-  $("ptitle").textContent = (NAV.find((n) => n[0] === S.page) || NAV[0])[1];
+  if (!navOk(S.page)) S.page = (navList()[0] || [""])[0];
+  paintNav(); paintMobNav();
+  $("ptitle").textContent = (NAV.find((n) => n[0] === S.page) || ["", "Warehouse Monitor"])[1];
   document.body.classList.remove("nav-open");
+  if (!S.page) { $("view").innerHTML = `<div class="err">Akun Anda belum diberi akses ke menu apa pun. Hubungi admin.</div>`; return; }
   try {
-    if (S.page === "inbound") await renderInbound();
+    if (S.page === "access") await renderAccess();
+    else if (S.page === "inbound") await renderInbound();
     else if (S.page === "bin") await renderBin();
     else if (S.page === "productivity") await renderProd();
     else if (S.page === "userperf") await renderUserPerf();
@@ -1108,7 +1132,7 @@ async function render() {
     else await renderOutbound();
   } catch (e) { $("view").innerHTML = `<div class="err">Gagal memuat data: ${esc(e.message)}</div>`; }
 }
-function readHash() { const p = (location.hash || "#outbound").slice(1); S.page = NAV.some((n) => n[0] === p) ? p : "outbound"; }
+function readHash() { const p = (location.hash || "#outbound").slice(1); S.page = NAV.some((n) => n[0] === p) && navOk(p) ? p : (navList()[0] || [""])[0]; }
 window.addEventListener("hashchange", () => { readHash(); render(); });
 
 document.addEventListener("click", (e) => {
@@ -1483,6 +1507,88 @@ document.addEventListener("change", (e) => {
   if (t.id === "pk-cap") { PK.cap = Math.max(0, parseInt(t.value, 10) || 0); pkRefresh(); }
 });
 
+// ---------- manajemen akses (admin) ----------
+const MENU_LABEL = Object.fromEntries(NAV.map((n) => [n[0], n[1]]));
+const ROLE_LABEL = { admin: "Admin (semua menu + kelola akses)", supervisor: "Supervisor", viewer: "Viewer" };
+const AC = { rows: null, msg: "" };
+function menuChecks(sel, uid) {
+  return MENU_KEYS.map((k) => `<label class="ac-chk"><input type="checkbox" data-ac-menu="${k}" data-uid="${uid}" ${sel.includes(k) ? "checked" : ""}> <span>${esc(MENU_LABEL[k])}</span></label>`).join("");
+}
+function accessHtml() {
+  const rows = AC.rows || [];
+  const list = rows.map((u, i) => {
+    const sel = Array.isArray(u.menus) ? u.menus : MENU_KEYS, adm = u.role === "admin", me = u.email.toLowerCase() === (S.email || "").toLowerCase();
+    return `<div class="pk-card ac-row" data-email="${esc(u.email)}"><div class="pk-row" style="justify-content:space-between"><div><b>${esc(u.email)}</b>${me ? ' <span class="pk-tag ok">Anda</span>' : ""}</div>
+      <div class="pk-row"><select class="pk-in ac-role" data-ac-role="${i}" ${me ? "disabled" : ""}>${["admin", "supervisor", "viewer"].map((r) => `<option value="${r}" ${u.role === r ? "selected" : ""}>${ROLE_LABEL[r]}</option>`).join("")}</select>
+      ${me ? "" : `<button class="pk-btn ac-del" data-ac-del="${i}">Hapus</button>`}</div></div>
+      <div class="ac-menus ${adm ? "dis" : ""}">${adm ? '<span class="sub">Admin otomatis punya akses ke semua menu.</span>' : menuChecks(sel, i)}</div>
+      ${adm ? "" : `<div class="pk-row" style="margin-top:8px"><button class="pk-btn pri" data-ac-save="${i}">Simpan akses</button></div>`}</div>`;
+  }).join("");
+  return `<div class="pk-card"><h3>Tambah pengguna</h3><div class="sub">Pengguna masuk dengan akun Google yang emailnya terdaftar di sini. Centang menu yang boleh dibuka.</div>
+    <div class="pk-row" style="margin-top:8px"><input id="ac-email" class="pk-in" type="email" placeholder="email@perusahaan.com" style="flex:1;min-width:200px"><select id="ac-role" class="pk-in"><option value="viewer">Viewer</option><option value="supervisor">Supervisor</option><option value="admin">Admin</option></select></div>
+    <div class="ac-menus" style="margin-top:8px">${menuChecks(MENU_KEYS, "new")}</div>
+    <div class="pk-row" style="margin-top:8px"><button class="pk-btn pri" id="ac-add">+ Tambah pengguna</button></div></div>
+    ${AC.msg ? `<div class="pk-msg ${AC.msg.startsWith("!") ? "err" : "ok"}">${esc(AC.msg.replace(/^!/, ""))}</div>` : ""}
+    <div class="sub" style="margin:4px 2px">${rows.length} pengguna terdaftar</div>${list}`;
+}
+async function accessLoad() {
+  const { data, error } = await sb.from("app_users").select("email,role,menus").order("email");
+  if (error) throw new Error(error.message);
+  AC.rows = data || [];
+}
+async function renderAccess() {
+  $("view").innerHTML = `<div class="subtabs"><button class="on">Manajemen Akses</button></div><div id="ac-root"><div class="pk-card"><span class="pk-spin"></span> Memuat…</div></div>`;
+  await accessLoad(); $("ac-root").innerHTML = accessHtml();
+}
+function acChecked(uid, scope) { return [...document.querySelectorAll(`[data-ac-menu][data-uid="${uid}"]`)].filter((c) => c.checked).map((c) => c.dataset.acMenu); }
+function acNorm(arr) { return arr.length === MENU_KEYS.length ? null : arr; }
+async function acDo(fn, okMsg) {
+  AC.msg = "";
+  try { await fn(); AC.msg = okMsg; } catch (e) { AC.msg = "!" + (e.message || e); }
+  await accessLoad(); $("ac-root").innerHTML = accessHtml();
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("#ac-add, [data-ac-save], [data-ac-del]"); if (!b || S.role !== "admin") return;
+  if (b.id === "ac-add") {
+    const em = $("ac-email").value.trim().toLowerCase(), role = $("ac-role").value;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { AC.msg = "!Email tidak valid."; $("ac-root").innerHTML = accessHtml(); return; }
+    const menus = role === "admin" ? null : acNorm(acChecked("new"));
+    return acDo(async () => { const r = await sb.from("app_users").insert({ email: em, role, menus }); if (r.error) throw new Error(r.error.message.includes("duplicate") ? "Email sudah terdaftar." : r.error.message); }, `${em} ditambahkan.`);
+  }
+  if (b.dataset.acSave != null) {
+    const u = AC.rows[+b.dataset.acSave];
+    return acDo(async () => { const r = await sb.from("app_users").update({ menus: acNorm(acChecked(b.dataset.acSave)) }).eq("email", u.email); if (r.error) throw new Error(r.error.message); }, `Akses ${u.email} disimpan.`);
+  }
+  if (b.dataset.acDel != null) {
+    const u = AC.rows[+b.dataset.acDel];
+    if (!confirm(`Hapus akses ${u.email}? Pengguna ini tidak bisa lagi membuka dashboard.`)) return;
+    return acDo(async () => { const r = await sb.from("app_users").delete().eq("email", u.email); if (r.error) throw new Error(r.error.message); }, `${u.email} dihapus.`);
+  }
+});
+document.addEventListener("change", (e) => {
+  const s = e.target.closest("[data-ac-role]"); if (!s || S.role !== "admin") return;
+  const u = AC.rows[+s.dataset.acRole], role = s.value;
+  acDo(async () => { const r = await sb.from("app_users").update({ role, menus: role === "admin" ? null : u.menus }).eq("email", u.email); if (r.error) throw new Error(r.error.message); }, `Role ${u.email} menjadi ${role}.`);
+});
+
+// ---------- mobile: bottom tab bar + tabel jadi kartu ----------
+function paintMobNav() {
+  let el = document.getElementById("mnav");
+  if (!el) { el = document.createElement("nav"); el.id = "mnav"; el.setAttribute("aria-label", "Menu utama"); document.body.appendChild(el); }
+  const items = navList(), main = items.slice(0, 4), more = items.length > 4;
+  el.innerHTML = main.map(([id, label, ic]) => `<a href="#${id}" class="${S.page === id ? "on" : ""}">${icon(ic)}<span>${esc(label.replace("Analisa ", "").replace("Bin Location & Kapasitas", "Bin").replace("User Performance", "User").replace("Manajemen Akses", "Akses"))}</span></a>`).join("") +
+    (more ? `<button type="button" id="mnav-more">${icon("menu")}<span>Lainnya</span></button>` : "");
+}
+document.addEventListener("click", (e) => { if (e.target.closest("#mnav-more")) document.body.classList.toggle("nav-open"); });
+function mobStack() {
+  if (innerWidth > 700) return;
+  document.querySelectorAll("#view table").forEach((tb) => {
+    const hs = [...tb.querySelectorAll("thead th")].map((h) => h.textContent.trim());
+    if (!hs.length || hs.length > 6 || tb.dataset.stk) return; tb.dataset.stk = "1"; tb.classList.add("stk");
+    tb.querySelectorAll("tbody tr").forEach((tr) => [...tr.children].forEach((td, i) => td.setAttribute("data-l", hs[i] || "")));
+  });
+}
+new MutationObserver(() => mobStack()).observe(document.getElementById("view"), { childList: true, subtree: true });
 // ---------- mulai ----------
 async function boot() {
   $("login-logo").innerHTML = icon("box"); $("brand-logo").innerHTML = icon("box");
@@ -1496,6 +1602,7 @@ async function boot() {
     await sb.auth.signOut(); return;
   }
   S.role = role; S.email = session.user.email;
+  { const { data: me } = await sb.from("app_users").select("menus").ilike("email", S.email).maybeSingle(); S.menus = me && Array.isArray(me.menus) ? me.menus : null; }
   $("me").textContent = S.email;
   $("login").hidden = true; $("app").hidden = false;
   S.to = wibToday(); S.from = addDays(S.to, -29);
