@@ -1438,7 +1438,7 @@ function pkPaint() {
 function pkConfirmModal(c) {
   const sh = c.shortRows;
   return `<div class="pk-modal"><div>${sh.length
-    ? `<h3>⚠ Ada produk yang belum / kurang di-scan</h3><div class="sub">Produk berikut akan dikonfirmasi sebagai <b>stok kosong</b> dan dicantumkan di surat jalan (tidak ikut dikirim):</div>
+    ? `<h3>⚠ Ada produk yang belum / kurang di-scan</h3><div class="sub">Produk berikut akan dicatat sebagai <b>stok kosong</b> (tidak ikut dikirim dan tidak dicetak di surat jalan):</div>
        <div class="tablewrap scroll" style="margin:10px 0"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Kurang</th></tr></thead><tbody>${sh.map((r) => `<tr><td>${esc(r.it.sku)}</td><td>${esc(r.it.name || "")}</td><td class="num"><b>${fmtNum(r.left)}</b></td></tr>`).join("")}</tbody></table></div>`
     : `<h3>✔ Semua produk sudah lengkap</h3><div class="sub">${fmtNum(c.totScan)} pcs dalam ${fmtNum(c.boxes.length)} box.</div>`}
     <div class="pk-row" style="margin-top:12px;justify-content:flex-end"><button class="pk-btn" data-pk="confirmno">Kembali scan</button><button class="pk-btn ok" data-pk="confirmyes">${sh.length ? "Konfirmasi stok kosong &amp; selesai" : "Selesai"}</button></div></div></div>`;
