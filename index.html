@@ -247,7 +247,8 @@
   .presets { display:flex; gap:6px; flex-wrap:wrap; }
   .chipbtn { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:0 12px; height:36px; font-weight:600; }
   .chipbtn:hover { background:var(--acc-soft); color:var(--acc); border-color:var(--acc); }
-  .viewby { display:flex; align-items:center; gap:10px; }
+  .viewby { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .viewby .field select { max-width:210px; }
   .tablewrap.scroll { max-height:380px; }
   .t-bad .ico { background:var(--bad-soft); color:var(--bad); } .t-bad b { color:var(--bad); }
   .kpi b u { font-size:13px; font-weight:600; text-decoration:none; color:var(--mute); margin-left:2px; letter-spacing:0; }
@@ -344,7 +345,7 @@ const ICON = {
 const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ""}</svg>`;
 
 const NAV = [["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["bin", "Bin Location & Kapasitas", "bin"]];
-const S = { sq: "", sk: "cust", spg: 1, page: "outbound", per: "day", from: "", to: "", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "" };
+const S = { wh: "", whs: [], sq: "", sk: "cust", spg: 1, page: "outbound", per: "day", from: "", to: "", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "" };
 
 // ---------- tanggal (WIB) ----------
 const wibToday = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });   // YYYY-MM-DD
@@ -364,17 +365,31 @@ async function q(key, fn) {
 }
 // Baris harian dari view untuk rentang tanggal (dibaca per 1000 baris).
 async function daily(view, from, to) {
-  const key = `${view}:${from}:${to}`;
+  const key = `${view}:${from}:${to}:${S.wh}`;
   if (S.cache[key]) return S.cache[key];
   const out = [];
   for (let o = 0; ; o += 1000) {
-    const { data, error } = await sb.from(view).select("*").gte("day", from).lte("day", to).order("day").range(o, o + 999);
+    let qy = sb.from(view).select("*").gte("day", from).lte("day", to);
+    if (S.wh) qy = qy.eq("location_id", Number(S.wh));
+    const { data, error } = await qy.order("day").range(o, o + 999);
     if (error) throw new Error(error.message);
     out.push(...(data || []));
     if (!data || data.length < 1000) break;
   }
-  return (S.cache[key] = out);
+  // satu baris per hari (jumlahkan semua gudang bila "Semua gudang")
+  const by = new Map();
+  for (const r of out) {
+    const a = by.get(r.day) || { day: r.day };
+    for (const k in r) if (k !== "day" && k !== "location_id") a[k] = (Number(a[k]) || 0) + (Number(r[k]) || 0);
+    by.set(r.day, a);
+  }
+  return (S.cache[key] = [...by.values()].sort((x, y) => (x.day < y.day ? -1 : 1)));
 }
+async function warehouses() {
+  const { data } = await q("whs", () => sb.from("warehouses").select("location_id,name").order("name"));
+  return data;
+}
+const whName = () => (S.wh ? (S.whs.find((w) => String(w.location_id) === S.wh) || {}).name || "Gudang " + S.wh : "Semua gudang");
 const daysBetween = (a, b) => Math.round((Date.UTC(...b.split("-").map((v, i) => (i === 1 ? v - 1 : +v))) - Date.UTC(...a.split("-").map((v, i) => (i === 1 ? v - 1 : +v)))) / 86400000) + 1;
 const sum = (rows, f) => rows.reduce((n, r) => n + (Number(r[f]) || 0), 0);
 
@@ -425,7 +440,7 @@ function controls() {
       <label class="field"><span class="fl">Sampai</span><input type="date" id="rt" value="${S.to}" max="${t}"></label>
       <div class="presets">${pre.map(([k, l]) => `<button class="chipbtn" data-pre="${k}">${l}</button>`).join("")}</div>
     </div>
-    <div class="viewby"><span class="fl">Tampilkan</span><div class="seg" id="per"><button data-per="day" class="${S.per === "day" ? "on" : ""}">Per hari</button><button data-per="month" class="${S.per === "month" ? "on" : ""}">Per bulan</button></div></div>
+    <div class="viewby"><label class="field" title="Gudang"><span>${icon("pin")}</span><select id="wh"><option value="">Semua gudang</option>${S.whs.map((w) => `<option value="${w.location_id}" ${String(w.location_id) === S.wh ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></label><span class="fl">Tampilkan</span><div class="seg" id="per"><button data-per="day" class="${S.per === "day" ? "on" : ""}">Per hari</button><button data-per="month" class="${S.per === "month" ? "on" : ""}">Per bulan</button></div></div>
   </div>`;
 }
 const insights = (arr) => `<ul class="insights">${arr.filter(Boolean).map(([t, c]) => `<li class="${c || ""}"><span>${t}</span></li>`).join("")}</ul>`;
@@ -440,14 +455,14 @@ const firstCol = () => (S.per === "day" ? "Tanggal" : "Bulan");
 
 // ---------- Outbound ----------
 async function renderOutbound() {
-  S.spg = 1;
+  S.spg = 1; S.whs = await warehouses();
   const el = $("view"); el.innerHTML = controls() + loading();
   const stg = ["new", "picking", "packing", "ready_to_ship"];
   const [p0, p1] = prevRange();
   const F = ["picking", "packing", "ready", "batches", "orders_shipped", "qty_shipped"];
   const [rows, prev, ...w] = await Promise.all([
     daily("v_outbound_daily", S.from, S.to), daily("v_outbound_daily", p0, p1),
-    ...stg.map((s) => q("wip:" + s, () => sb.from("orders").select("order_id", { count: "exact", head: true }).eq("stage", s).neq("source", "INTERNAL"))),
+    ...stg.map((s) => q("wip:" + s + ":" + S.wh, () => { let x = sb.from("orders").select("order_id", { count: "exact", head: true }).eq("stage", s).neq("source", "INTERNAL"); if (S.wh) x = x.eq("location_id", Number(S.wh)); return x; })),
   ]);
   const wip = Object.fromEntries(stg.map((s, i) => [s, w[i].count || 0]));
   const b = buckets(rows, S.from, S.to, S.per, F);
@@ -473,7 +488,7 @@ async function renderOutbound() {
       ${kpi("low", "check", "Siap kirim", fmtNum(wip.ready_to_ship), "order saat ini · menunggu kurir", "order")}
     </section>
     <section class="grid cols2" style="margin-bottom:14px">
-      <div class="panel"><h3>Order terkirim ${bucketName()}</h3><div class="sub">${rangeText()}. Jumlah order pada batch pengiriman kurir.</div>${vbars(b, [{ f: "orders_shipped", l: "Order terkirim", c: "c1" }])}</div>
+      <div class="panel"><h3>Order terkirim ${bucketName()}</h3><div class="sub">${rangeText()} · ${esc(whName())}. Jumlah order pada batch pengiriman kurir.</div>${vbars(b, [{ f: "orders_shipped", l: "Order terkirim", c: "c1" }])}</div>
       <div class="panel"><h3>Picking, packing, siap kirim ${bucketName()}</h3><div class="sub">Order yang masuk tiap tahap.</div>${vbars(b, [{ f: "picking", l: "Picking", c: "c2" }, { f: "packing", l: "Packing", c: "c3" }, { f: "ready", l: "Siap kirim", c: "c4" }])}</div>
     </section>
     <section class="grid cols2">
@@ -491,8 +506,9 @@ async function renderOutbound() {
 async function renderShipList() {
   const box = $("shiplist"); if (!box) return;
   const size = 25, from = (S.spg - 1) * size;
-  let qy = sb.from("shipped_orders").select("order_no,channel,courier,shipper,shipment_no,shipped_at,ordered_at,weight_kg", { count: "exact" })
+  let qy = sb.from("v_shipped_orders").select("order_no,channel,courier,shipper,shipment_no,shipped_at,ordered_at,weight_kg", { count: "exact" })
     .gte("shipped_at", S.from + "T00:00:00+07:00").lte("shipped_at", S.to + "T23:59:59+07:00");
+  if (S.wh) qy = qy.eq("location_id", Number(S.wh));
   if (S.sk === "cust") qy = qy.neq("channel", "INTERNAL"); else if (S.sk === "int") qy = qy.eq("channel", "INTERNAL");
   if (S.sq.trim()) qy = qy.ilike("order_no", `%${S.sq.trim().replace(/[%,]/g, "")}%`);
   const { data, count, error } = await qy.order("shipped_at", { ascending: false }).range(from, from + size - 1);
@@ -506,13 +522,14 @@ async function renderShipList() {
 
 // ---------- Inbound ----------
 async function renderInbound() {
+  S.whs = await warehouses();
   const el = $("view"); el.innerHTML = controls() + loading();
   const [p0, p1] = prevRange();
   const F = ["docs", "qty_in", "qty_put", "docs_put_done", "docs_put_open"];
   const [rows, prev, open, oldest] = await Promise.all([
     daily("v_inbound_daily", S.from, S.to), daily("v_inbound_daily", p0, p1),
-    q("inb:open", () => sb.from("receipts").select("trx_id,qty_in,qty_put", { count: "exact" }).lt("pct", 100).limit(5000)),
-    q("inb:old", () => sb.from("receipts").select("trx_no,trx_type,received_at,qty_in,qty_put,pct").lt("pct", 100).order("received_at").limit(10)),
+    q("inb:open:" + S.wh, () => { let x = sb.from("receipts").select("trx_id,qty_in,qty_put", { count: "exact" }).lt("pct", 100).limit(5000); if (S.wh) x = x.eq("location_id", Number(S.wh)); return x; }),
+    q("inb:old:" + S.wh, () => { let x = sb.from("receipts").select("trx_no,trx_type,received_at,qty_in,qty_put,pct").lt("pct", 100).order("received_at").limit(10); if (S.wh) x = x.eq("location_id", Number(S.wh)); return x; }),
   ]);
   const b = buckets(rows, S.from, S.to, S.per, F);
   const days = daysBetween(S.from, S.to);
@@ -539,7 +556,7 @@ async function renderInbound() {
       ${kpi(openDocs > 50 ? "bad" : "mid", "alert", "Backlog putaway", fmtNum(openDocs), `${fmtNum(openQty)} pcs belum ditempatkan · keseluruhan`, "dokumen")}
     </section>
     <section class="grid cols2" style="margin-bottom:14px">
-      <div class="panel"><h3>Dokumen diterima ${bucketName()}</h3><div class="sub">${rangeText()}.</div>${vbars(b, [{ f: "docs", l: "Dokumen", c: "c1" }])}</div>
+      <div class="panel"><h3>Dokumen diterima ${bucketName()}</h3><div class="sub">${rangeText()} · ${esc(whName())}.</div>${vbars(b, [{ f: "docs", l: "Dokumen", c: "c1" }])}</div>
       <div class="panel"><h3>Qty diterima vs ditempatkan</h3><div class="sub">Selisih keduanya = barang yang belum masuk bin.</div>${vbars(b, [{ f: "qty_in", l: "Diterima", c: "c2" }, { f: "qty_put", l: "Ditempatkan", c: "c4" }])}</div>
     </section>
     <section class="grid cols2" style="margin-bottom:14px">
@@ -669,6 +686,7 @@ document.addEventListener("change", (e) => {
     if (S.from > S.to) { if (t.id === "rf") S.to = S.from; else S.from = S.to; }
     return render();
   }
+  if (t.id === "wh") { S.wh = t.value; return render(); }
   if (t.id === "sk") { S.sk = t.value; S.spg = 1; return renderShipList(); }
   if (t.id === "bloc") { S.bloc = t.value; S.bq = S.bcat = S.bst = ""; S.bpg = 1; return renderBin(); }
   if (t.id === "bcat") { S.bcat = t.value; S.bpg = 1; return renderBinList(); }
@@ -704,6 +722,7 @@ boot();
 </script>
 </body>
 </html>
+
 
 
 
