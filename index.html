@@ -1217,7 +1217,7 @@ function pkCalc() {
 
 // ---- muat STTB ----
 async function pkFetchDoc(no, force) {
-  if (!force) { const { data: d } = await sb.from("sttb_docs").select("*").eq("order_no", no).maybeSingle(); if (d) return d; }
+  if (!force) { const { data: d } = await sb.from("sttb_docs").select("*").eq("order_no", no).maybeSingle(); if (d && d.detail) return d; }
   PK.loading = "Mengambil daftar produk STTB dari Jubelio…"; pkPaint();
   const { data: rid, error } = await sb.rpc("request_sttb", { p_no: no });
   if (error) throw new Error(error.message);
@@ -1324,9 +1324,7 @@ async function pkReopen() {
 }
 function pkSlipHtml() {
   const c = pkCalc(), now = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "long", timeStyle: "short" });
-  const byKey = new Map(PK.items.map((i) => [i.key, i]));
   const rt = pkRoute();
-  const shortHtml = PK.short.length ? `<h3>Stok kosong / tidak dikirim</h3><table><thead><tr><th>SKU</th><th>Produk</th><th class="n">Qty STTB</th><th class="n">Dikirim</th><th class="n">Kurang</th></tr></thead><tbody>${PK.short.map((s) => { const it = byKey.get(String(s.sku).toUpperCase()); const sent = c.scanned.get(String(s.sku).toUpperCase()) || 0; return `<tr><td>${esc(s.sku)}</td><td>${esc(it?.name || "")}</td><td class="n">${fmtNum(it?.qty)}</td><td class="n">${fmtNum(sent)}</td><td class="n"><b>${fmtNum(s.qty_short)}</b></td></tr>`; }).join("")}</tbody></table>` : "";
   const boxHtml = c.boxes.map((b) => `<div class="bx"><h4>BOX #${b.no} <span>${fmtNum(b.total)} pcs</span></h4><table><thead><tr><th>SKU</th><th>Produk</th><th class="n">Qty</th></tr></thead><tbody>${b.lines.map((l) => `<tr><td>${esc(l.it?.sku || "")}</td><td>${esc(l.it?.name || "")}</td><td class="n">${fmtNum(l.qty)}</td></tr>`).join("")}</tbody></table></div>`).join("");
   return `<!doctype html><html><head><meta charset="utf-8"><title>Surat Jalan ${esc(PK.no)}</title><style>
   *{box-sizing:border-box}body{font:12px/1.4 Arial,Helvetica,sans-serif;color:#111;margin:18px}
@@ -1335,13 +1333,13 @@ function pkSlipHtml() {
   .meta td{padding:1px 10px 1px 0}.sum{display:flex;gap:18px;margin:8px 0}.sum div{border:1px solid #111;padding:6px 14px;text-align:center}.sum b{display:block;font-size:18px}
   table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:4px 6px;text-align:left}th{background:#f3f3f3}.n{text-align:right}
   .bx{break-inside:avoid;margin-bottom:12px}.sign{display:flex;gap:30px;margin-top:34px}.sign div{flex:1;text-align:center;border-top:1px solid #111;padding-top:4px}
-  @media print{body{margin:8mm}}</style></head><body>
+  @page{size:A4 portrait;margin:10mm}@media print{body{margin:0}}</style></head><body>
   <div class="top"><div><h1>SURAT JALAN TRANSFER</h1><div>No. STTB: <b>${esc(PK.no)}</b></div></div><div style="text-align:right">Dicetak: ${esc(now)}</div></div>
   <table class="meta" style="width:auto;border:0"><tr><td style="border:0">Gudang asal</td><td style="border:0">: <b>${esc(rt.from)}</b></td></tr>
   <tr><td style="border:0">Store tujuan</td><td style="border:0">: <b>${esc(rt.to)}</b></td></tr>${rt.addr ? `<tr><td style="border:0">Alamat tujuan</td><td style="border:0">: ${esc(rt.addr)}</td></tr>` : ""}
   <tr><td style="border:0">Dipacking oleh</td><td style="border:0">: ${esc(PK.sess?.confirmed_by || PK.sess?.created_by || "-")}</td></tr></table>
-  <div class="sum"><div><b>${fmtNum(c.boxes.length)}</b>Total box</div><div><b>${fmtNum(c.totScan)}</b>Total pcs dikirim</div><div><b>${fmtNum(c.totQty)}</b>Qty di STTB</div><div><b>${fmtNum(PK.short.reduce((n, s) => n + Number(s.qty_short), 0))}</b>Stok kosong</div></div>
-  ${boxHtml}${shortHtml}
+  <div class="sum"><div><b>${fmtNum(c.boxes.length)}</b>Total box</div><div><b>${fmtNum(c.totScan)}</b>Total pcs dikirim</div></div>
+  ${boxHtml}
   <div class="sign"><div>Pengirim</div><div>Kurir</div><div>Penerima</div></div></body></html>`;
 }
 function pkPrint() {
