@@ -89,6 +89,13 @@
   .kpi b { display:block; font-size:32px; line-height:1.1; margin-top:10px; letter-spacing:-.02em; }
   .kpi small { color:var(--mute); }
   .t-bad .ico { background:var(--bad-soft); color:var(--bad); } .t-bad b { color:var(--bad); }
+  .kpi b u { font-size:13px; font-weight:600; text-decoration:none; color:var(--mute); margin-left:2px; letter-spacing:0; }
+  details.gloss { margin-top:14px; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px 16px; }
+  details.gloss summary { cursor:pointer; font-weight:700; }
+  details.gloss dl { display:grid; grid-template-columns:minmax(150px,230px) 1fr; gap:8px 16px; margin:12px 0 2px; }
+  details.gloss dt { font-weight:700; } details.gloss dd { margin:0; color:var(--mute); }
+  @media (max-width:700px) { details.gloss dl { grid-template-columns:1fr; gap:2px; } details.gloss dd { margin-bottom:8px; } }
+
   .t-mid .ico { background:var(--mid-soft); color:var(--mid); } .t-mid b { color:var(--mid); }
   .t-low .ico { background:var(--low-soft); color:var(--low); }
   .t-acc .ico { background:var(--acc-soft); color:var(--acc); }
@@ -243,6 +250,13 @@
   .viewby { display:flex; align-items:center; gap:10px; }
   .tablewrap.scroll { max-height:380px; }
   .t-bad .ico { background:var(--bad-soft); color:var(--bad); } .t-bad b { color:var(--bad); }
+  .kpi b u { font-size:13px; font-weight:600; text-decoration:none; color:var(--mute); margin-left:2px; letter-spacing:0; }
+  details.gloss { margin-top:14px; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px 16px; }
+  details.gloss summary { cursor:pointer; font-weight:700; }
+  details.gloss dl { display:grid; grid-template-columns:minmax(150px,230px) 1fr; gap:8px 16px; margin:12px 0 2px; }
+  details.gloss dt { font-weight:700; } details.gloss dd { margin:0; color:var(--mute); }
+  @media (max-width:700px) { details.gloss dl { grid-template-columns:1fr; gap:2px; } details.gloss dd { margin-bottom:8px; } }
+
 
 
   @media (max-width: 900px) {
@@ -330,7 +344,7 @@ const ICON = {
 const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ""}</svg>`;
 
 const NAV = [["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["bin", "Bin Location & Kapasitas", "bin"]];
-const S = { page: "outbound", per: "day", from: "", to: "", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "" };
+const S = { sq: "", sk: "cust", spg: 1, page: "outbound", per: "day", from: "", to: "", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "" };
 
 // ---------- tanggal (WIB) ----------
 const wibToday = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });   // YYYY-MM-DD
@@ -379,8 +393,14 @@ function buckets(rows, from, to, per, fields) {
 }
 
 // ---------- komponen ----------
-const kpi = (tone, ic, label, value, note) =>
-  `<div class="kpi t-${tone}"><div class="top"><span class="ico">${icon(ic)}</span>${esc(label)}</div><b>${value}</b><small>${esc(note || "")}</small></div>`;
+const kpi = (tone, ic, label, value, note, unit) =>
+  `<div class="kpi t-${tone}"><div class="top"><span class="ico">${icon(ic)}</span>${esc(label)}</div><b>${value}${unit ? ` <u>${esc(unit)}</u>` : ""}</b><small>${esc(note || "")}</small></div>`;
+const GLOSS = {
+  outbound: [["Order", "satu pesanan pelanggan (satu nomor order). Satu order bisa berisi beberapa barang."], ["pcs / qty", "jumlah unit barang. Contoh: 1 order berisi 3 kaos = 3 pcs."], ["Order terkirim", "jumlah order pada batch pengiriman kurir di rentang tanggal terpilih (satuan: order)."], ["Rata-rata per hari kerja", "order terkirim dibagi jumlah hari yang ada pengirimannya (satuan: order per hari)."], ["Sedang picking / packing / Siap kirim", "jumlah order yang saat ini berada di tahap itu, bukan pcs, dan tidak mengikuti rentang tanggal."], ["Batch", "satu kelompok pengiriman untuk satu kurir pada satu hari (mis. SPX 10/12/26)."]],
+  inbound: [["Dokumen", "satu dokumen penerimaan barang (receiving). Satu dokumen bisa berisi banyak barang."], ["Qty / pcs", "jumlah unit barang yang diterima atau ditempatkan."], ["Putaway", "penempatan barang yang sudah diterima ke bin/rak. Persentase = pcs ditempatkan dibagi pcs diterima."], ["Backlog putaway", "jumlah dokumen (bukan pcs) yang penempatannya belum 100%; pcs belum ditempatkan tertera di keterangan kartu."]],
+  bin: [["Bin", "satu lokasi rak penyimpanan, ditandai kode seperti A2-R1-B1-BIN1."], ["Qty / kapasitas", "dalam pcs. Kapasitas = jumlah pcs maksimal yang dianjurkan untuk satu bin."], ["Over / Penuh / Under / Kosong", "over = isi melebihi kapasitas; penuh = tepat kapasitas; under = terisi tapi di bawah kapasitas; kosong = tidak ada isi."], ["Utilisasi", "total pcs dibagi total kapasitas (pcs)."]]
+};
+const gloss = (k) => `<details class="gloss"><summary>Penjelasan istilah dan satuan</summary><dl>${GLOSS[k].map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl></details>`;
 
 function vbars(s, defs) {
   const max = Math.max(1, ...s.rows.flatMap((r) => defs.map((d) => Number(r[d.f]) || 0)));
@@ -420,6 +440,7 @@ const firstCol = () => (S.per === "day" ? "Tanggal" : "Bulan");
 
 // ---------- Outbound ----------
 async function renderOutbound() {
+  S.spg = 1;
   const el = $("view"); el.innerHTML = controls() + loading();
   const stg = ["new", "picking", "packing", "ready_to_ship"];
   const [p0, p1] = prevRange();
@@ -445,11 +466,11 @@ async function renderOutbound() {
     `<tr><td>${esc(b.long(k))}</td><td class="num">${fmtNum(r.picking)}</td><td class="num">${fmtNum(r.packing)}</td><td class="num">${fmtNum(r.ready)}</td><td class="num"><b>${fmtNum(r.orders_shipped)}</b></td><td class="num">${fmtNum(r.qty_shipped)}</td><td class="num">${fmtNum(r.batches)}</td></tr>`).join("");
   el.innerHTML = controls() + `
     <section class="grid kpis">
-      ${kpi("ok", "out", "Order terkirim", fmtNum(shipped), `${fmtNum(sum(rows, "qty_shipped"))} pcs · ${fmtNum(sum(rows, "batches"))} batch kurir`)}
-      ${kpi("acc", "chart", "Rata-rata per hari kerja", fmtNum(avg), `${active} dari ${days} hari ada pengiriman`)}
-      ${kpi("acc", "clock", "Sedang picking", fmtNum(wip.picking), "saat ini")}
-      ${kpi("mid", "box", "Sedang packing", fmtNum(wip.packing), "saat ini")}
-      ${kpi("low", "check", "Siap kirim", fmtNum(wip.ready_to_ship), "saat ini · menunggu kurir")}
+      ${kpi("ok", "out", "Order terkirim", fmtNum(shipped), `setara ${fmtNum(sum(rows, "qty_shipped"))} pcs · ${fmtNum(sum(rows, "batches"))} batch kurir`, "order")}
+      ${kpi("acc", "chart", "Rata-rata per hari kerja", fmtNum(avg), `${active} dari ${days} hari ada pengiriman`, "order/hari")}
+      ${kpi("acc", "clock", "Sedang picking", fmtNum(wip.picking), "order saat ini", "order")}
+      ${kpi("mid", "box", "Sedang packing", fmtNum(wip.packing), "order saat ini", "order")}
+      ${kpi("low", "check", "Siap kirim", fmtNum(wip.ready_to_ship), "order saat ini · menunggu kurir", "order")}
     </section>
     <section class="grid cols2" style="margin-bottom:14px">
       <div class="panel"><h3>Order terkirim ${bucketName()}</h3><div class="sub">${rangeText()}. Jumlah order pada batch pengiriman kurir.</div>${vbars(b, [{ f: "orders_shipped", l: "Order terkirim", c: "c1" }])}</div>
@@ -457,9 +478,30 @@ async function renderOutbound() {
     </section>
     <section class="grid cols2">
       <div class="panel"><h3>Poin penting</h3>${insights(tips)}</div>
-      <div class="panel"><h3>Rincian ${bucketName()}</h3>${table([firstCol(), "Picking", "Packing", "Siap kirim", "Terkirim", "Qty", "Batch"], body)}</div>
-    </section>`;
+      <div class="panel"><h3>Rincian ${bucketName()}</h3>${table([firstCol(), "Picking", "Packing", "Siap kirim", "Order terkirim", "Qty (pcs)", "Batch"], body)}</div>
+    </section>
+    <section class="panel" style="margin-top:14px"><h3>Daftar order terkirim (shipped)</h3>
+      <div class="sub">Order yang sudah diserahkan ke kurir pada rentang tanggal di atas. Tersedia untuk order 30 hari terakhir; sebelum itu hanya jumlah per batch.</div>
+      <div class="toolbar"><label class="field"><input id="sq" type="search" placeholder="Cari no. order…" value="${esc(S.sq)}"></label>
+        <label class="field"><select id="sk"><option value="cust" ${S.sk === "cust" ? "selected" : ""}>Pesanan pelanggan</option><option value="int" ${S.sk === "int" ? "selected" : ""}>Transfer internal</option><option value="all" ${S.sk === "all" ? "selected" : ""}>Semua</option></select></label></div>
+      <div id="shiplist">${loading()}</div></section>${gloss("outbound")}`;
   stampNow();
+  renderShipList();
+}
+async function renderShipList() {
+  const box = $("shiplist"); if (!box) return;
+  const size = 25, from = (S.spg - 1) * size;
+  let qy = sb.from("shipped_orders").select("order_no,channel,courier,shipper,shipment_no,shipped_at,ordered_at,weight_kg", { count: "exact" })
+    .gte("shipped_at", S.from + "T00:00:00+07:00").lte("shipped_at", S.to + "T23:59:59+07:00");
+  if (S.sk === "cust") qy = qy.neq("channel", "INTERNAL"); else if (S.sk === "int") qy = qy.eq("channel", "INTERNAL");
+  if (S.sq.trim()) qy = qy.ilike("order_no", `%${S.sq.trim().replace(/[%,]/g, "")}%`);
+  const { data, count, error } = await qy.order("shipped_at", { ascending: false }).range(from, from + size - 1);
+  if (error) { box.innerHTML = `<div class="err">${esc(error.message)}</div>`; return; }
+  const dt = (v) => (v ? new Date(v).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }) : "–");
+  const body = (data || []).map((r) => `<tr><td>${esc(r.order_no)}</td><td>${esc(r.channel)}</td><td>${esc(r.shipper || r.courier)}</td><td>${esc(r.shipment_no)}</td><td>${dt(r.ordered_at)}</td><td>${dt(r.shipped_at)}</td><td class="num">${r.weight_kg ? Number(r.weight_kg).toFixed(2).replace(".", ",") : "–"}</td></tr>`).join("");
+  const pages = Math.max(1, Math.ceil((count || 0) / size));
+  box.innerHTML = table(["No. order", "Kanal", "Kurir", "No. pengiriman", "Tgl order", "Tgl kirim", "Berat (kg)"], body, 6) +
+    `<div class="pager"><span>${fmtNum(count)} order</span><button id="sprev" ${S.spg <= 1 ? "disabled" : ""}>‹ Sebelumnya</button><span>Hal ${S.spg} / ${pages}</span><button id="snext" ${S.spg >= pages ? "disabled" : ""}>Berikutnya ›</button></div>`;
 }
 
 // ---------- Inbound ----------
@@ -491,10 +533,10 @@ async function renderInbound() {
   const old = oldest.data.map((r) => `<tr><td>${esc(r.trx_no)}</td><td>${esc(r.trx_type)}</td><td>${r.received_at ? longDay(new Date(r.received_at).toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" })) : "–"}</td><td class="num">${fmtNum(r.qty_in)}</td><td class="num">${Math.round(r.pct || 0)}%</td></tr>`).join("");
   el.innerHTML = controls() + `
     <section class="grid kpis">
-      ${kpi("ok", "inb", "Dokumen diterima", fmtNum(docs), `${fmtNum(qin)} pcs`)}
-      ${kpi("acc", "chart", "Rata-rata per hari kerja", fmtNum(avgDocs), `${act} dari ${days} hari ada penerimaan`)}
-      ${kpi("acc", "check", "Putaway", putPct + "%", `${fmtNum(qput)} dari ${fmtNum(qin)} pcs`)}
-      ${kpi(openDocs > 50 ? "bad" : "mid", "alert", "Backlog putaway", fmtNum(openDocs), `${fmtNum(openQty)} pcs · keseluruhan`)}
+      ${kpi("ok", "inb", "Dokumen diterima", fmtNum(docs), `berisi ${fmtNum(qin)} pcs`, "dokumen")}
+      ${kpi("acc", "chart", "Rata-rata per hari kerja", fmtNum(avgDocs), `${act} dari ${days} hari ada penerimaan`, "dokumen/hari")}
+      ${kpi("acc", "check", "Putaway", putPct + "%", `${fmtNum(qput)} dari ${fmtNum(qin)} pcs sudah ditempatkan`)}
+      ${kpi(openDocs > 50 ? "bad" : "mid", "alert", "Backlog putaway", fmtNum(openDocs), `${fmtNum(openQty)} pcs belum ditempatkan · keseluruhan`, "dokumen")}
     </section>
     <section class="grid cols2" style="margin-bottom:14px">
       <div class="panel"><h3>Dokumen diterima ${bucketName()}</h3><div class="sub">${rangeText()}.</div>${vbars(b, [{ f: "docs", l: "Dokumen", c: "c1" }])}</div>
@@ -504,7 +546,7 @@ async function renderInbound() {
       <div class="panel"><h3>Poin penting</h3>${insights(tips)}</div>
       <div class="panel"><h3>Rincian ${bucketName()}</h3>${table([firstCol(), "Dokumen", "Qty diterima", "Qty ditempatkan", "% putaway", "Belum selesai"], body)}</div>
     </section>
-    <section class="panel"><h3>Putaway tertua yang belum selesai</h3><div class="sub">10 dokumen penerimaan paling lama menunggu ditempatkan.</div>${table(["No. dokumen", "Jenis", "Tgl terima", "Qty", "Progres"], old, 3)}</section>`;
+    <section class="panel"><h3>Putaway tertua yang belum selesai</h3><div class="sub">10 dokumen penerimaan paling lama menunggu ditempatkan.</div>${table(["No. dokumen", "Jenis", "Tgl terima", "Qty", "Progres"], old, 3)}</section>${gloss("inbound")}`;
   stampNow();
 }
 
@@ -548,10 +590,10 @@ async function renderBin() {
     <div class="pagehead"><p class="lede">Isi bin terhadap kapasitasnya: over, penuh, under, dan kosong.</p>
       <label class="field" title="Gudang"><span>${icon("pin")}</span><select id="bloc">${locs.map(([id, n]) => `<option value="${id}" ${String(id) === S.bloc ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label></div>
     <section class="grid kpis">
-      ${kpi("acc", "bin", "Total bin", fmtNum(bins), `${fmtNum(filled)} terisi · ${fmtNum(empty)} kosong`)}
-      ${kpi("bad", "alert", "Bin over kapasitas", fmtNum(over), `${fmtNum(qover)} pcs kelebihan`)}
-      ${kpi("mid", "box", "Bin penuh", fmtNum(full), "tepat di kapasitas")}
-      ${kpi("ok", "check", "Bin under", fmtNum(under), `${fmtNum(qfree)} pcs sisa ruang`)}
+      ${kpi("acc", "bin", "Total bin", fmtNum(bins), `${fmtNum(filled)} terisi · ${fmtNum(empty)} kosong`, "bin")}
+      ${kpi("bad", "alert", "Bin over kapasitas", fmtNum(over), `${fmtNum(qover)} pcs kelebihan`, "bin")}
+      ${kpi("mid", "box", "Bin penuh", fmtNum(full), "tepat di kapasitas", "bin")}
+      ${kpi("ok", "check", "Bin under", fmtNum(under), `${fmtNum(qfree)} pcs sisa ruang`, "bin")}
       ${kpi("acc", "chart", "Utilisasi", pct(qty, cap) + "%", `${fmtNum(qty)} dari ${fmtNum(cap)} pcs`)}
     </section>
     <section class="grid cols2" style="margin-bottom:14px">
@@ -566,7 +608,7 @@ async function renderBin() {
       <div class="toolbar"><label class="field"><input id="bq" type="search" placeholder="Cari kode bin…" value="${esc(S.bq)}"></label>
         <label class="field"><select id="bcat"><option value="">Semua kategori</option>${[...new Set(cats)].map((c) => `<option ${S.bcat === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
         <label class="field"><select id="bst"><option value="">Semua status</option>${Object.entries(ST).map(([k, v]) => `<option value="${k}" ${S.bst === k ? "selected" : ""}>${v[0]}</option>`).join("")}</select></label></div>
-      <div id="binlist">${loading()}</div></section>`;
+      <div id="binlist">${loading()}</div></section>${gloss("bin")}`;
   $("stamp").textContent = "Diperbarui " + new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
   renderBinList();
 }
@@ -613,6 +655,8 @@ document.addEventListener("click", (e) => {
   }
   if (e.target.closest("#btn-theme")) { const d = document.documentElement, n = d.dataset.theme === "dark" ? "light" : "dark"; d.dataset.theme = n; localStorage.setItem("wm-theme", n); return; }
   if (e.target.closest("#btn-out")) return sb.auth.signOut().then(() => location.reload());
+  if (e.target.closest("#sprev")) { S.spg--; return renderShipList(); }
+  if (e.target.closest("#snext")) { S.spg++; return renderShipList(); }
   if (e.target.closest("#bprev")) { S.bpg--; return renderBinList(); }
   if (e.target.closest("#bnext")) { S.bpg++; return renderBinList(); }
   if (e.target.closest(".scrim")) document.body.classList.remove("nav-open");
@@ -625,12 +669,14 @@ document.addEventListener("change", (e) => {
     if (S.from > S.to) { if (t.id === "rf") S.to = S.from; else S.from = S.to; }
     return render();
   }
+  if (t.id === "sk") { S.sk = t.value; S.spg = 1; return renderShipList(); }
   if (t.id === "bloc") { S.bloc = t.value; S.bq = S.bcat = S.bst = ""; S.bpg = 1; return renderBin(); }
   if (t.id === "bcat") { S.bcat = t.value; S.bpg = 1; return renderBinList(); }
   if (t.id === "bst") { S.bst = t.value; S.bpg = 1; return renderBinList(); }
 });
 let qt;
-document.addEventListener("input", (e) => { if (e.target.id === "bq") { clearTimeout(qt); qt = setTimeout(() => { S.bq = e.target.value; S.bpg = 1; renderBinList(); }, 250); } });
+document.addEventListener("input", (e) => { if (e.target.id === "sq") { clearTimeout(qt); qt = setTimeout(() => { S.sq = e.target.value; S.spg = 1; renderShipList(); }, 250); }
+  if (e.target.id === "bq") { clearTimeout(qt); qt = setTimeout(() => { S.bq = e.target.value; S.bpg = 1; renderBinList(); }, 250); } });
 $("burger").onclick = () => document.body.classList.toggle("nav-open");
 $("btn-refresh").onclick = () => { S.cache = {}; render(); };
 $("btn-login").onclick = () => sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.href.split("#")[0] } });
@@ -658,4 +704,6 @@ boot();
 </script>
 </body>
 </html>
+
+
 
