@@ -232,6 +232,18 @@
   .dl i { width:10px; height:10px; border-radius:3px; display:inline-block; }
   .tools .field select { max-width:240px; }
   .b-bad { background:var(--bad-soft); color:var(--bad); }
+  .filters { justify-content:space-between; align-items:flex-end; }
+  .rangebar { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; }
+  .rangebar .field, .rangebar .field input { color-scheme:inherit; }
+  .fl { font-size:11px; font-weight:600; color:var(--mute); text-transform:uppercase; letter-spacing:.04em; white-space:nowrap; }
+  .field .fl { margin-right:2px; }
+  .presets { display:flex; gap:6px; flex-wrap:wrap; }
+  .chipbtn { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:0 12px; height:36px; font-weight:600; }
+  .chipbtn:hover { background:var(--acc-soft); color:var(--acc); border-color:var(--acc); }
+  .viewby { display:flex; align-items:center; gap:10px; }
+  .tablewrap.scroll { max-height:380px; }
+  .t-bad .ico { background:var(--bad-soft); color:var(--bad); } .t-bad b { color:var(--bad); }
+
 
   @media (max-width: 900px) {
     #app { grid-template-columns:1fr; }
@@ -318,7 +330,7 @@ const ICON = {
 const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ""}</svg>`;
 
 const NAV = [["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["bin", "Bin Location & Kapasitas", "bin"]];
-const S = { page: "outbound", per: "day", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "" };
+const S = { page: "outbound", per: "day", from: "", to: "", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "" };
 
 // ---------- tanggal (WIB) ----------
 const wibToday = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });   // YYYY-MM-DD
@@ -336,22 +348,35 @@ async function q(key, fn) {
   if (error) throw new Error(error.message);
   return (S.cache[key] = { data: data || [], count });
 }
-async function series(view, per, field) {
-  const today = wibToday();
-  if (per === "day") {
-    const from = addDays(today, -29);
-    const { data } = await q(`${view}:d`, () => sb.from(view).select("*").gte("day", addDays(today, -60)).order("day"));
-    const m = new Map(data.map((r) => [r.day, r]));
-    const keys = Array.from({ length: 30 }, (_, i) => addDays(from, i));
-    return { keys, rows: keys.map((k) => m.get(k) || {}), lbl: lblDay, long: longDay, unit: "hari" };
+// Baris harian dari view untuk rentang tanggal (dibaca per 1000 baris).
+async function daily(view, from, to) {
+  const key = `${view}:${from}:${to}`;
+  if (S.cache[key]) return S.cache[key];
+  const out = [];
+  for (let o = 0; ; o += 1000) {
+    const { data, error } = await sb.from(view).select("*").gte("day", from).lte("day", to).order("day").range(o, o + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data || []));
+    if (!data || data.length < 1000) break;
   }
-  const { data } = await q(`${view}:m`, () => sb.from(view).select("*").order("month"));
-  const m = new Map(data.map((r) => [r.month, r]));
-  const cur = monthKey(today), from = addMonths(cur, -11);
-  const keys = Array.from({ length: 12 }, (_, i) => addMonths(from, i));
-  return { keys, rows: keys.map((k) => m.get(k) || {}), lbl: lblMonth, long: lblMonth, unit: "bulan" };
+  return (S.cache[key] = out);
 }
+const daysBetween = (a, b) => Math.round((Date.UTC(...b.split("-").map((v, i) => (i === 1 ? v - 1 : +v))) - Date.UTC(...a.split("-").map((v, i) => (i === 1 ? v - 1 : +v)))) / 86400000) + 1;
 const sum = (rows, f) => rows.reduce((n, r) => n + (Number(r[f]) || 0), 0);
+
+// Kelompokkan baris harian menjadi bucket per hari / per bulan dalam rentang [from, to].
+function buckets(rows, from, to, per, fields) {
+  const byDay = new Map(rows.map((r) => [r.day, r]));
+  if (per === "day") {
+    const n = daysBetween(from, to);
+    const keys = Array.from({ length: n }, (_, i) => addDays(from, i));
+    return { keys, rows: keys.map((k) => byDay.get(k) || {}), lbl: lblDay, long: longDay };
+  }
+  const keys = []; for (let k = monthKey(from); k <= to; k = addMonths(k, 1)) keys.push(k);
+  const agg = new Map(keys.map((k) => [k, { _active: 0 }]));
+  for (const r of rows) { const a = agg.get(monthKey(r.day)); if (!a) continue; fields.forEach((f) => { a[f] = (a[f] || 0) + (Number(r[f]) || 0); }); a._active++; }
+  return { keys, rows: keys.map((k) => agg.get(k)), lbl: lblMonth, long: lblMonth };
+}
 
 // ---------- komponen ----------
 const kpi = (tone, ic, label, value, note) =>
@@ -359,110 +384,128 @@ const kpi = (tone, ic, label, value, note) =>
 
 function vbars(s, defs) {
   const max = Math.max(1, ...s.rows.flatMap((r) => defs.map((d) => Number(r[d.f]) || 0)));
-  const step = s.keys.length > 14 ? 5 : 1;
+  const step = Math.max(1, Math.ceil(s.keys.length / 12));
   const cols = s.keys.map((k, i) => {
     const r = s.rows[i];
     const bars = defs.map((d) => { const v = Number(r[d.f]) || 0; return `<i class="${d.c}" style="height:${v ? Math.max(2, (v / max) * 100) : 0}%" title="${esc(s.long(k))} · ${esc(d.l)}: ${fmtNum(v)}"></i>`; }).join("");
-    return `<div class="col"><div class="grp">${bars}</div><div class="lb">${i % step === 0 || i === s.keys.length - 1 ? s.lbl(k) : ""}</div></div>`;
+    return `<div class="col"><div class="grp">${bars}</div><div class="lb">${i % step === 0 ? s.lbl(k) : ""}</div></div>`;
   }).join("");
   const legend = defs.map((d) => `<span><i class="${d.c}"></i>${esc(d.l)}</span>`).join("");
   return `<div class="vb">${cols}</div><div class="legend">${legend}<span style="margin-left:auto">Puncak: ${fmtNum(max)}</span></div>`;
 }
-const table = (heads, body) => `<div class="tablewrap"><table><thead><tr>${heads.map((h, i) => `<th class="${i ? "num" : ""}">${esc(h)}</th>`).join("")}</tr></thead><tbody>${body || `<tr><td colspan="${heads.length}" class="empty">Belum ada data.</td></tr>`}</tbody></table></div>`;
-const seg = () => `<div class="seg" id="per"><button data-per="day" class="${S.per === "day" ? "on" : ""}">Per hari</button><button data-per="month" class="${S.per === "month" ? "on" : ""}">Per bulan</button></div>`;
-const insights = (arr) => `<ul class="insights">${arr.filter(Boolean).map(([t, c]) => `<li class="${c || ""}">${t}</li>`).join("")}</ul>`;
+const table = (heads, body, firstText = 1) => `<div class="tablewrap scroll"><table><thead><tr>${heads.map((h, i) => `<th class="${i >= firstText ? "num" : ""}">${esc(h)}</th>`).join("")}</tr></thead><tbody>${body || `<tr><td colspan="${heads.length}" class="empty">Belum ada data.</td></tr>`}</tbody></table></div>`;
+
+// Filter: rentang tanggal (dari – sampai) + cara tampil (per hari / per bulan).
+function controls() {
+  const t = wibToday();
+  const pre = [["7", "7 hari"], ["30", "30 hari"], ["mtd", "Bulan ini"], ["90", "3 bulan"], ["ytd", "Tahun ini"]];
+  return `<div class="pagehead filters">
+    <div class="rangebar">
+      <label class="field"><span class="fl">Dari</span><input type="date" id="rf" value="${S.from}" max="${t}"></label>
+      <label class="field"><span class="fl">Sampai</span><input type="date" id="rt" value="${S.to}" max="${t}"></label>
+      <div class="presets">${pre.map(([k, l]) => `<button class="chipbtn" data-pre="${k}">${l}</button>`).join("")}</div>
+    </div>
+    <div class="viewby"><span class="fl">Tampilkan</span><div class="seg" id="per"><button data-per="day" class="${S.per === "day" ? "on" : ""}">Per hari</button><button data-per="month" class="${S.per === "month" ? "on" : ""}">Per bulan</button></div></div>
+  </div>`;
+}
+const insights = (arr) => `<ul class="insights">${arr.filter(Boolean).map(([t, c]) => `<li class="${c || ""}"><span>${t}</span></li>`).join("")}</ul>`;
 const loading = () => '<div class="loading"><div class="spin"></div>Memuat data…</div>';
-const trend = (a, b) => (b > 0 ? ` (${a >= b ? "naik" : "turun"} ${Math.abs(Math.round(((a - b) / b) * 100))}% dari ${b >= 100 ? fmtNum(b) : b.toFixed(1).replace(".", ",")}/hari)` : "");
+const chg = (a, b) => (b > 0 ? `${a >= b ? "naik" : "turun"} ${Math.abs(Math.round(((a - b) / b) * 100))}% dari periode sebelumnya (${fmtNum(b)})` : "");
+const rangeText = () => `${longDay(S.from)} – ${longDay(S.to)}`;
+const stampNow = () => { $("stamp").textContent = "Diperbarui " + new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }); };
+// Periode pembanding: rentang yang sama panjang tepat sebelum rentang terpilih.
+const prevRange = () => { const n = daysBetween(S.from, S.to); return [addDays(S.from, -n), addDays(S.from, -1)]; };
+const bucketName = () => (S.per === "day" ? "per hari" : "per bulan");
+const firstCol = () => (S.per === "day" ? "Tanggal" : "Bulan");
 
 // ---------- Outbound ----------
 async function renderOutbound() {
-  const el = $("view"); el.innerHTML = loading();
+  const el = $("view"); el.innerHTML = controls() + loading();
   const stg = ["new", "picking", "packing", "ready_to_ship"];
-  const [d, m, ...w] = await Promise.all([
-    series("v_outbound_daily", "day"), series("v_outbound_monthly", "month"),
+  const [p0, p1] = prevRange();
+  const F = ["picking", "packing", "ready", "batches", "orders_shipped", "qty_shipped"];
+  const [rows, prev, ...w] = await Promise.all([
+    daily("v_outbound_daily", S.from, S.to), daily("v_outbound_daily", p0, p1),
     ...stg.map((s) => q("wip:" + s, () => sb.from("orders").select("order_id", { count: "exact", head: true }).eq("stage", s).neq("source", "INTERNAL"))),
   ]);
   const wip = Object.fromEntries(stg.map((s, i) => [s, w[i].count || 0]));
-  const s = S.per === "day" ? d : m;
-  const today = wibToday(), mk = monthKey(today);
-  const todayRow = d.rows[d.rows.length - 1] || {};
-  const monthRow = m.rows[m.rows.length - 1] || {}, prevMonth = m.rows[m.rows.length - 2] || {};
-  const last30 = sum(d.rows, "orders_shipped"), activeDays = d.rows.filter((r) => r.orders_shipped > 0).length;
-  const avg = activeDays ? last30 / activeDays : 0;
-  const rate = (r) => (Number(r.ship_days) ? Number(r.orders_shipped) / Number(r.ship_days) : 0);
-  const peakIdx = d.rows.reduce((bi, r, i, a) => ((r.orders_shipped || 0) > (a[bi].orders_shipped || 0) ? i : bi), 0);
-  const peak = d.rows[peakIdx] || {};
-  const first = d.rows.find((r) => r.picking || r.packing);
+  const b = buckets(rows, S.from, S.to, S.per, F);
+  const days = daysBetween(S.from, S.to);
+  const shipped = sum(rows, "orders_shipped"), shippedPrev = sum(prev, "orders_shipped");
+  const active = rows.filter((r) => r.orders_shipped > 0).length, avg = active ? shipped / active : 0;
+  const peak = rows.reduce((m, r) => ((r.orders_shipped || 0) > (m.orders_shipped || 0) ? r : m), {});
+  const firstSeen = rows.find((r) => r.picking || r.packing);
   const tips = [
-    [`<b>${fmtNum(avg)}</b> order terkirim per hari kerja (30 hari terakhir, ${activeDays} hari aktif)${trend(rate(monthRow), rate(prevMonth)) ? ". Bulan ini" + trend(rate(monthRow), rate(prevMonth)) : ""}.`],
-    peak.orders_shipped ? [`Hari tersibuk: <b>${longDay(d.keys[peakIdx])}</b> dengan ${fmtNum(peak.orders_shipped)} order terkirim.`] : null,
-    [`Antrian saat ini: <b>${fmtNum(wip.new)}</b> baru, <b>${fmtNum(wip.picking)}</b> picking, <b>${fmtNum(wip.packing)}</b> packing, <b>${fmtNum(wip.ready_to_ship)}</b> siap kirim.`, wip.picking + wip.packing > avg * 2 && avg ? "warn" : ""],
-    [`Picking dan packing dihitung dari perubahan tahap yang terpantau sistem${first ? " sejak " + longDay(first.day || "") : ""}; jumlah terkirim berasal dari batch pengiriman Jubelio (riwayat sejak 2024).`, "warn"],
+    shipped ? [`<b>${fmtNum(shipped)}</b> order terkirim dalam ${days} hari (${active} hari aktif), rata-rata <b>${fmtNum(avg)}</b> per hari kerja${chg(shipped, shippedPrev) ? ". Total " + chg(shipped, shippedPrev) : ""}.`] : ["Tidak ada pengiriman tercatat pada rentang ini.", "warn"],
+    peak.orders_shipped ? [`Hari tersibuk: <b>${longDay(peak.day)}</b> dengan ${fmtNum(peak.orders_shipped)} order terkirim.`] : null,
+    [`Antrian saat ini: <b>${fmtNum(wip.new)}</b> baru, <b>${fmtNum(wip.picking)}</b> picking, <b>${fmtNum(wip.packing)}</b> packing, <b>${fmtNum(wip.ready_to_ship)}</b> siap kirim.`, avg && wip.picking + wip.packing > avg * 2 ? "warn" : ""],
+    [`Picking dan packing dihitung dari perubahan tahap yang terpantau sistem${firstSeen ? " (mulai " + longDay(firstSeen.day) + ")" : ""}; jumlah terkirim dari batch pengiriman Jubelio.`, "warn"],
   ];
-  const rows = s.keys.map((k, i) => ({ k, r: s.rows[i] })).reverse().slice(0, S.per === "day" ? 14 : 12).map(({ k, r }) =>
-    `<tr><td>${esc(s.long(k))}</td><td class="num">${fmtNum(r.picking)}</td><td class="num">${fmtNum(r.packing)}</td><td class="num">${fmtNum(r.ready)}</td><td class="num"><b>${fmtNum(r.orders_shipped)}</b></td><td class="num">${fmtNum(r.qty_shipped)}</td><td class="num">${fmtNum(r.batches)}</td></tr>`).join("");
-  el.innerHTML = `
-    <div class="pagehead"><p class="lede">Alur pesanan keluar: picking, packing, lalu pengiriman. Transfer internal tidak dihitung.</p>${seg()}</div>
+  const body = b.keys.map((k, i) => ({ k, r: b.rows[i] })).reverse().map(({ k, r }) =>
+    `<tr><td>${esc(b.long(k))}</td><td class="num">${fmtNum(r.picking)}</td><td class="num">${fmtNum(r.packing)}</td><td class="num">${fmtNum(r.ready)}</td><td class="num"><b>${fmtNum(r.orders_shipped)}</b></td><td class="num">${fmtNum(r.qty_shipped)}</td><td class="num">${fmtNum(r.batches)}</td></tr>`).join("");
+  el.innerHTML = controls() + `
     <section class="grid kpis">
-      ${kpi("ok", "out", "Terkirim hari ini", fmtNum(todayRow.orders_shipped), `${fmtNum(todayRow.batches)} batch kurir`)}
-      ${kpi("acc", "chart", "Terkirim bulan ini", fmtNum(monthRow.orders_shipped), `${fmtNum(monthRow.qty_shipped)} pcs · bulan lalu ${fmtNum(prevMonth.orders_shipped)}`)}
-      ${kpi("acc", "clock", "Sedang picking", fmtNum(wip.picking), "order belum selesai dipick")}
-      ${kpi("mid", "box", "Sedang packing", fmtNum(wip.packing), "order belum selesai dipack")}
-      ${kpi("low", "check", "Siap kirim", fmtNum(wip.ready_to_ship), "menunggu serah ke kurir")}
+      ${kpi("ok", "out", "Order terkirim", fmtNum(shipped), `${fmtNum(sum(rows, "qty_shipped"))} pcs · ${fmtNum(sum(rows, "batches"))} batch kurir`)}
+      ${kpi("acc", "chart", "Rata-rata per hari kerja", fmtNum(avg), `${active} dari ${days} hari ada pengiriman`)}
+      ${kpi("acc", "clock", "Sedang picking", fmtNum(wip.picking), "saat ini")}
+      ${kpi("mid", "box", "Sedang packing", fmtNum(wip.packing), "saat ini")}
+      ${kpi("low", "check", "Siap kirim", fmtNum(wip.ready_to_ship), "saat ini · menunggu kurir")}
     </section>
     <section class="grid cols2" style="margin-bottom:14px">
-      <div class="panel"><h3>Order terkirim ${S.per === "day" ? "per hari (30 hari)" : "per bulan (12 bulan)"}</h3><div class="sub">Jumlah order pada batch pengiriman kurir.</div>${vbars(s, [{ f: "orders_shipped", l: "Order terkirim", c: "c1" }])}</div>
-      <div class="panel"><h3>Picking, packing, siap kirim</h3><div class="sub">Order yang masuk tiap tahap pada periode tersebut.</div>${vbars(s, [{ f: "picking", l: "Picking", c: "c2" }, { f: "packing", l: "Packing", c: "c3" }, { f: "ready", l: "Siap kirim", c: "c4" }])}</div>
+      <div class="panel"><h3>Order terkirim ${bucketName()}</h3><div class="sub">${rangeText()}. Jumlah order pada batch pengiriman kurir.</div>${vbars(b, [{ f: "orders_shipped", l: "Order terkirim", c: "c1" }])}</div>
+      <div class="panel"><h3>Picking, packing, siap kirim ${bucketName()}</h3><div class="sub">Order yang masuk tiap tahap.</div>${vbars(b, [{ f: "picking", l: "Picking", c: "c2" }, { f: "packing", l: "Packing", c: "c3" }, { f: "ready", l: "Siap kirim", c: "c4" }])}</div>
     </section>
     <section class="grid cols2">
       <div class="panel"><h3>Poin penting</h3>${insights(tips)}</div>
-      <div class="panel"><h3>Rincian ${S.per === "day" ? "14 hari terakhir" : "12 bulan terakhir"}</h3>${table([S.per === "day" ? "Tanggal" : "Bulan", "Picking", "Packing", "Siap kirim", "Terkirim", "Qty", "Batch"], rows)}</div>
+      <div class="panel"><h3>Rincian ${bucketName()}</h3>${table([firstCol(), "Picking", "Packing", "Siap kirim", "Terkirim", "Qty", "Batch"], body)}</div>
     </section>`;
-  $("stamp").textContent = "Diperbarui " + new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+  stampNow();
 }
 
 // ---------- Inbound ----------
 async function renderInbound() {
-  const el = $("view"); el.innerHTML = loading();
-  const [d, m, open, oldest] = await Promise.all([
-    series("v_inbound_daily", "day"), series("v_inbound_monthly", "month"),
+  const el = $("view"); el.innerHTML = controls() + loading();
+  const [p0, p1] = prevRange();
+  const F = ["docs", "qty_in", "qty_put", "docs_put_done", "docs_put_open"];
+  const [rows, prev, open, oldest] = await Promise.all([
+    daily("v_inbound_daily", S.from, S.to), daily("v_inbound_daily", p0, p1),
     q("inb:open", () => sb.from("receipts").select("trx_id,qty_in,qty_put", { count: "exact" }).lt("pct", 100).limit(5000)),
     q("inb:old", () => sb.from("receipts").select("trx_no,trx_type,received_at,qty_in,qty_put,pct").lt("pct", 100).order("received_at").limit(10)),
   ]);
-  const s = S.per === "day" ? d : m;
-  const todayRow = d.rows[d.rows.length - 1] || {};
-  const monthRow = m.rows[m.rows.length - 1] || {}, prevMonth = m.rows[m.rows.length - 2] || {};
+  const b = buckets(rows, S.from, S.to, S.per, F);
+  const days = daysBetween(S.from, S.to);
+  const docs = sum(rows, "docs"), docsPrev = sum(prev, "docs"), qin = sum(rows, "qty_in"), qput = sum(rows, "qty_put");
   const openDocs = open.count ?? open.data.length;
   const openQty = open.data.reduce((n, r) => n + Math.max(0, Number(r.qty_in) - Number(r.qty_put)), 0);
-  const act = d.rows.filter((r) => r.docs > 0).length, avgDocs = act ? sum(d.rows, "docs") / act : 0;
-  const putPct = pct(monthRow.qty_put || 0, monthRow.qty_in || 0);
+  const act = rows.filter((r) => r.docs > 0).length, avgDocs = act ? docs / act : 0;
+  const putPct = pct(qput, qin);
+  const peak = rows.reduce((m, r) => ((r.docs || 0) > (m.docs || 0) ? r : m), {});
   const tips = [
-    [`Rata-rata <b>${fmtNum(avgDocs)}</b> dokumen penerimaan per hari kerja (30 hari terakhir, ${act} hari aktif).`],
-    [`Bulan ini ${fmtNum(monthRow.docs)} dokumen / ${fmtNum(monthRow.qty_in)} pcs diterima; bulan lalu ${fmtNum(prevMonth.docs)} dokumen / ${fmtNum(prevMonth.qty_in)} pcs.`],
-    [`Putaway bulan ini: <b>${putPct}%</b> dari qty diterima sudah ditempatkan ke bin.`, putPct < 80 && monthRow.qty_in ? "warn" : ""],
-    openDocs ? [`Backlog putaway: <b>${fmtNum(openDocs)}</b> dokumen (${fmtNum(openQty)} pcs) belum selesai ditempatkan.`, openDocs > 50 ? "bad" : "warn"] : ["Tidak ada backlog putaway.", ""],
+    docs ? [`<b>${fmtNum(docs)}</b> dokumen (${fmtNum(qin)} pcs) diterima dalam ${days} hari, rata-rata <b>${fmtNum(avgDocs)}</b> dokumen per hari kerja${chg(docs, docsPrev) ? ". Total " + chg(docs, docsPrev) : ""}.`] : ["Tidak ada penerimaan tercatat pada rentang ini.", "warn"],
+    peak.docs ? [`Hari tersibuk: <b>${longDay(peak.day)}</b> dengan ${fmtNum(peak.docs)} dokumen.`] : null,
+    qin ? [`Putaway pada rentang ini: <b>${putPct}%</b> dari qty diterima sudah ditempatkan ke bin.`, putPct < 80 ? "warn" : ""] : null,
+    openDocs ? [`Backlog putaway keseluruhan: <b>${fmtNum(openDocs)}</b> dokumen (${fmtNum(openQty)} pcs) belum selesai ditempatkan.`, openDocs > 50 ? "bad" : "warn"] : ["Tidak ada backlog putaway.", ""],
   ];
-  const rows = s.keys.map((k, i) => ({ k, r: s.rows[i] })).reverse().slice(0, S.per === "day" ? 14 : 12).map(({ k, r }) =>
-    `<tr><td>${esc(s.long(k))}</td><td class="num">${fmtNum(r.docs)}</td><td class="num"><b>${fmtNum(r.qty_in)}</b></td><td class="num">${fmtNum(r.qty_put)}</td><td class="num">${r.qty_in ? pct(r.qty_put, r.qty_in) + "%" : "–"}</td><td class="num">${fmtNum(r.docs_put_open)}</td></tr>`).join("");
+  const body = b.keys.map((k, i) => ({ k, r: b.rows[i] })).reverse().map(({ k, r }) =>
+    `<tr><td>${esc(b.long(k))}</td><td class="num">${fmtNum(r.docs)}</td><td class="num"><b>${fmtNum(r.qty_in)}</b></td><td class="num">${fmtNum(r.qty_put)}</td><td class="num">${r.qty_in ? pct(r.qty_put, r.qty_in) + "%" : "–"}</td><td class="num">${fmtNum(r.docs_put_open)}</td></tr>`).join("");
   const old = oldest.data.map((r) => `<tr><td>${esc(r.trx_no)}</td><td>${esc(r.trx_type)}</td><td>${r.received_at ? longDay(new Date(r.received_at).toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" })) : "–"}</td><td class="num">${fmtNum(r.qty_in)}</td><td class="num">${Math.round(r.pct || 0)}%</td></tr>`).join("");
-  el.innerHTML = `
-    <div class="pagehead"><p class="lede">Penerimaan barang (receiving) dan penempatan ke bin (putaway).</p>${seg()}</div>
+  el.innerHTML = controls() + `
     <section class="grid kpis">
-      ${kpi("ok", "inb", "Diterima hari ini", fmtNum(todayRow.docs), `${fmtNum(todayRow.qty_in)} pcs`)}
-      ${kpi("acc", "chart", "Diterima bulan ini", fmtNum(monthRow.docs), `${fmtNum(monthRow.qty_in)} pcs · bulan lalu ${fmtNum(prevMonth.docs)}`)}
-      ${kpi("acc", "check", "Putaway bulan ini", putPct + "%", `${fmtNum(monthRow.qty_put)} dari ${fmtNum(monthRow.qty_in)} pcs`)}
-      ${kpi(openDocs > 50 ? "bad" : "mid", "alert", "Backlog putaway", fmtNum(openDocs), `${fmtNum(openQty)} pcs belum ditempatkan`)}
+      ${kpi("ok", "inb", "Dokumen diterima", fmtNum(docs), `${fmtNum(qin)} pcs`)}
+      ${kpi("acc", "chart", "Rata-rata per hari kerja", fmtNum(avgDocs), `${act} dari ${days} hari ada penerimaan`)}
+      ${kpi("acc", "check", "Putaway", putPct + "%", `${fmtNum(qput)} dari ${fmtNum(qin)} pcs`)}
+      ${kpi(openDocs > 50 ? "bad" : "mid", "alert", "Backlog putaway", fmtNum(openDocs), `${fmtNum(openQty)} pcs · keseluruhan`)}
     </section>
     <section class="grid cols2" style="margin-bottom:14px">
-      <div class="panel"><h3>Dokumen diterima ${S.per === "day" ? "per hari (30 hari)" : "per bulan (12 bulan)"}</h3><div class="sub">Jumlah dokumen penerimaan.</div>${vbars(s, [{ f: "docs", l: "Dokumen", c: "c1" }])}</div>
-      <div class="panel"><h3>Qty diterima vs ditempatkan</h3><div class="sub">Selisih keduanya = barang yang belum masuk bin.</div>${vbars(s, [{ f: "qty_in", l: "Diterima", c: "c2" }, { f: "qty_put", l: "Ditempatkan", c: "c4" }])}</div>
+      <div class="panel"><h3>Dokumen diterima ${bucketName()}</h3><div class="sub">${rangeText()}.</div>${vbars(b, [{ f: "docs", l: "Dokumen", c: "c1" }])}</div>
+      <div class="panel"><h3>Qty diterima vs ditempatkan</h3><div class="sub">Selisih keduanya = barang yang belum masuk bin.</div>${vbars(b, [{ f: "qty_in", l: "Diterima", c: "c2" }, { f: "qty_put", l: "Ditempatkan", c: "c4" }])}</div>
     </section>
     <section class="grid cols2" style="margin-bottom:14px">
       <div class="panel"><h3>Poin penting</h3>${insights(tips)}</div>
-      <div class="panel"><h3>Rincian ${S.per === "day" ? "14 hari terakhir" : "12 bulan terakhir"}</h3>${table([S.per === "day" ? "Tanggal" : "Bulan", "Dokumen", "Qty diterima", "Qty ditempatkan", "% putaway", "Belum selesai"], rows)}</div>
+      <div class="panel"><h3>Rincian ${bucketName()}</h3>${table([firstCol(), "Dokumen", "Qty diterima", "Qty ditempatkan", "% putaway", "Belum selesai"], body)}</div>
     </section>
-    <section class="panel"><h3>Putaway tertua yang belum selesai</h3><div class="sub">10 dokumen penerimaan paling lama menunggu ditempatkan.</div>${table(["No. dokumen", "Jenis", "Tgl terima", "Qty", "Progres"], old).replace(/<th class="num">(Jenis|Tgl terima)<\/th>/g, "<th>$1</th>")}</section>`;
-  $("stamp").textContent = "Diperbarui " + new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+    <section class="panel"><h3>Putaway tertua yang belum selesai</h3><div class="sub">10 dokumen penerimaan paling lama menunggu ditempatkan.</div>${table(["No. dokumen", "Jenis", "Tgl terima", "Qty", "Progres"], old, 3)}</section>`;
+  stampNow();
 }
 
 // ---------- Bin & kapasitas ----------
@@ -562,6 +605,12 @@ window.addEventListener("hashchange", () => { readHash(); render(); });
 document.addEventListener("click", (e) => {
   const p = e.target.closest("[data-per]");
   if (p) { S.per = p.dataset.per; return render(); }
+  const pr = e.target.closest("[data-pre]");
+  if (pr) {
+    const t = wibToday(), k = pr.dataset.pre;
+    S.to = t; S.from = k === "mtd" ? monthKey(t) : k === "ytd" ? t.slice(0, 4) + "-01-01" : addDays(t, -(Number(k) - 1));
+    return render();
+  }
   if (e.target.closest("#btn-theme")) { const d = document.documentElement, n = d.dataset.theme === "dark" ? "light" : "dark"; d.dataset.theme = n; localStorage.setItem("wm-theme", n); return; }
   if (e.target.closest("#btn-out")) return sb.auth.signOut().then(() => location.reload());
   if (e.target.closest("#bprev")) { S.bpg--; return renderBinList(); }
@@ -570,6 +619,12 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("change", (e) => {
   const t = e.target;
+  if (t.id === "rf" || t.id === "rt") {
+    if (!t.value) return;
+    if (t.id === "rf") S.from = t.value; else S.to = t.value;
+    if (S.from > S.to) { if (t.id === "rf") S.to = S.from; else S.from = S.to; }
+    return render();
+  }
   if (t.id === "bloc") { S.bloc = t.value; S.bq = S.bcat = S.bst = ""; S.bpg = 1; return renderBin(); }
   if (t.id === "bcat") { S.bcat = t.value; S.bpg = 1; return renderBinList(); }
   if (t.id === "bst") { S.bst = t.value; S.bpg = 1; return renderBinList(); }
@@ -595,6 +650,7 @@ async function boot() {
   S.role = role; S.email = session.user.email;
   $("me").textContent = S.email;
   $("login").hidden = true; $("app").hidden = false;
+  S.to = wibToday(); S.from = addDays(S.to, -29);
   readHash(); await render();
   setInterval(() => { if (!document.hidden) { S.cache = {}; render(); } }, 300000);
 }
@@ -602,3 +658,4 @@ boot();
 </script>
 </body>
 </html>
+
