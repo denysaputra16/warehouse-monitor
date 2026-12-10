@@ -341,6 +341,8 @@
   .insights li { background:color-mix(in srgb,var(--surface2) 70%,transparent); border:1px solid var(--edge); border-radius:14px; }
   .donut::after { background:var(--card); }
 
+  .sechead { margin:26px 2px 12px; font-size:15px; font-weight:800; letter-spacing:-.01em; display:flex; align-items:center; gap:10px; }
+  .sechead::before { content:""; width:4px; height:18px; border-radius:4px; background:linear-gradient(#818cf8,#c084fc); }
   /* animasi masuk */
   @keyframes rise { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
   main#view > * { animation:rise .45s cubic-bezier(.2,.7,.2,1) both; }
@@ -521,7 +523,7 @@ const GLOSS = {
   outbound: [["Order", "satu pesanan pelanggan (satu nomor order). Satu order bisa berisi beberapa barang."], ["pcs / qty", "jumlah unit barang. Contoh: 1 order berisi 3 kaos = 3 pcs."], ["Order terkirim", "jumlah order pada batch pengiriman kurir di rentang tanggal terpilih (satuan: order)."], ["Rata-rata per hari kerja", "order terkirim dibagi jumlah hari yang ada pengirimannya (satuan: order per hari)."], ["Sedang picking / packing / Siap kirim", "jumlah order yang saat ini berada di tahap itu, bukan pcs, dan tidak mengikuti rentang tanggal."], ["Batch", "satu kelompok pengiriman untuk satu kurir pada satu hari (mis. SPX 10/12/26)."]],
   fail: [["Gagal fulfil", "order pelanggan yang tidak bisa dipenuhi gudang: Gagal Picking atau Out Of Stock (stok habis), yang kemudian bergeser menjadi dibatalkan oleh penjual."], ["Out Of Stock", "order berstatus stok kosong, atau dibatalkan dengan alasan stok habis."], ["Gagal Picking", "order yang dibatalkan saat picking (barang tidak ditemukan/rusak)."], ["Cancel by seller (lainnya)", "dibatalkan oleh penjual dengan alasan lain, mis. penjual meminta pembatalan atau tidak mengirim."], ["Dampak (%)", "jumlah order gagal fulfil dibagi total order pada tanggal order yang sama dalam rentang terpilih (transfer internal tidak dihitung). Satuan: order."], ["Catatan", "alasan batal pembeli (salah warna/ukuran, berubah pikiran, belum bayar) tidak dihitung sebagai gagal fulfil."]],
   inbound: [["Dokumen", "satu dokumen penerimaan barang (receiving). Satu dokumen bisa berisi banyak barang."], ["Qty / pcs", "jumlah unit barang yang diterima atau ditempatkan."], ["Putaway", "penempatan barang yang sudah diterima ke bin/rak. Persentase = pcs ditempatkan dibagi pcs diterima."], ["Backlog putaway", "jumlah dokumen (bukan pcs) yang penempatannya belum 100%; pcs belum ditempatkan tertera di keterangan kartu."]],
-  prod: [["Waktu proses", "selisih waktu antar dua tahap untuk satu order, dihitung per order lalu dirata-rata. Satuan: menit, jam (j), atau hari (h)."], ["Order dibuat → masuk picklist", "dari order dibuat di marketplace/Jubelio sampai order masuk picklist (status berubah ke picking). Termasuk waktu menunggu sebelum gudang memproses."], ["Picklist dibuat → picked", "dari order masuk picklist sampai selesai di-pick (status berubah ke packing)."], ["Picked → packed", "dari selesai picking sampai selesai packing (status siap kirim)."], ["Packed → shipped", "dari siap kirim sampai diserahkan ke kurir (waktu kirim pada batch pengiriman)."], ["Median / P90", "median = nilai tengah (separuh order lebih cepat, separuh lebih lambat). P90 = 9 dari 10 order selesai dalam waktu ini atau lebih cepat; berguna untuk melihat order yang lambat."], ["Catatan data", "tahap picking, packing dan siap kirim dihitung dari perubahan status yang terpantau sistem sejak 9 Des 2026 (waktu perubahan diambil dari catatan Jubelio dan dicek tiap 5 menit, jadi selisihnya beberapa menit). Order yang sudah berada di tahap itu sebelum pemantauan dimulai tidak ikut dihitung."], ["Marketplace vs transfer", "order marketplace (Shopee, Tokopedia, dll.) dan transfer antar gudang berawalan STTB-/ACB- dihitung terpisah lewat dua tab di atas, karena alur dan kecepatannya berbeda. Transfer hanya punya dua tahap: order dibuat → packed (berstatus siap kirim) dan packed → shipped."]],
+  prod: [["Waktu proses", "selisih waktu antar dua tahap untuk satu order, dihitung per order lalu dirata-rata. Satuan: menit, jam (j), atau hari (h)."], ["Order dibuat → masuk picklist", "dari order dibuat di marketplace/Jubelio sampai order masuk picklist (status berubah ke picking). Termasuk waktu menunggu sebelum gudang memproses."], ["Picklist dibuat → picked", "dari order masuk picklist sampai selesai di-pick (status berubah ke packing)."], ["Picked → packed", "dari selesai picking sampai selesai packing (status siap kirim)."], ["Packed → shipped", "dari siap kirim sampai diserahkan ke kurir (waktu kirim pada batch pengiriman)."], ["Median / P90", "median = nilai tengah (separuh order lebih cepat, separuh lebih lambat). P90 = 9 dari 10 order selesai dalam waktu ini atau lebih cepat; berguna untuk melihat order yang lambat."], ["Catatan data", "tahap picking, packing dan siap kirim dihitung dari perubahan status yang terpantau sistem sejak 9 Des 2026 (waktu perubahan diambil dari catatan Jubelio dan dicek tiap 5 menit, jadi selisihnya beberapa menit). Order yang sudah berada di tahap itu sebelum pemantauan dimulai tidak ikut dihitung."], ["Marketplace vs transfer", "order marketplace (Shopee, Tokopedia, dll.) dan transfer antar gudang berawalan STTB-/ACB- dihitung terpisah lewat dua tab di atas, karena alur dan kecepatannya berbeda. Transfer hanya punya dua tahap: order dibuat → packed (berstatus siap kirim) dan packed → shipped."], ["Manpower", "jumlah user berbeda yang tercatat melakukan picking atau packing pada hari itu (satu orang yang melakukan keduanya dihitung satu). Nama diambil dari Jubelio selama order berada di status picking/packing dan dicatat tiap 5 menit, jadi hanya tersedia sejak pencatatan dimulai (10 Des 2026)."], ["Pcs per hari per manpower", "total pcs yang selesai di-packing pada hari itu dibagi jumlah manpower hari itu. Pcs per picker = pcs di-pick dibagi jumlah picker; pcs per packer = pcs di-packing dibagi jumlah packer."]],
   bin: [["Bin", "satu lokasi rak penyimpanan, ditandai kode seperti A2-R1-B1-BIN1."], ["Qty / kapasitas", "dalam pcs. Kapasitas = jumlah pcs maksimal yang dianjurkan untuk satu bin."], ["Over / Penuh / Under / Kosong", "over = isi melebihi kapasitas; penuh = tepat kapasitas; under = terisi tapi di bawah kapasitas; kosong = tidak ada isi."], ["Utilisasi", "total pcs dibagi total kapasitas (pcs)."]]
 };
 const gloss = (k) => `<details class="gloss"><summary>Penjelasan istilah dan satuan</summary><dl>${GLOSS[k].map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl></details>`;
@@ -734,11 +736,71 @@ async function stepRows(from, to) {
   }
   return (S.cache[key] = out);
 }
+// Manpower (hanya marketplace): nama picker/packer dicatat dari Jubelio (tabel staff_activity)
+async function staffRows(from, to) {
+  const key = `sf:${from}:${to}:${S.wh}`;
+  if (S.cache[key]) return S.cache[key];
+  const out = [];
+  for (let o = 0; o < 20000; o += 1000) {
+    let qy = sb.from("v_staff_daily").select("day,staff,role,orders,pcs,orders_noqty").eq("kind", "marketplace").gte("day", from).lte("day", to);
+    if (S.wh) qy = qy.eq("location_id", Number(S.wh));
+    const { data, error } = await qy.order("day").order("staff").range(o, o + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data || []));
+    if (!data || data.length < 1000) break;
+  }
+  return (S.cache[key] = out);
+}
+function manpowerHtml(sr) {
+  const head = `<h3 class="sechead">Manpower picking &amp; packing · pcs per hari per manpower</h3>`;
+  if (!sr.length) return `${head}<section class="panel" style="margin-bottom:14px"><div class="sub">Belum ada data manpower pada rentang dan gudang ini. Nama picker dan packer dicatat otomatis dari Jubelio tiap 5 menit sejak 10 Des 2026; hari-hari sebelumnya tidak punya data nama.</div></section>`;
+  const days = new Map(), users = new Map();
+  let noQty = 0;
+  for (const r of sr) {
+    const d = days.get(r.day) || { day: r.day, pkS: new Set(), pcS: new Set(), all: new Set(), pcsPick: 0, pcsPack: 0 };
+    d.all.add(r.staff); (r.role === "picker" ? d.pkS : d.pcS).add(r.staff);
+    if (r.role === "picker") d.pcsPick += Number(r.pcs) || 0; else d.pcsPack += Number(r.pcs) || 0;
+    days.set(r.day, d);
+    noQty += Number(r.orders_noqty) || 0;
+    const uk = r.staff + "|" + r.role, u = users.get(uk) || { staff: r.staff, role: r.role, days: new Set(), orders: 0, pcs: 0 };
+    u.days.add(r.day); u.orders += Number(r.orders) || 0; u.pcs += Number(r.pcs) || 0; users.set(uk, u);
+  }
+  const list = [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1)).map((d) => ({ day: d.day, pk: d.pkS.size, pc: d.pcS.size, mp: d.all.size, pcsPick: d.pcsPick, pcsPack: d.pcsPack, ppm: d.all.size ? d.pcsPack / d.all.size : 0 }));
+  const sum = (f) => list.reduce((n, r) => n + r[f], 0), nd = list.length;
+  const avgMp = sum("mp") / nd, ppm = sum("mp") ? sum("pcsPack") / sum("mp") : 0;
+  const ppPick = sum("pk") ? sum("pcsPick") / sum("pk") : 0, ppPack = sum("pc") ? sum("pcsPack") / sum("pc") : 0;
+  const b = buckets(list, S.from, S.to, "day", []);
+  const dayBody = [...list].reverse().map((r) => `<tr><td>${esc(longDay(r.day))}</td><td class="num">${fmtNum(r.pk)}</td><td class="num">${fmtNum(r.pc)}</td><td class="num"><b>${fmtNum(r.mp)}</b></td><td class="num">${fmtNum(r.pcsPick)}</td><td class="num">${fmtNum(r.pcsPack)}</td><td class="num"><b>${fmtNum(Math.round(r.ppm))}</b></td></tr>`).join("");
+  const ulist = [...users.values()].sort((a, b2) => b2.pcs - a.pcs);
+  const userBody = ulist.map((u) => `<tr><td>${esc(u.staff)}</td><td><span class="badge ${u.role === "picker" ? "b-ok" : "b-mid"}">${u.role === "picker" ? "Picker" : "Packer"}</span></td><td class="num">${fmtNum(u.days.size)}</td><td class="num">${fmtNum(u.orders)}</td><td class="num">${fmtNum(u.pcs)}</td><td class="num"><b>${fmtNum(Math.round(u.pcs / u.days.size))}</b></td></tr>`).join("");
+  const tips = [
+    [`Rata-rata <b>${fmtNum(Math.round(avgMp * 10) / 10)} manpower</b> per hari (${fmtNum(Math.round((sum("pk") / nd) * 10) / 10)} picker, ${fmtNum(Math.round((sum("pc") / nd) * 10) / 10)} packer) selama ${nd} hari yang punya data.`],
+    [`Produktivitas: <b>${fmtNum(Math.round(ppm))} pcs per hari per manpower</b> (pcs di-packing dibagi manpower); ${fmtNum(Math.round(ppPick))} pcs per picker, ${fmtNum(Math.round(ppPack))} pcs per packer per hari.`],
+    ["Data nama baru ada sejak pencatatan dimulai (10 Des 2026). Order yang sudah selesai packing sebelum itu tidak punya nama. Hari pertama bisa berisi order sisa hari sebelumnya.", "warn"],
+    noQty ? [`Qty ${fmtNum(noQty)} order belum terisi, jadi pcs bisa lebih kecil dari sebenarnya.`, "warn"] : null,
+  ];
+  return `${head}
+    <section class="grid kpis">
+      ${kpi("acc", "chart", "Manpower per hari", fmtNum(Math.round(avgMp * 10) / 10), `${fmtNum(Math.round((sum("pk") / nd) * 10) / 10)} picker · ${fmtNum(Math.round((sum("pc") / nd) * 10) / 10)} packer`, "orang")}
+      ${kpi("ok", "box", "Pcs / hari / manpower", fmtNum(Math.round(ppm)), `${fmtNum(sum("pcsPack"))} pcs packed · ${nd} hari`, "pcs")}
+      ${kpi("mid", "check", "Pcs per picker / hari", fmtNum(Math.round(ppPick)), `${fmtNum(sum("pcsPick"))} pcs di-pick`, "pcs")}
+      ${kpi("low", "out", "Pcs per packer / hari", fmtNum(Math.round(ppPack)), `${fmtNum(sum("pcsPack"))} pcs di-packing`, "pcs")}
+    </section>
+    <section class="grid cols2" style="margin-bottom:14px">
+      <div class="panel"><h3>Pcs per hari per manpower</h3><div class="sub">Pcs di-packing dibagi jumlah user picking + packing · ${rangeText()} · ${esc(whName())}.</div>${vbars(b, [{ f: "ppm", l: "Pcs/manpower", c: "c4" }])}</div>
+      <div class="panel"><h3>Jumlah manpower per hari</h3><div class="sub">User berbeda yang tercatat picking atau packing.</div>${vbars(b, [{ f: "pk", l: "Picker", c: "c1" }, { f: "pc", l: "Packer", c: "c3" }])}</div>
+    </section>
+    <section class="grid cols2" style="margin-bottom:14px">
+      <div class="panel"><h3>Poin penting manpower</h3>${insights(tips)}</div>
+      <div class="panel"><h3>Rincian per hari</h3><div class="sub">Jumlah user, pcs, dan pcs per manpower tiap hari.</div>${table(["Tanggal", "Picker", "Packer", "Manpower", "Pcs picked", "Pcs packed", "Pcs/manpower"], dayBody)}</div>
+    </section>
+    <section class="panel" style="margin-bottom:14px"><h3>Detail user</h3><div class="sub">Siapa saja yang bekerja pada rentang ini: hari aktif, order, pcs, dan rata-rata pcs per hari kerja.</div>${table(["Nama", "Peran", "Hari aktif", "Order", "Pcs", "Pcs/hari"], userBody, 2)}</section>`;
+}
 async function renderProd() {
   S.whs = await warehouses();
   const el = $("view"); el.innerHTML = controls() + loading();
   const [p0, p1] = prevRange();
-  const [rows, prev] = await Promise.all([stepRows(S.from, S.to), stepRows(p0, p1)]);
+  const [rows, prev, srows] = await Promise.all([stepRows(S.from, S.to), stepRows(p0, p1), S.pkind === "marketplace" ? staffRows(S.from, S.to) : Promise.resolve([])]);
   const vals = (arr, k) => arr.filter((r) => r.step === k).map((r) => Number(r.minutes));
   const pcsOf = (arr, k) => arr.filter((r) => r.step === k).reduce((n, r) => n + (Number(r.qty) || 0), 0);
   const st = psteps().map((s) => { const v = vals(rows, sn(s)); return { ...s, v, cnt: v.length, pcs: pcsOf(rows, sn(s)), avg: mean(v), med: quant(v, 0.5), p90: quant(v, 0.9), max: v.length ? Math.max(...v) : null, pavg: mean(vals(prev, sn(s))) }; });
@@ -779,6 +841,7 @@ async function renderProd() {
       <div class="panel"><h3>Performa pcs ${bucketName()}</h3><div class="sub">Jumlah pcs yang selesai di tiap tahap pada hari tahap itu selesai · ${rangeText()} · ${esc(whName())} · ${kindName}.</div>${vbars(b, st.map((s) => ({ f: "p" + s.k, l: s.short + " (pcs)", c: s.c })))}</div>
       <div class="panel"><h3>Rincian pcs ${bucketName()}</h3><div class="sub">Pcs dan jumlah order yang selesai tiap tahap.</div>${table([firstCol(), ...psteps().map((s) => s.short + " (pcs)")], pcsBody)}</div>
     </section>
+${S.pkind === "marketplace" ? manpowerHtml(srows) : ""}
     <section class="grid cols2" style="margin-bottom:14px">
       <div class="panel"><h3>Poin penting</h3>${insights(tips)}</div>
       <div class="panel"><h3>Ringkasan per tahap</h3><div class="sub">Rata-rata, median, P90, dan terlama dari semua order pada rentang ini.</div>${table(["Tahap", "Order", "Rata-rata", "Median", "P90", "Terlama", "Pcs"], sumBody)}</div>
