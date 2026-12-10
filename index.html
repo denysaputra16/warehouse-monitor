@@ -344,7 +344,13 @@
   .xh { display:flex; align-items:center; gap:10px; }
   .xbtn { margin-left:auto; font:inherit; font-size:16px; line-height:1; font-weight:700; width:30px; height:30px; padding:0; display:inline-grid; place-items:center; border-radius:50%; border:1px solid var(--line,rgba(120,120,160,.25)); background:transparent; color:inherit; cursor:pointer; opacity:.8; }
   .xbtn:hover { opacity:1; background:rgba(129,140,248,.15); }
-  .xpanel.wide { grid-column:1 / -1; }
+  .xwrap { position:relative; display:flex; flex-direction:column; }
+  .xwrap > .xpanel { flex:1; transition:box-shadow .2s ease; }
+  .xpanel.wide { position:absolute; top:0; z-index:40; background:var(--card); border-color:color-mix(in srgb,var(--glow,#6366f1) 55%,transparent); box-shadow:0 0 0 1px color-mix(in srgb,var(--glow,#6366f1) 45%,transparent), 0 24px 70px -12px color-mix(in srgb,var(--glow,#6366f1) 55%,#000 20%); transform-origin:top center; animation:xpop .26s cubic-bezier(.2,.9,.3,1.15) both; }
+  .xpanel.wide.closing { animation:xclose .18s ease-in both; }
+  @keyframes xpop { from { opacity:.4; transform:scale(.94); } to { opacity:1; transform:scale(1); } }
+  @keyframes xclose { from { opacity:1; transform:scale(1); } to { opacity:0; transform:scale(.95); } }
+  @media (prefers-reduced-motion:reduce) { .xpanel.wide, .xpanel.wide.closing { animation:none; } }
   .sechead { margin:26px 2px 12px; font-size:15px; font-weight:800; letter-spacing:-.01em; display:flex; align-items:center; gap:10px; }
   .sechead::before { content:""; width:4px; height:18px; border-radius:4px; background:linear-gradient(#818cf8,#c084fc); }
   /* animasi masuk */
@@ -813,7 +819,7 @@ const UCFG = {
     const top = Math.max(1, ...arr.map((u) => u.pph));
     const tp = arr.reduce((n, u) => n + u.pcs, 0), td = arr.reduce((n, u) => n + u.nd, 0);
     const body = arr.map((u, i) => `<tr><td class="num">${i + 1}</td><td>${esc(u.staff)}</td><td class="num">${fmtNum(u.days.size)}</td><td class="num">${fmtNum(u.hours)}</td><td class="num">${fmtNum(u.orders)}</td><td class="num">${fmtNum(u.pcs)}</td><td class="num"><b>${nv(u.pph)}</b></td><td class="num">${nv(u.oph)}</td><td style="min-width:90px"><span class="bar-sm" style="width:${Math.max(3, Math.round((u.pph / top) * 90))}px"></span></td></tr>`).join("");
-    return `<div class="panel xpanel"><h3 class="xh">${R.box}<button class="xbtn" data-expand title="Perluas panel" aria-label="Perluas panel">⤢</button></h3><div class="sub">${arr.length ? `${fmtNum(arr.length)} user · rata-rata <b>${nv(td ? tp / td : 0)} pcs per ${ul}</b> per user. Diurutkan dari tertinggi.` : "Belum ada user tercatat pada rentang ini."}</div>${table(["#", "Nama", "Hari aktif", "Jam aktif", C.doc, "Pcs", `Pcs/${ul}`, `${C.doc}/${ul}`, ""], body, 2)}</div>`;
+    return `<div class="xwrap"><div class="panel xpanel"><h3 class="xh">${R.box}<button class="xbtn" data-expand title="Perluas panel" aria-label="Perluas panel">⤢</button></h3><div class="sub">${arr.length ? `${fmtNum(arr.length)} user · rata-rata <b>${nv(td ? tp / td : 0)} pcs per ${ul}</b> per user. Diurutkan dari tertinggi.` : "Belum ada user tercatat pada rentang ini."}</div>${table(["#", "Nama", "Hari aktif", "Jam aktif", C.doc, "Pcs", `Pcs/${ul}`, `${C.doc}/${ul}`, ""], body, 2)}</div></div>`;
   };
   const sysPcs = sys.reduce((n, r) => n + (Number(r.pcs) || 0), 0), sysDocs = sys.reduce((n, r) => n + (Number(r.orders) || 0), 0);
   const tips = [
@@ -1064,7 +1070,21 @@ document.addEventListener("click", (e) => {
   const p = e.target.closest("[data-per]");
   if (p) { S.per = p.dataset.per; return render(); }
   const xb = e.target.closest("[data-expand]");
-  if (xb) { const p = xb.closest(".xpanel"); const on = p.classList.toggle("wide"); xb.textContent = on ? "⤡" : "⤢"; xb.title = xb.ariaLabel = on ? "Ciutkan panel" : "Perluas panel"; if (on) p.scrollIntoView({ block: "nearest", behavior: "smooth" }); return; }
+  if (xb) {
+    const p = xb.closest(".xpanel"), w = p.parentElement;
+    if (!p.classList.contains("wide")) {
+      w.style.minHeight = p.offsetHeight + "px";
+      p.style.width = w.parentElement.clientWidth + "px";
+      if (w.offsetLeft > 10) { p.style.right = "0"; p.style.left = "auto"; } else { p.style.left = "0"; p.style.right = "auto"; }
+      p.classList.add("wide"); xb.textContent = "⤡"; xb.title = xb.ariaLabel = "Ciutkan panel";
+      p.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    } else {
+      p.classList.add("closing");
+      setTimeout(() => { p.classList.remove("wide", "closing"); p.style.width = p.style.left = p.style.right = ""; w.style.minHeight = ""; }, 180);
+      xb.textContent = "⤢"; xb.title = xb.ariaLabel = "Perluas panel";
+    }
+    return;
+  }
   const us = e.target.closest("[data-upsub]");
   if (us) { S.upsub = us.dataset.upsub; return render(); }
   const mu = e.target.closest("[data-munit]");
