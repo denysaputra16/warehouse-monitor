@@ -1430,6 +1430,7 @@ function pkPaint() {
     <div id="pk-msg" class="pk-msg hide"></div></div>` : ""}
   <div class="pk-card"><h3>Daftar produk STTB</h3><div id="pk-items">${pkItemsHtml(c)}</div></div>
   <div class="pk-card"><h3>Isi box</h3><div id="pk-boxes">${pkBoxesHtml(c)}</div></div>
+  ${!open && PK.short.length ? `<div class="pk-card"><h3>Stok kosong tercatat</h3><div class="sub">Produk ini tidak ikut dikirim dan tersimpan permanen di sistem dan tetap bisa dilihat di halaman ini.</div><div class="tablewrap scroll" style="margin-top:8px"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Kurang</th></tr></thead><tbody>${PK.short.map((s) => { const it = PK.items.find((i) => i.key === String(s.sku).toUpperCase()); return `<tr><td>${esc(s.sku)}</td><td>${esc(it?.name || "")}</td><td class="num"><b class="pk-left">${fmtNum(s.qty_short)}</b></td></tr>`; }).join("")}</tbody></table></div></div>` : ""}
   <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button>` : `<button class="pk-btn pri" data-pk="print">🖨 Cetak surat jalan</button><button class="pk-btn" data-pk="reopen">Buka kembali packing</button>`}</div>
   ${PK.confirming ? pkConfirmModal(c) : ""}`;
   pkRefresh();
@@ -1453,7 +1454,7 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-pk]"); if (!b) return;
   const a = b.dataset.pk;
   if (a === "load") return pkLoad(document.getElementById("pk-no").value, false);
-  if (a === "open") return pkLoad(b.dataset.no, false);
+  if (a === "open") { return pkLoad(b.dataset.no, false); }
   if (a === "reset") return pkReset();
   if (a === "boxdec") { PK.box = Math.max(1, PK.box - 1); return pkRefresh(); }
   if (a === "boxinc") { PK.box += 1; return pkRefresh(); }
