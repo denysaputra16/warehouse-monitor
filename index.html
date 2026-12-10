@@ -344,7 +344,50 @@
   .xh { display:flex; align-items:center; gap:10px; }
   .xbtn { margin-left:auto; font:inherit; font-size:16px; line-height:1; font-weight:700; width:30px; height:30px; padding:0; display:inline-grid; place-items:center; border-radius:50%; border:1px solid var(--line,rgba(120,120,160,.25)); background:transparent; color:inherit; cursor:pointer; opacity:.8; }
   .xbtn:hover { opacity:1; background:rgba(129,140,248,.15); }
-  .xwrap { position:relative; display:flex; flex-direction:column; }
+  /* ===== Tools: Packing Transfer STTB ===== */
+  .pk-card { background:var(--glass,var(--card)); border:1px solid var(--edge,var(--line)); border-radius:18px; padding:18px; margin-bottom:14px; }
+  .pk-card h3 { margin:0 0 6px; }
+  .pk-row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .pk-lbl { font-size:12px; font-weight:700; opacity:.7; }
+  .pk-in { flex:1; min-width:170px; font:inherit; font-size:18px; padding:12px 14px; border-radius:12px; border:1.5px solid var(--line); background:var(--card); color:var(--ink); }
+  .pk-in.pk-num { flex:0 0 96px; min-width:80px; text-align:center; }
+  .pk-in:focus { outline:none; border-color:var(--acc); box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 25%,transparent); }
+  .pk-btn { font:inherit; font-weight:700; padding:11px 16px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
+  .pk-btn:hover { border-color:var(--acc); }
+  .pk-btn.pri { background:linear-gradient(135deg,#6366f1,#8b5cf6); color:#fff; border:0; }
+  .pk-btn.ok { background:#16a34a; color:#fff; border:0; padding:14px 22px; font-size:16px; }
+  .pk-btn.dng { background:#dc2626; color:#fff; border:0; }
+  .pk-btn:disabled { opacity:.45; cursor:not-allowed; }
+  .pk-msg { padding:11px 14px; border-radius:12px; font-weight:700; margin-top:10px; }
+  .pk-msg.hide { display:none; }
+  .pk-msg.ok { background:#16a34a22; color:#15803d; }
+  .pk-msg.err { background:#dc262622; color:#dc2626; animation:pkshake .3s; }
+  :root[data-theme="dark"] .pk-msg.ok { color:#4ade80; } :root[data-theme="dark"] .pk-msg.err { color:#f87171; }
+  @keyframes pkshake { 25% { transform:translateX(-6px); } 75% { transform:translateX(6px); } }
+  .pk-bar { height:10px; border-radius:99px; background:var(--surface2,#eee); overflow:hidden; margin-top:6px; }
+  .pk-bar > i { display:block; height:100%; background:linear-gradient(90deg,#6366f1,#22c55e); transition:width .25s; }
+  .pk-big { font-size:26px; font-weight:800; }
+  .pk-tag { font-size:11px; font-weight:800; padding:3px 9px; border-radius:99px; margin-left:6px; }
+  .pk-tag.wip { background:#f59e0b22; color:#d97706; } .pk-tag.ok { background:#16a34a22; color:#16a34a; }
+  .pk-left { color:#dc2626; } .pk-done td { opacity:.55; }
+  .pk-boxes { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; }
+  .pk-boxc { border:1px solid var(--line); border-radius:14px; padding:12px; }
+  .pk-boxc.act { border-color:var(--acc); box-shadow:0 0 0 2px color-mix(in srgb,var(--acc) 30%,transparent); }
+  .pk-line { display:flex; justify-content:space-between; gap:8px; padding:4px 0; border-top:1px dashed var(--line); font-size:13px; }
+  .pk-x { border:0; background:transparent; color:#dc2626; cursor:pointer; font-weight:800; }
+  .pk-recents { display:flex; flex-direction:column; gap:8px; }
+  .pk-recent { display:flex; gap:10px; align-items:center; flex-wrap:wrap; text-align:left; font:inherit; color:inherit; padding:10px 14px; border-radius:12px; border:1px solid var(--line); background:var(--card); cursor:pointer; }
+  .pk-recent small { margin-left:auto; opacity:.65; }
+  .pk-actions { display:flex; gap:10px; flex-wrap:wrap; }
+  .pk-modal { position:fixed; inset:0; background:#000a; display:grid; place-items:center; z-index:100; padding:16px; }
+  .pk-modal > div { background:var(--card); border-radius:18px; padding:20px; max-width:560px; width:100%; max-height:85vh; overflow:auto; animation:xpop .22s ease both; }
+  .pk-loading { display:flex; gap:12px; align-items:center; font-weight:700; }
+  .pk-spin { width:18px; height:18px; border-radius:50%; border:3px solid var(--line); border-top-color:var(--acc); animation:pkspin .8s linear infinite; }
+  @keyframes pkspin { to { transform:rotate(360deg); } }
+  .pk-cam { position:fixed; inset:0; background:#000; z-index:120; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:14px; }
+  .pk-cam video { max-width:100%; max-height:70vh; border-radius:14px; }
+  .pk-camtip { color:#fff; font-weight:700; }
+  @media (max-width:640px) { .pk-in { font-size:17px; } .pk-btn { padding:12px 14px; } .pk-card { padding:14px; } }  .xwrap { position:relative; display:flex; flex-direction:column; }
   .xwrap > .xpanel { flex:1; transition:box-shadow .2s ease; }
   .xpanel.wide { position:absolute; top:0; z-index:40; background:var(--card); border-color:color-mix(in srgb,var(--glow,#6366f1) 55%,transparent); box-shadow:0 0 0 1px color-mix(in srgb,var(--glow,#6366f1) 45%,transparent), 0 24px 70px -12px color-mix(in srgb,var(--glow,#6366f1) 55%,#000 20%); transform-origin:top center; animation:xpop .26s cubic-bezier(.2,.9,.3,1.15) both; }
   .xpanel.wide.closing { animation:xclose .18s ease-in both; }
@@ -454,11 +497,12 @@ const ICON = {
   chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   prod:'<path d="M4 18a9 9 0 1116 0"/><path d="M12 18l4-5"/>',
   users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/><path d="M16 4.6a3.5 3.5 0 010 6.8M18 20a6.5 6.5 0 00-3-5.5"/>',
+  tool:'<path d="M14.7 6.3a4 4 0 005.4 5.4l-9.4 9.4a2.1 2.1 0 01-3-3z"/><path d="M14.7 6.3L17 4l3 3-2.3 2.3"/>',
   pin:'<path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>'
 };
 const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ""}</svg>`;
 
-const NAV = [["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["bin", "Bin Location & Kapasitas", "bin"], ["productivity", "Productivity", "prod"], ["userperf", "User Performance", "users"]];
+const NAV = [["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["bin", "Bin Location & Kapasitas", "bin"], ["productivity", "Productivity", "prod"], ["userperf", "User Performance", "users"], ["tools", "Tools", "tool"]];
 const S = { pkind: "marketplace", pstep: 1, osub: "ship", fpg: 1, wh: "", whs: [], sq: "", sk: "cust", spg: 1, page: "outbound", per: "day", from: "", to: "", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "" };
 
 // ---------- tanggal (WIB) ----------
@@ -1060,6 +1104,7 @@ async function render() {
     else if (S.page === "bin") await renderBin();
     else if (S.page === "productivity") await renderProd();
     else if (S.page === "userperf") await renderUserPerf();
+    else if (S.page === "tools") await renderTools();
     else await renderOutbound();
   } catch (e) { $("view").innerHTML = `<div class="err">Gagal memuat data: ${esc(e.message)}</div>`; }
 }
@@ -1131,6 +1176,307 @@ $("burger").onclick = () => document.body.classList.toggle("nav-open");
 $("btn-refresh").onclick = () => { S.cache = {}; render(); };
 $("btn-login").onclick = () => sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.href.split("#")[0] } });
 
+// ===== Tools > Packing Transfer STTB =====
+// Alur: nomor STTB -> daftar item ditarik dari Jubelio (lewat request_sttb + edge function) -> pilih box -> scan produk
+// -> tolak produk di luar STTB / qty berlebih -> konfirmasi (stok kosong bila ada yang kurang) -> cetak surat jalan.
+// Semua scan langsung disimpan ke pack_scans, jadi sesi bisa dilanjutkan dari HP / komputer lain.
+const PK = { no: "", orderId: null, doc: null, items: [], byCode: new Map(), sess: null, scans: [], short: [], box: 1, cap: 0, qty: 1,
+  msg: null, q: Promise.resolve(), loading: "", err: "", confirming: false, recent: null, cam: null };
+const pkSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let _pkAc;
+function pkBeep(ok) {
+  try {
+    _pkAc = _pkAc || new (window.AudioContext || window.webkitAudioContext)();
+    const o = _pkAc.createOscillator(), g = _pkAc.createGain();
+    o.type = ok ? "sine" : "square"; o.frequency.value = ok ? 880 : 200; g.gain.value = 0.08;
+    o.connect(g); g.connect(_pkAc.destination); o.start(); o.stop(_pkAc.currentTime + (ok ? 0.07 : 0.35));
+  } catch (_) { /* tanpa suara */ }
+  if (!ok && navigator.vibrate) navigator.vibrate([120, 60, 120]);
+}
+
+// ---- hitung ringkasan dari item + scan ----
+function pkCalc() {
+  const scanned = new Map(), boxes = new Map(), boxTot = new Map();
+  for (const s of PK.scans) {
+    const k = s.sku.toUpperCase(), q = Number(s.qty) || 0;
+    scanned.set(k, (scanned.get(k) || 0) + q);
+    if (!boxes.has(s.box_no)) boxes.set(s.box_no, new Map());
+    const b = boxes.get(s.box_no); b.set(k, (b.get(k) || 0) + q);
+    boxTot.set(s.box_no, (boxTot.get(s.box_no) || 0) + q);
+  }
+  const rows = PK.items.map((it) => { const sc = scanned.get(it.key) || 0; return { it, sc, left: Math.max(0, it.qty - sc) }; });
+  const totQty = PK.items.reduce((n, i) => n + i.qty, 0), totScan = PK.scans.reduce((n, s) => n + (Number(s.qty) || 0), 0);
+  const boxList = [...boxes.entries()].sort((a, b) => a[0] - b[0]).map(([no, m]) => ({ no, total: boxTot.get(no) || 0, lines: [...m.entries()].map(([k, q]) => ({ it: PK.items.find((i) => i.key === k), qty: q })) }));
+  return { scanned, boxes: boxList, boxTot, rows, totQty, totScan, shortRows: rows.filter((r) => r.left > 0) };
+}
+
+// ---- muat STTB ----
+async function pkFetchDoc(no, force) {
+  if (!force) { const { data: d } = await sb.from("sttb_docs").select("*").eq("order_no", no).maybeSingle(); if (d) return d; }
+  PK.loading = "Mengambil daftar produk STTB dari Jubelio…"; pkPaint();
+  const { data: rid, error } = await sb.rpc("request_sttb", { p_no: no });
+  if (error) throw new Error(error.message);
+  for (let i = 0; i < 40; i++) {
+    await pkSleep(1500);
+    const { data: r } = await sb.from("sttb_requests").select("status,error,order_id").eq("id", rid).maybeSingle();
+    if (r && r.status === "done") { const { data: d } = await sb.from("sttb_docs").select("*").eq("order_id", r.order_id).maybeSingle(); if (d) return d; }
+    if (r && r.status === "error") throw new Error(r.error || "Gagal mengambil STTB");
+  }
+  throw new Error("Waktu habis menunggu Jubelio. Coba lagi sebentar lagi.");
+}
+async function pkLoad(raw, force) {
+  const no = String(raw || "").trim().toUpperCase();
+  PK.err = "";
+  if (!/^(STTB|ACB)-/.test(no)) { PK.err = "Nomor harus diawali STTB- (atau ACB-)."; return pkPaint(); }
+  PK.loading = "Memuat STTB…"; pkPaint();
+  try {
+    const doc = await pkFetchDoc(no, force);
+    const { data: its, error } = await sb.from("sttb_items").select("*").eq("order_id", doc.order_id).order("line_no");
+    if (error) throw new Error(error.message);
+    const m = new Map();
+    for (const r of its || []) {
+      const key = String(r.sku).toUpperCase(), cur = m.get(key) || { key, sku: r.sku, barcode: r.barcode, name: r.item_name, qty: 0 };
+      cur.qty += Number(r.qty) || 0; if (!cur.barcode && r.barcode) cur.barcode = r.barcode; m.set(key, cur);
+    }
+    PK.items = [...m.values()].filter((i) => i.qty > 0);
+    if (!PK.items.length) throw new Error("STTB ini tidak punya produk.");
+    PK.byCode = new Map();
+    for (const i of PK.items) { PK.byCode.set(i.key, i); if (i.barcode) PK.byCode.set(String(i.barcode).toUpperCase(), i); }
+    PK.no = doc.order_no; PK.orderId = doc.order_id; PK.doc = doc;
+    // sesi: lanjutkan yang terakhir (terbuka / sudah dikonfirmasi) atau buat baru
+    const { data: ss } = await sb.from("pack_sessions").select("*").eq("order_no", PK.no).order("id", { ascending: false }).limit(1);
+    let sess = ss && ss[0];
+    if (!sess) {
+      const ins = await sb.from("pack_sessions").insert({ order_id: PK.orderId, order_no: PK.no, created_by: S.email }).select().single();
+      if (ins.error) throw new Error(ins.error.message);
+      sess = ins.data;
+    }
+    PK.sess = sess; PK.scans = [];
+    for (let o = 0; ; o += 1000) {
+      const { data, error: e2 } = await sb.from("pack_scans").select("*").eq("session_id", sess.id).order("id").range(o, o + 999);
+      if (e2) throw new Error(e2.message);
+      PK.scans.push(...(data || [])); if (!data || data.length < 1000) break;
+    }
+    const sh = await sb.from("pack_short").select("*").eq("session_id", sess.id);
+    PK.short = sh.data || [];
+    const mx = PK.scans.reduce((n, s) => Math.max(n, s.box_no), 0);
+    PK.box = mx || 1; PK.msg = null; PK.confirming = false; PK.loading = "";
+  } catch (e) { PK.loading = ""; PK.err = String(e.message || e); }
+  pkPaint();
+}
+function pkReset() { pkCam(false); PK.no = ""; PK.orderId = null; PK.sess = null; PK.items = []; PK.scans = []; PK.short = []; PK.msg = null; PK.err = ""; PK.confirming = false; PK.recent = null; pkPaint(); }
+
+// ---- scan ----
+function pkMsg(t, text) { PK.msg = { t, text }; pkBeep(t === "ok"); pkRefresh(); }
+function pkEnqueue(code) { PK.q = PK.q.then(() => pkScan(code)).catch(() => {}); }
+async function pkScan(raw) {
+  const code = String(raw || "").trim();
+  if (!code || !PK.sess || PK.sess.status !== "open") return;
+  const it = PK.byCode.get(code.toUpperCase());
+  const qty = Math.max(1, parseInt(PK.qty, 10) || 1);
+  if (!it) return pkMsg("err", `Produk "${code}" TIDAK ADA di ${PK.no}. Scan ditolak.`);
+  const c = pkCalc(), have = c.scanned.get(it.key) || 0;
+  if (have + qty > it.qty) return pkMsg("err", `${it.sku}: qty melebihi STTB (sudah ${have} dari ${it.qty}${qty > 1 ? `, tambah ${qty}` : ""}). Scan ditolak.`);
+  if (PK.cap > 0 && (c.boxTot.get(PK.box) || 0) + qty > PK.cap) return pkMsg("err", `Box #${PK.box} penuh (kapasitas ${PK.cap} pcs). Pilih / buat box baru.`);
+  const { data, error } = await sb.from("pack_scans").insert({ session_id: PK.sess.id, box_no: PK.box, sku: it.sku, qty, scanned_by: S.email }).select().single();
+  if (error) return pkMsg("err", "Gagal menyimpan scan: " + error.message);
+  PK.scans.push(data);
+  pkMsg("ok", `${it.sku} +${qty} → Box #${PK.box} (${have + qty}/${it.qty})`);
+}
+async function pkUndo(box, sku) {
+  const k = String(sku).toUpperCase();
+  const row = [...PK.scans].reverse().find((s) => s.box_no === box && s.sku.toUpperCase() === k);
+  if (!row || PK.sess.status !== "open") return;
+  const { error } = await sb.from("pack_scans").delete().eq("id", row.id);
+  if (error) return pkMsg("err", "Gagal menghapus: " + error.message);
+  PK.scans = PK.scans.filter((s) => s.id !== row.id);
+  PK.msg = { t: "ok", text: `Dibatalkan: ${row.sku} -${row.qty} dari Box #${box}` }; pkRefresh();
+}
+async function pkUndoLast() {
+  const last = PK.scans[PK.scans.length - 1];
+  if (last) await pkUndo(last.box_no, last.sku);
+}
+
+// ---- konfirmasi & surat jalan ----
+async function pkConfirm() {
+  const c = pkCalc();
+  if (!c.totScan) { PK.confirming = false; return pkMsg("err", "Belum ada produk yang di-scan."); }
+  await sb.from("pack_short").delete().eq("session_id", PK.sess.id);
+  if (c.shortRows.length) {
+    const { error } = await sb.from("pack_short").insert(c.shortRows.map((r) => ({ session_id: PK.sess.id, sku: r.it.sku, qty_short: r.left })));
+    if (error) { PK.confirming = false; return pkMsg("err", "Gagal menyimpan stok kosong: " + error.message); }
+  }
+  const upd = await sb.from("pack_sessions").update({ status: "confirmed", confirmed_at: new Date().toISOString(), confirmed_by: S.email }).eq("id", PK.sess.id).select().single();
+  if (upd.error) { PK.confirming = false; return pkMsg("err", "Gagal konfirmasi: " + upd.error.message); }
+  PK.sess = upd.data; PK.short = c.shortRows.map((r) => ({ sku: r.it.sku, qty_short: r.left })); PK.confirming = false; PK.msg = null;
+  pkCam(false); pkPaint();
+}
+async function pkReopen() {
+  const upd = await sb.from("pack_sessions").update({ status: "open", confirmed_at: null, confirmed_by: null }).eq("id", PK.sess.id).select().single();
+  if (upd.error) return pkMsg("err", "Gagal membuka kembali: " + upd.error.message);
+  await sb.from("pack_short").delete().eq("session_id", PK.sess.id);
+  PK.sess = upd.data; PK.short = []; pkPaint();
+}
+function pkSlipHtml() {
+  const c = pkCalc(), now = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "long", timeStyle: "short" });
+  const byKey = new Map(PK.items.map((i) => [i.key, i]));
+  const shortHtml = PK.short.length ? `<h3>Stok kosong / tidak dikirim</h3><table><thead><tr><th>SKU</th><th>Produk</th><th class="n">Qty STTB</th><th class="n">Dikirim</th><th class="n">Kurang</th></tr></thead><tbody>${PK.short.map((s) => { const it = byKey.get(String(s.sku).toUpperCase()); const sent = c.scanned.get(String(s.sku).toUpperCase()) || 0; return `<tr><td>${esc(s.sku)}</td><td>${esc(it?.name || "")}</td><td class="n">${fmtNum(it?.qty)}</td><td class="n">${fmtNum(sent)}</td><td class="n"><b>${fmtNum(s.qty_short)}</b></td></tr>`; }).join("")}</tbody></table>` : "";
+  const boxHtml = c.boxes.map((b) => `<div class="bx"><h4>BOX #${b.no} <span>${fmtNum(b.total)} pcs</span></h4><table><thead><tr><th>SKU</th><th>Produk</th><th class="n">Qty</th></tr></thead><tbody>${b.lines.map((l) => `<tr><td>${esc(l.it?.sku || "")}</td><td>${esc(l.it?.name || "")}</td><td class="n">${fmtNum(l.qty)}</td></tr>`).join("")}</tbody></table></div>`).join("");
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Surat Jalan ${esc(PK.no)}</title><style>
+  *{box-sizing:border-box}body{font:12px/1.4 Arial,Helvetica,sans-serif;color:#111;margin:18px}
+  h1{font-size:20px;margin:0}h3{font-size:14px;margin:16px 0 6px}h4{font-size:13px;margin:0 0 4px;display:flex;justify-content:space-between;background:#eee;padding:5px 8px}
+  .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:10px}
+  .meta td{padding:1px 10px 1px 0}.sum{display:flex;gap:18px;margin:8px 0}.sum div{border:1px solid #111;padding:6px 14px;text-align:center}.sum b{display:block;font-size:18px}
+  table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:4px 6px;text-align:left}th{background:#f3f3f3}.n{text-align:right}
+  .bx{break-inside:avoid;margin-bottom:12px}.sign{display:flex;gap:30px;margin-top:34px}.sign div{flex:1;text-align:center;border-top:1px solid #111;padding-top:4px}
+  @media print{body{margin:8mm}}</style></head><body>
+  <div class="top"><div><h1>SURAT JALAN TRANSFER</h1><div>No. STTB: <b>${esc(PK.no)}</b></div></div><div style="text-align:right">Dicetak: ${esc(now)}</div></div>
+  <table class="meta" style="width:auto;border:0"><tr><td style="border:0">Gudang asal</td><td style="border:0">: ${esc(PK.doc?.warehouse_name || "-")}</td></tr>
+  <tr><td style="border:0">Dipacking oleh</td><td style="border:0">: ${esc(PK.sess?.confirmed_by || PK.sess?.created_by || "-")}</td></tr></table>
+  <div class="sum"><div><b>${fmtNum(c.boxes.length)}</b>Total box</div><div><b>${fmtNum(c.totScan)}</b>Total pcs dikirim</div><div><b>${fmtNum(c.totQty)}</b>Qty di STTB</div><div><b>${fmtNum(PK.short.reduce((n, s) => n + Number(s.qty_short), 0))}</b>Stok kosong</div></div>
+  ${boxHtml}${shortHtml}
+  <div class="sign"><div>Pengirim</div><div>Kurir</div><div>Penerima</div></div></body></html>`;
+}
+function pkPrint() {
+  const html = pkSlipHtml();
+  let f = document.getElementById("pk-frame");
+  if (f) f.remove();
+  f = document.createElement("iframe"); f.id = "pk-frame"; f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  document.body.appendChild(f);
+  f.srcdoc = html;
+  f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (_) { const w = window.open(); if (w) { w.document.write(html); w.document.close(); w.print(); } } };
+}
+
+// ---- kamera (BarcodeDetector; Chrome Android / Edge) ----
+async function pkCam(on) {
+  if (!on) { if (PK.cam) { clearInterval(PK.cam.t); PK.cam.s.getTracks().forEach((t) => t.stop()); PK.cam.el.remove(); PK.cam = null; } return; }
+  if (PK.cam) return;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+    const el = document.createElement("div"); el.className = "pk-cam";
+    el.innerHTML = `<video playsinline muted></video><div class="pk-camtip">Arahkan ke barcode produk</div><button class="pk-btn dng" data-pk="camoff">Tutup kamera</button>`;
+    document.body.appendChild(el);
+    const v = el.querySelector("video"); v.srcObject = s; await v.play();
+    const det = new BarcodeDetector();
+    let last = "", lastT = 0, busy = false;
+    const t = setInterval(async () => {
+      if (busy) return; busy = true;
+      try { const r = await det.detect(v); if (r[0]) { const code = r[0].rawValue, now = Date.now(); if (code !== last || now - lastT > 1500) { last = code; lastT = now; pkEnqueue(code); } } } catch (_) { /* abaikan */ }
+      busy = false;
+    }, 300);
+    PK.cam = { s, el, t };
+  } catch (e) { pkMsg("err", "Kamera tidak bisa dipakai: " + (e.message || e)); }
+}
+
+// ---- tampilan ----
+function pkProgressHtml(c) {
+  const p = c.totQty ? Math.round((c.totScan / c.totQty) * 100) : 0;
+  return `<div class="pk-row" style="justify-content:space-between"><span><b class="pk-big">${fmtNum(c.totScan)}</b> / ${fmtNum(c.totQty)} pcs di-scan</span><span><b>${fmtNum(c.boxes.length)}</b> box terpakai</span></div><div class="pk-bar"><i style="width:${p}%"></i></div>`;
+}
+function pkItemsHtml(c) {
+  const open = PK.sess.status === "open";
+  const body = c.rows.map((r) => `<tr class="${r.left === 0 ? "pk-done" : ""}"><td>${esc(r.it.sku)}</td><td>${esc(r.it.name || "")}</td><td class="num">${fmtNum(r.it.qty)}</td><td class="num">${fmtNum(r.sc)}</td><td class="num">${r.left ? `<b class="pk-left">${fmtNum(r.left)}</b>` : "✔"}</td></tr>`).join("");
+  return `<div class="tablewrap scroll"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Qty STTB</th><th class="num">Ter-scan</th><th class="num">Sisa</th></tr></thead><tbody>${body}</tbody></table></div>${open ? "" : ""}`;
+}
+function pkBoxesHtml(c) {
+  const open = PK.sess.status === "open";
+  if (!c.boxes.length) return `<div class="sub">Belum ada box terisi. Pilih nomor box lalu scan produk.</div>`;
+  return `<div class="pk-boxes">${c.boxes.map((b) => `<div class="pk-boxc ${b.no === PK.box && open ? "act" : ""}"><div class="pk-row" style="justify-content:space-between"><b>Box #${b.no}</b><span>${fmtNum(b.total)} pcs${PK.cap ? ` / ${PK.cap}` : ""}</span></div>${b.lines.map((l) => `<div class="pk-line"><span>${esc(l.it?.sku || "")}</span><span><b>${fmtNum(l.qty)}</b>${open ? ` <button class="pk-x" title="Kurangi 1 scan terakhir" data-pk="undo" data-box="${b.no}" data-sku="${esc(l.it?.sku || "")}">✕</button>` : ""}</span></div>`).join("")}${open ? `<button class="pk-btn" style="margin-top:8px;width:100%" data-pk="usebox" data-box="${b.no}">Pakai box ini</button>` : ""}</div>`).join("")}</div>`;
+}
+function pkRefresh() {
+  if (!PK.sess) return;
+  const c = pkCalc(), set = (id, h) => { const e = document.getElementById(id); if (e) e.innerHTML = h; };
+  set("pk-prog", pkProgressHtml(c)); set("pk-items", pkItemsHtml(c)); set("pk-boxes", pkBoxesHtml(c));
+  const m = document.getElementById("pk-msg"); if (m) { m.className = "pk-msg " + (PK.msg ? PK.msg.t : "hide"); m.textContent = PK.msg ? PK.msg.text : ""; }
+  const bi = document.getElementById("pk-box"); if (bi && document.activeElement !== bi) bi.value = PK.box;
+  const bt = document.getElementById("pk-boxtot"); if (bt) bt.textContent = `${fmtNum(c.boxTot.get(PK.box) || 0)} pcs${PK.cap ? ` / ${PK.cap}` : ""} di box ini`;
+  const cb = document.getElementById("pk-confirm"); if (cb) cb.disabled = !c.totScan;
+}
+async function pkRecent() {
+  const { data } = await sb.from("pack_sessions").select("order_no,status,created_at,confirmed_at,created_by").order("id", { ascending: false }).limit(8);
+  PK.recent = data || [];
+  const e = document.getElementById("pk-recent"); if (e) e.innerHTML = pkRecentHtml();
+}
+function pkRecentHtml() {
+  if (PK.recent == null) return `<div class="sub">Memuat riwayat…</div>`;
+  if (!PK.recent.length) return `<div class="sub">Belum ada sesi packing.</div>`;
+  return PK.recent.map((r) => `<button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span><small>${esc((r.confirmed_at || r.created_at || "").slice(0, 10))} · ${esc((r.created_by || "").split("@")[0])}</small></button>`).join("");
+}
+function pkPaint() {
+  const root = document.getElementById("pk-root"); if (!root) return;
+  if (PK.loading) { root.innerHTML = `<div class="pk-card"><div class="pk-loading"><span class="pk-spin"></span>${esc(PK.loading)}</div></div>`; return; }
+  if (!PK.sess) {
+    root.innerHTML = `<div class="pk-card"><h3>Packing Transfer STTB</h3><div class="sub">Langkah 1: masukkan nomor STTB (atau ACB), lalu scan produk ke dalam box satu per satu.</div>
+      <div class="pk-row" style="margin-top:12px"><input id="pk-no" class="pk-in" placeholder="STTB-HSC-…" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="pk-btn pri" data-pk="load">Mulai packing</button></div>
+      ${PK.err ? `<div class="pk-msg err">${esc(PK.err)}</div>` : ""}</div>
+      <div class="pk-card"><h3>Sesi terakhir</h3><div id="pk-recent" class="pk-recents">${pkRecentHtml()}</div></div>`;
+    const i = document.getElementById("pk-no"); if (i) { i.value = PK.no || ""; i.focus(); }
+    if (PK.recent == null) pkRecent();
+    return;
+  }
+  const open = PK.sess.status === "open", c = pkCalc();
+  root.innerHTML = `
+  <div class="pk-card"><div class="pk-row" style="justify-content:space-between"><div><div class="sub">No. STTB</div><b style="font-size:18px">${esc(PK.no)}</b> <span class="pk-tag ${open ? "wip" : "ok"}">${open ? "Sedang packing" : "Sudah dikonfirmasi"}</span><div class="sub">Gudang asal: ${esc(PK.doc?.warehouse_name || "-")}</div></div>
+    <div class="pk-row"><button class="pk-btn" data-pk="reset">← Ganti STTB</button></div></div><div id="pk-prog" style="margin-top:10px">${pkProgressHtml(c)}</div></div>
+  ${open ? `<div class="pk-card pk-scan"><h3>Scan produk</h3>
+    <div class="pk-row"><label class="pk-lbl">Box aktif</label><button class="pk-btn" data-pk="boxdec">−</button><input id="pk-box" class="pk-in pk-num" type="number" min="1" inputmode="numeric" value="${PK.box}"><button class="pk-btn" data-pk="boxinc">+</button><button class="pk-btn pri" data-pk="boxnew">Box baru</button><span id="pk-boxtot" class="sub"></span></div>
+    <div class="pk-row" style="margin-top:8px"><label class="pk-lbl">Qty / scan</label><input id="pk-qty" class="pk-in pk-num" type="number" min="1" inputmode="numeric" value="${PK.qty}"><label class="pk-lbl">Kapasitas box (pcs, opsional)</label><input id="pk-cap" class="pk-in pk-num" type="number" min="0" inputmode="numeric" placeholder="tanpa batas" value="${PK.cap || ""}"></div>
+    <div class="pk-row" style="margin-top:12px"><input id="pk-scan" class="pk-in" placeholder="Scan barcode / SKU produk lalu Enter" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">${"BarcodeDetector" in window ? `<button class="pk-btn" data-pk="camon">📷 Kamera</button>` : ""}<button class="pk-btn" data-pk="undolast">↶ Batalkan terakhir</button></div>
+    <div id="pk-msg" class="pk-msg hide"></div></div>` : ""}
+  <div class="pk-card"><h3>Daftar produk STTB</h3><div id="pk-items">${pkItemsHtml(c)}</div></div>
+  <div class="pk-card"><h3>Isi box</h3><div id="pk-boxes">${pkBoxesHtml(c)}</div></div>
+  <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button>` : `<button class="pk-btn pri" data-pk="print">🖨 Cetak surat jalan</button><button class="pk-btn" data-pk="reopen">Buka kembali packing</button>`}</div>
+  ${PK.confirming ? pkConfirmModal(c) : ""}`;
+  pkRefresh();
+  if (open) { const s = document.getElementById("pk-scan"); if (s && !PK.confirming) s.focus(); }
+}
+function pkConfirmModal(c) {
+  const sh = c.shortRows;
+  return `<div class="pk-modal"><div>${sh.length
+    ? `<h3>⚠ Ada produk yang belum / kurang di-scan</h3><div class="sub">Produk berikut akan dikonfirmasi sebagai <b>stok kosong</b> dan dicantumkan di surat jalan (tidak ikut dikirim):</div>
+       <div class="tablewrap scroll" style="margin:10px 0"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Kurang</th></tr></thead><tbody>${sh.map((r) => `<tr><td>${esc(r.it.sku)}</td><td>${esc(r.it.name || "")}</td><td class="num"><b>${fmtNum(r.left)}</b></td></tr>`).join("")}</tbody></table></div>`
+    : `<h3>✔ Semua produk sudah lengkap</h3><div class="sub">${fmtNum(c.totScan)} pcs dalam ${fmtNum(c.boxes.length)} box.</div>`}
+    <div class="pk-row" style="margin-top:12px;justify-content:flex-end"><button class="pk-btn" data-pk="confirmno">Kembali scan</button><button class="pk-btn ok" data-pk="confirmyes">${sh.length ? "Konfirmasi stok kosong &amp; selesai" : "Selesai"}</button></div></div></div>`;
+}
+async function renderTools() {
+  $("view").innerHTML = `<div class="subtabs"><button class="on">Packing Transfer STTB</button></div><div id="pk-root"></div>`;
+  pkPaint();
+}
+
+// ---- event ----
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-pk]"); if (!b) return;
+  const a = b.dataset.pk;
+  if (a === "load") return pkLoad(document.getElementById("pk-no").value, false);
+  if (a === "open") return pkLoad(b.dataset.no, false);
+  if (a === "reset") return pkReset();
+  if (a === "boxdec") { PK.box = Math.max(1, PK.box - 1); return pkRefresh(); }
+  if (a === "boxinc") { PK.box += 1; return pkRefresh(); }
+  if (a === "boxnew") { PK.box = PK.scans.reduce((n, s) => Math.max(n, s.box_no), 0) + 1; PK.msg = { t: "ok", text: `Box baru #${PK.box} dipilih.` }; pkRefresh(); const s = document.getElementById("pk-scan"); if (s) s.focus(); return; }
+  if (a === "usebox") { PK.box = Number(b.dataset.box); PK.msg = { t: "ok", text: `Box #${PK.box} dipilih.` }; pkRefresh(); const s = document.getElementById("pk-scan"); if (s) { s.focus(); s.scrollIntoView({ block: "center", behavior: "smooth" }); } return; }
+  if (a === "undo") return pkUndo(Number(b.dataset.box), b.dataset.sku);
+  if (a === "undolast") return pkUndoLast();
+  if (a === "confirm") { PK.confirming = true; return pkPaint(); }
+  if (a === "confirmno") { PK.confirming = false; return pkPaint(); }
+  if (a === "confirmyes") return pkConfirm();
+  if (a === "reopen") return pkReopen();
+  if (a === "print") return pkPrint();
+  if (a === "camon") return pkCam(true);
+  if (a === "camoff") return pkCam(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  if (e.target.id === "pk-scan") { e.preventDefault(); const v = e.target.value; e.target.value = ""; pkEnqueue(v); }
+  else if (e.target.id === "pk-no") { e.preventDefault(); pkLoad(e.target.value, false); }
+  else if (e.target.id === "pk-box" || e.target.id === "pk-qty" || e.target.id === "pk-cap") { e.preventDefault(); e.target.blur(); const s = document.getElementById("pk-scan"); if (s) s.focus(); }
+});
+document.addEventListener("change", (e) => {
+  const t = e.target;
+  if (t.id === "pk-box") { PK.box = Math.max(1, parseInt(t.value, 10) || 1); pkRefresh(); }
+  if (t.id === "pk-qty") { PK.qty = Math.max(1, parseInt(t.value, 10) || 1); t.value = PK.qty; }
+  if (t.id === "pk-cap") { PK.cap = Math.max(0, parseInt(t.value, 10) || 0); pkRefresh(); }
+});
+
 // ---------- mulai ----------
 async function boot() {
   $("login-logo").innerHTML = icon("box"); $("brand-logo").innerHTML = icon("box");
@@ -1148,7 +1494,7 @@ async function boot() {
   $("login").hidden = true; $("app").hidden = false;
   S.to = wibToday(); S.from = addDays(S.to, -29);
   readHash(); await render();
-  setInterval(() => { if (!document.hidden) { S.cache = {}; render(); } }, 300000);
+  setInterval(() => { if (!document.hidden && S.page !== "tools") { S.cache = {}; render(); } }, 300000);
 }
 boot();
 </script>
