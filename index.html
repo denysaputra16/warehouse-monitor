@@ -263,6 +263,103 @@
 
 
 
+  /* ================= LAPISAN MODERN (glass, melayang, aksen warna) ================= */
+  :root { --glass:color-mix(in srgb,var(--card) 78%,transparent); --edge:color-mix(in srgb,var(--ink) 9%,transparent); --glow:#6366f1;
+    --r:20px; --shadow:0 1px 0 rgba(255,255,255,.5) inset,0 10px 30px -14px rgba(60,70,140,.28); }
+  :root[data-theme="dark"] { --glass:color-mix(in srgb,var(--card) 70%,transparent); --edge:#ffffff12; --glow:#818cf8;
+    --shadow:0 1px 0 #ffffff0d inset,0 14px 34px -16px rgba(0,0,0,.7); }
+  body { background:var(--bg); position:relative; letter-spacing:-.005em; }
+  body::before { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+    background:radial-gradient(620px 420px at 8% -4%, #6366f126, transparent 70%), radial-gradient(560px 420px at 96% 6%, #a855f720, transparent 70%), radial-gradient(640px 460px at 70% 108%, #06b6d41c, transparent 70%); }
+  :root[data-theme="dark"] body::before { background:radial-gradient(640px 440px at 6% -6%, #6366f13d, transparent 70%), radial-gradient(580px 440px at 98% 4%, #a855f730, transparent 70%), radial-gradient(660px 480px at 68% 110%, #06b6d426, transparent 70%); }
+  ::-webkit-scrollbar { width:10px; height:10px; } ::-webkit-scrollbar-thumb { background:color-mix(in srgb,var(--mute) 35%,transparent); border-radius:10px; border:2px solid transparent; background-clip:padding-box; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::selection { background:color-mix(in srgb,var(--acc) 35%,transparent); }
+
+  /* sidebar melayang */
+  #app { grid-template-columns:268px 1fr; }
+  aside { margin:12px 0 12px 12px; height:calc(100vh - 24px); top:12px; border-radius:26px; padding:18px 12px; border:1px solid #ffffff14;
+    box-shadow:0 24px 50px -24px rgba(20,20,70,.65), 0 1px 0 #ffffff1a inset; background:var(--nav-bg); }
+  nav a { border-radius:14px; padding:10px 12px; }
+  nav a.on { background:linear-gradient(90deg,#6366f173,#a855f740); box-shadow:0 8px 20px -10px #8b5cf6; }
+  nav a.on::before { left:-6px; }
+  nav a .ic { opacity:.9; }
+  .brand .logo { box-shadow:0 10px 24px -6px #a855f7aa; }
+
+  /* header kaca melayang */
+  header.top { margin:12px 24px 0; top:12px; min-height:58px; padding:0 18px; border:1px solid var(--edge); border-radius:20px;
+    background:var(--glass); -webkit-backdrop-filter:blur(18px) saturate(1.4); backdrop-filter:blur(18px) saturate(1.4); box-shadow:var(--shadow); }
+  h2#ptitle { font-size:19px; }
+  main#view { padding:20px 24px 48px; }
+
+  /* kartu kaca */
+  .kpi, .panel, .tablewrap, details.gloss { background:var(--glass); border:1px solid var(--edge); border-radius:var(--r); box-shadow:var(--shadow);
+    -webkit-backdrop-filter:blur(14px) saturate(1.2); backdrop-filter:blur(14px) saturate(1.2); }
+  .panel { padding:18px; transition:border-color .2s, transform .2s; }
+  .panel:hover { border-color:color-mix(in srgb,var(--glow) 38%,var(--edge)); }
+  .panel h3 { font-size:15px; }
+
+  /* KPI: aksen warna tiap nada */
+  .kpi { --tc:#818cf8; position:relative; overflow:hidden; padding:16px 16px 14px; transition:transform .18s, border-color .2s, box-shadow .2s; }
+  .kpi.t-ok { --tc:#34d399; } .kpi.t-mid { --tc:#fb923c; } .kpi.t-low { --tc:#facc15; } .kpi.t-bad { --tc:#f87171; } .kpi.t-acc { --tc:#818cf8; }
+  .kpi::before { content:""; position:absolute; inset:0 0 auto 0; height:3px; background:linear-gradient(90deg,var(--tc),transparent 85%); opacity:.9; }
+  .kpi::after { content:""; position:absolute; right:-34px; top:-34px; width:120px; height:120px; border-radius:50%;
+    background:radial-gradient(closest-side,color-mix(in srgb,var(--tc) 30%,transparent),transparent); pointer-events:none; }
+  .kpi:hover { transform:translateY(-3px); border-color:color-mix(in srgb,var(--tc) 45%,var(--edge)); box-shadow:0 18px 34px -16px color-mix(in srgb,var(--tc) 55%,transparent), var(--shadow); }
+  .kpi .ico { width:36px; height:36px; border-radius:12px; color:#fff !important; background:linear-gradient(135deg,var(--tc),color-mix(in srgb,var(--tc) 55%,#4f46e5)) !important;
+    box-shadow:0 8px 18px -8px var(--tc); }
+  .kpi .top { font-size:12.5px; }
+  .kpi b { font-size:30px; font-weight:800; letter-spacing:-.03em; margin-top:12px; }
+  .kpi small { display:block; margin-top:2px; font-size:12px; }
+
+  /* tabel */
+  .tablewrap { overflow:auto; }
+  th { background:color-mix(in srgb,var(--surface2) 80%,transparent); font-size:10.5px; letter-spacing:.07em; }
+  tbody tr:nth-child(2n) td { background:transparent; }
+  tbody tr td { transition:background .12s; }
+  tbody tr:hover td { background:color-mix(in srgb,var(--acc) 10%,transparent); }
+  .badge { padding:3px 10px; font-size:11.5px; }
+
+  /* tombol, pil, segmen */
+  .btn, .field, select, .chipbtn { border-radius:12px; }
+  .btn:hover { transform:translateY(-1px); }
+  .btn.pri { box-shadow:0 10px 22px -10px #6346e5; }
+  .chipbtn, .subtabs button, .chip { border-radius:999px; }
+  .chipbtn { transition:all .15s; }
+  .subtabs { padding:4px; background:var(--glass); border:1px solid var(--edge); border-radius:999px; width:max-content; max-width:100%; flex-wrap:wrap; gap:2px; -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
+  .subtabs button { border:0; background:transparent; height:34px; color:var(--mute); transition:all .15s; }
+  .subtabs button:hover { color:var(--ink); }
+  .subtabs button.on { background:linear-gradient(135deg,#4f46e5,#7c3aed); color:#fff; box-shadow:0 8px 18px -8px #6346e5; }
+  .seg { border-radius:999px; } .seg button { border-radius:999px; }
+
+  /* grafik */
+  .vb { gap:4px; }
+  .vb .grp i { border-radius:7px 7px 2px 2px; transition:filter .15s, transform .15s; }
+  .vb .col:hover .grp i { filter:brightness(1.18) saturate(1.1); transform:scaleY(1.02); transform-origin:bottom; }
+  .bar .bt { height:10px; border-radius:99px; } .bar .bt i { border-radius:99px; box-shadow:0 0 12px -2px #8b5cf6aa; }
+  .stack { border-radius:99px; }
+  .insights li { background:color-mix(in srgb,var(--surface2) 70%,transparent); border:1px solid var(--edge); border-radius:14px; }
+  .donut::after { background:var(--card); }
+
+  /* animasi masuk */
+  @keyframes rise { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:none; } }
+  main#view > * { animation:rise .45s cubic-bezier(.2,.7,.2,1) both; }
+  main#view > *:nth-child(2) { animation-delay:.05s; } main#view > *:nth-child(3) { animation-delay:.1s; }
+  main#view > *:nth-child(4) { animation-delay:.15s; } main#view > *:nth-child(n+5) { animation-delay:.2s; }
+  .kpis > .kpi { animation:rise .5s cubic-bezier(.2,.7,.2,1) both; }
+  .kpis > .kpi:nth-child(2) { animation-delay:.05s; } .kpis > .kpi:nth-child(3) { animation-delay:.1s; } .kpis > .kpi:nth-child(4) { animation-delay:.15s; } .kpis > .kpi:nth-child(n+5) { animation-delay:.2s; }
+  @media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
+
+  /* login */
+  .login-card { background:var(--glass); border:1px solid var(--edge); border-radius:28px; padding:38px 32px; box-shadow:0 30px 60px -28px rgba(60,40,160,.5); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); }
+  .logo { border-radius:16px; }
+
+  @media (max-width: 900px) {
+    #app { grid-template-columns:1fr; }
+    aside { margin:0; height:100vh; top:0; border-radius:0 26px 26px 0; }
+    header.top { margin:8px 10px 0; top:8px; }
+    main#view { padding:16px 12px 40px; }
+  }
   @media (max-width: 900px) {
     #app { grid-template-columns:1fr; }
     aside { position:fixed; z-index:30; left:0; top:0; width:260px; transform:translateX(-102%); transition:transform .2s; }
@@ -391,6 +488,12 @@ async function daily(view, from, to) {
 }
 async function warehouses() {
   const { data } = await q("whs", () => sb.from("warehouses").select("location_id,name").order("name"));
+  // saat web dibuka, gudang default = General Warehouse (pilihan "Semua gudang" tetap ada)
+  if (!S.whInit && data && data.length) {
+    S.whInit = true;
+    const g = data.find((w) => /general\s*warehouse/i.test(w.name || ""));
+    if (g && !S.wh) S.wh = String(g.location_id);
+  }
   return data;
 }
 const whName = () => (S.wh ? (S.whs.find((w) => String(w.location_id) === S.wh) || {}).name || "Gudang " + S.wh : "Semua gudang");
