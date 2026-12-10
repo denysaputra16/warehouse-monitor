@@ -247,6 +247,9 @@
   .presets { display:flex; gap:6px; flex-wrap:wrap; }
   .chipbtn { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:0 12px; height:36px; font-weight:600; }
   .chipbtn:hover { background:var(--acc-soft); color:var(--acc); border-color:var(--acc); }
+  .subtabs { display:flex; gap:6px; margin-bottom:12px; }
+  .subtabs button { border:1px solid var(--line); background:var(--card); color:var(--mute); border-radius:999px; padding:0 16px; height:36px; font-weight:700; }
+  .subtabs button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
   .viewby { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
   .viewby .field select { max-width:210px; }
   .tablewrap.scroll { max-height:380px; }
@@ -345,7 +348,7 @@ const ICON = {
 const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ""}</svg>`;
 
 const NAV = [["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["bin", "Bin Location & Kapasitas", "bin"]];
-const S = { wh: "", whs: [], sq: "", sk: "cust", spg: 1, page: "outbound", per: "day", from: "", to: "", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "" };
+const S = { osub: "ship", fpg: 1, wh: "", whs: [], sq: "", sk: "cust", spg: 1, page: "outbound", per: "day", from: "", to: "", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "" };
 
 // ---------- tanggal (WIB) ----------
 const wibToday = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });   // YYYY-MM-DD
@@ -412,6 +415,7 @@ const kpi = (tone, ic, label, value, note, unit) =>
   `<div class="kpi t-${tone}"><div class="top"><span class="ico">${icon(ic)}</span>${esc(label)}</div><b>${value}${unit ? ` <u>${esc(unit)}</u>` : ""}</b><small>${esc(note || "")}</small></div>`;
 const GLOSS = {
   outbound: [["Order", "satu pesanan pelanggan (satu nomor order). Satu order bisa berisi beberapa barang."], ["pcs / qty", "jumlah unit barang. Contoh: 1 order berisi 3 kaos = 3 pcs."], ["Order terkirim", "jumlah order pada batch pengiriman kurir di rentang tanggal terpilih (satuan: order)."], ["Rata-rata per hari kerja", "order terkirim dibagi jumlah hari yang ada pengirimannya (satuan: order per hari)."], ["Sedang picking / packing / Siap kirim", "jumlah order yang saat ini berada di tahap itu, bukan pcs, dan tidak mengikuti rentang tanggal."], ["Batch", "satu kelompok pengiriman untuk satu kurir pada satu hari (mis. SPX 10/12/26)."]],
+  fail: [["Gagal fulfil", "order pelanggan yang tidak bisa dipenuhi gudang: Gagal Picking atau Out Of Stock (stok habis), yang kemudian bergeser menjadi dibatalkan oleh penjual."], ["Out Of Stock", "order berstatus stok kosong, atau dibatalkan dengan alasan stok habis."], ["Gagal Picking", "order yang dibatalkan saat picking (barang tidak ditemukan/rusak)."], ["Cancel by seller (lainnya)", "dibatalkan oleh penjual dengan alasan lain, mis. penjual meminta pembatalan atau tidak mengirim."], ["Dampak (%)", "jumlah order gagal fulfil dibagi total order pada tanggal order yang sama dalam rentang terpilih (transfer internal tidak dihitung). Satuan: order."], ["Catatan", "alasan batal pembeli (salah warna/ukuran, berubah pikiran, belum bayar) tidak dihitung sebagai gagal fulfil."]],
   inbound: [["Dokumen", "satu dokumen penerimaan barang (receiving). Satu dokumen bisa berisi banyak barang."], ["Qty / pcs", "jumlah unit barang yang diterima atau ditempatkan."], ["Putaway", "penempatan barang yang sudah diterima ke bin/rak. Persentase = pcs ditempatkan dibagi pcs diterima."], ["Backlog putaway", "jumlah dokumen (bukan pcs) yang penempatannya belum 100%; pcs belum ditempatkan tertera di keterangan kartu."]],
   bin: [["Bin", "satu lokasi rak penyimpanan, ditandai kode seperti A2-R1-B1-BIN1."], ["Qty / kapasitas", "dalam pcs. Kapasitas = jumlah pcs maksimal yang dianjurkan untuk satu bin."], ["Over / Penuh / Under / Kosong", "over = isi melebihi kapasitas; penuh = tepat kapasitas; under = terisi tapi di bawah kapasitas; kosong = tidak ada isi."], ["Utilisasi", "total pcs dibagi total kapasitas (pcs)."]]
 };
@@ -431,10 +435,11 @@ function vbars(s, defs) {
 const table = (heads, body, firstText = 1) => `<div class="tablewrap scroll"><table><thead><tr>${heads.map((h, i) => `<th class="${i >= firstText ? "num" : ""}">${esc(h)}</th>`).join("")}</tr></thead><tbody>${body || `<tr><td colspan="${heads.length}" class="empty">Belum ada data.</td></tr>`}</tbody></table></div>`;
 
 // Filter: rentang tanggal (dari – sampai) + cara tampil (per hari / per bulan).
+const subtabs = () => S.page !== "outbound" ? "" : `<div class="subtabs"><button data-osub="ship" class="${S.osub === "ship" ? "on" : ""}">Pengiriman</button><button data-osub="fail" class="${S.osub === "fail" ? "on" : ""}">Order gagal fulfil</button></div>`;
 function controls() {
   const t = wibToday();
   const pre = [["7", "7 hari"], ["30", "30 hari"], ["mtd", "Bulan ini"], ["90", "3 bulan"], ["ytd", "Tahun ini"]];
-  return `<div class="pagehead filters">
+  return subtabs() + `<div class="pagehead filters">
     <div class="rangebar">
       <label class="field"><span class="fl">Dari</span><input type="date" id="rf" value="${S.from}" max="${t}"></label>
       <label class="field"><span class="fl">Sampai</span><input type="date" id="rt" value="${S.to}" max="${t}"></label>
@@ -455,6 +460,7 @@ const firstCol = () => (S.per === "day" ? "Tanggal" : "Bulan");
 
 // ---------- Outbound ----------
 async function renderOutbound() {
+  if (S.osub === "fail") return renderFailed();
   S.spg = 1; S.whs = await warehouses();
   const el = $("view"); el.innerHTML = controls() + loading();
   const stg = ["new", "picking", "packing", "ready_to_ship"];
@@ -520,6 +526,78 @@ async function renderShipList() {
     `<div class="pager"><span>${fmtNum(count)} order</span><button id="sprev" ${S.spg <= 1 ? "disabled" : ""}>‹ Sebelumnya</button><span>Hal ${S.spg} / ${pages}</span><button id="snext" ${S.spg >= pages ? "disabled" : ""}>Berikutnya ›</button></div>`;
 }
 
+// ---------- Order gagal fulfil ----------
+const KIND = { out_of_stock: ["Out Of Stock", "bad"], gagal_picking: ["Gagal Picking", "high"], seller_cancel: ["Cancel by seller", "mid"] };
+async function renderFailed() {
+  S.whs = await warehouses();
+  const el = $("view"); el.innerHTML = controls() + loading();
+  const [p0, p1] = prevRange();
+  const F = ["total_orders", "oos", "pick", "seller"];
+  const [rows, prev, fl] = await Promise.all([daily("v_order_fail_daily", S.from, S.to), daily("v_order_fail_daily", p0, p1), failedRows()]);
+  const b = buckets(rows, S.from, S.to, S.per, F);
+  b.rows = b.rows.map((r) => { const f = (r.oos || 0) + (r.pick || 0) + (r.seller || 0); return { ...r, fail: f, pct: r.total_orders ? Math.round((f / r.total_orders) * 1000) / 10 : 0 }; });
+  const tot = sum(rows, "total_orders"), oos = sum(rows, "oos"), pick = sum(rows, "pick"), sel = sum(rows, "seller");
+  const fail = oos + pick + sel, impact = tot ? (fail / tot) * 100 : 0;
+  const pf = sum(prev, "oos") + sum(prev, "pick") + sum(prev, "seller"), pt = sum(prev, "total_orders");
+  const pimp = pt ? (pf / pt) * 100 : 0;
+  const f1 = (n) => (Math.round(n * 10) / 10).toString().replace(".", ",") + "%";
+  const share = (n) => (tot ? f1((n / tot) * 100) : "0%");
+  const peak = rows.reduce((m, r) => { const f = (r.oos || 0) + (r.pick || 0) + (r.seller || 0); return f > m.f ? { f, day: r.day } : m; }, { f: 0 });
+  const reasons = new Map(); fl.forEach((r) => { if (r.kind === "out_of_stock" || r.kind === "gagal_picking" || r.kind === "seller_cancel") { const k = (r.cancel_reason || (r.jubelio_status === "CANCEL_PICK" ? "Gagal picking (belum dibatalkan)" : r.jubelio_status === "EMPTY_STOCK" ? "Stok kosong (belum dibatalkan)" : "–")); reasons.set(k, (reasons.get(k) || 0) + 1); } });
+  const topR = [...reasons.entries()].sort((x, y) => y[1] - x[1]);
+  const active = fl.filter((r) => r.stage !== "cancelled").length;
+  const tips = [
+    tot ? [`Dari <b>${fmtNum(tot)}</b> order pada rentang ini, <b>${fmtNum(fail)}</b> gagal fulfil: dampak <b>${f1(impact)}</b> dari total order${pt ? `. Periode sebelumnya ${f1(pimp)} (${fmtNum(pf)} dari ${fmtNum(pt)} order)` : ""}.`, impact >= 2 ? "bad" : impact >= 1 ? "warn" : ""] : ["Belum ada data order pada rentang ini.", "warn"],
+    fail ? [`Rinciannya: Out Of Stock <b>${fmtNum(oos)}</b> (${share(oos)}), Gagal Picking <b>${fmtNum(pick)}</b> (${share(pick)}), cancel by seller lainnya <b>${fmtNum(sel)}</b> (${share(sel)}).`] : ["Tidak ada order gagal fulfil pada rentang ini.", ""],
+    peak.f ? [`Hari terburuk: <b>${longDay(peak.day)}</b> dengan ${fmtNum(peak.f)} order gagal.`] : null,
+    active ? [`Saat ini ada <b>${fmtNum(active)}</b> order yang masih berstatus Gagal Picking / Out Of Stock dan belum dibatalkan.`, "warn"] : null,
+    ["Hanya order yang tersinkron yang terhitung; alasan batal pembeli (salah warna/ukuran, belum bayar, berubah pikiran) tidak dianggap gagal fulfil.", "warn"],
+  ];
+  const body = b.keys.map((k, i) => ({ k, r: b.rows[i] })).reverse().map(({ k, r }) =>
+    `<tr><td>${esc(b.long(k))}</td><td class="num">${fmtNum(r.total_orders)}</td><td class="num">${fmtNum(r.oos)}</td><td class="num">${fmtNum(r.pick)}</td><td class="num">${fmtNum(r.seller)}</td><td class="num"><b>${fmtNum(r.fail)}</b></td><td class="num">${r.total_orders ? f1(r.pct) : "–"}</td></tr>`).join("");
+  const rb = topR.map(([k, n]) => `<tr><td>${esc(k)}</td><td class="num">${fmtNum(n)}</td><td class="num">${fail ? f1((n / fail) * 100) : "–"}</td></tr>`).join("");
+  el.innerHTML = controls() + `
+    <section class="grid kpis">
+      ${kpi("acc", "box", "Total order", fmtNum(tot), `${esc(rangeText())}`, "order")}
+      ${kpi("bad", "alert", "Gagal fulfil", fmtNum(fail), `OOS ${fmtNum(oos)} · picking ${fmtNum(pick)} · seller ${fmtNum(sel)}`, "order")}
+      ${kpi(impact >= 2 ? "bad" : "mid", "chart", "Dampak ke total order", f1(impact), pt ? `periode lalu ${f1(pimp)}` : "dari total order")}
+      ${kpi("bad", "alert", "Out Of Stock", fmtNum(oos), `${share(oos)} dari total order`, "order")}
+      ${kpi("mid", "clock", "Gagal Picking", fmtNum(pick), `${share(pick)} dari total order`, "order")}
+    </section>
+    <section class="grid cols2" style="margin-bottom:14px">
+      <div class="panel"><h3>Order gagal fulfil ${bucketName()}</h3><div class="sub">${rangeText()} · ${esc(whName())}.</div>${vbars(b, [{ f: "oos", l: "Out Of Stock", c: "c3" }, { f: "pick", l: "Gagal Picking", c: "c4" }, { f: "seller", l: "Cancel seller lain", c: "c2" }])}</div>
+      <div class="panel"><h3>Dampak ${bucketName()} (% dari total order)</h3><div class="sub">Order gagal dibagi total order pada periode yang sama.</div>${vbars(b, [{ f: "pct", l: "Dampak (%)", c: "c1" }])}</div>
+    </section>
+    <section class="grid cols2" style="margin-bottom:14px">
+      <div class="panel"><h3>Poin penting</h3>${insights(tips)}</div>
+      <div class="panel"><h3>Rincian ${bucketName()}</h3>${table([firstCol(), "Total order", "Out Of Stock", "Gagal Picking", "Cancel seller", "Gagal total", "Dampak %"], body)}</div>
+    </section>
+    <section class="grid cols2">
+      <div class="panel"><h3>Alasan pembatalan</h3><div class="sub">Order gagal fulfil menurut alasan dari marketplace.</div>${table(["Alasan", "Order", "% dari gagal"], rb)}</div>
+      <div class="panel"><h3>Daftar order gagal fulfil</h3><div class="sub">Terbaru di atas. Status "aktif" = belum dibatalkan.</div><div id="faillist"></div></div>
+    </section>${gloss("fail")}`;
+  S.flist = fl; S.fpg = 1; renderFailList();
+  stampNow();
+}
+async function failedRows() {
+  const key = `fl:${S.from}:${S.to}:${S.wh}`;
+  if (S.cache[key]) return S.cache[key];
+  let qy = sb.from("v_failed_orders").select("order_no,source,warehouse_name,ordered_at,jubelio_status,stage,cancel_reason,kind").not("kind", "is", null)
+    .gte("ordered_at", S.from + "T00:00:00+07:00").lte("ordered_at", S.to + "T23:59:59+07:00");
+  if (S.wh) qy = qy.eq("location_id", Number(S.wh));
+  const { data, error } = await qy.order("ordered_at", { ascending: false }).limit(2000);
+  if (error) throw new Error(error.message);
+  return (S.cache[key] = data || []);
+}
+function renderFailList() {
+  const box = $("faillist"); if (!box) return;
+  const size = 10, list = S.flist || [], pages = Math.max(1, Math.ceil(list.length / size));
+  S.fpg = Math.min(Math.max(1, S.fpg), pages);
+  const dt = (v) => (v ? new Date(v).toLocaleString("id-ID", { day: "2-digit", month: "short", year: "2-digit", timeZone: "Asia/Jakarta" }) : "–");
+  const body = list.slice((S.fpg - 1) * size, S.fpg * size).map((r) => `<tr><td>${esc(r.order_no)}</td><td>${esc(r.source)}</td><td>${dt(r.ordered_at)}</td><td><span class="badge b-${(KIND[r.kind] || [0, "mid"])[1]}">${esc((KIND[r.kind] || [r.kind])[0])}</span></td><td>${esc(r.cancel_reason || "–")}</td><td>${r.stage === "cancelled" ? "dibatalkan" : "aktif"}</td></tr>`).join("");
+  box.innerHTML = table(["No. order", "Kanal", "Tgl order", "Jenis", "Alasan", "Status"], body, 9) +
+    `<div class="pager"><span>${fmtNum(list.length)} order</span><button id="fprev" ${S.fpg <= 1 ? "disabled" : ""}>‹ Sebelumnya</button><span>Hal ${S.fpg} / ${pages}</span><button id="fnext" ${S.fpg >= pages ? "disabled" : ""}>Berikutnya ›</button></div>`;
+}
 // ---------- Inbound ----------
 async function renderInbound() {
   S.whs = await warehouses();
@@ -664,6 +742,10 @@ window.addEventListener("hashchange", () => { readHash(); render(); });
 document.addEventListener("click", (e) => {
   const p = e.target.closest("[data-per]");
   if (p) { S.per = p.dataset.per; return render(); }
+  const os = e.target.closest("[data-osub]");
+  if (os) { S.osub = os.dataset.osub; return render(); }
+  if (e.target.closest("#fprev")) { S.fpg--; return renderFailList(); }
+  if (e.target.closest("#fnext")) { S.fpg++; return renderFailList(); }
   const pr = e.target.closest("[data-pre]");
   if (pr) {
     const t = wibToday(), k = pr.dataset.pre;
@@ -722,6 +804,7 @@ boot();
 </script>
 </body>
 </html>
+
 
 
 
