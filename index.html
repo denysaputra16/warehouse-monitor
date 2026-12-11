@@ -518,6 +518,29 @@
   }/* hp: fokus scan packing, tanpa cetak */
   .pk-webnote { display:none; }
   @media (max-width:700px) { .pk-printbtn { display:none !important; } .pk-webnote { display:block; width:100%; margin-top:8px; } body { padding-bottom:20px !important; } }
+  /* ===== cycle count ===== */
+  .cc-nav { display:flex; gap:6px; margin:2px 0 10px; flex-wrap:wrap; } .cc-nav button { font:inherit; font-size:13px; padding:5px 13px; border-radius:99px; border:1px solid var(--line); background:transparent; color:inherit; cursor:pointer; } .cc-nav button.on { background:#6366f1; border-color:#6366f1; color:#fff; font-weight:600; }
+  .cc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px 12px; margin:8px 0; } .cc-grid label { display:flex; flex-direction:column; gap:3px; font-size:12px; opacity:.95; } .cc-grid .ac-in, .cc-grid .ac-role { min-width:0; width:100%; }
+  .cc-livetxt { font-size:13px; margin:6px 0; } .cc-bands { display:flex; flex-wrap:wrap; gap:6px; } .cc-band { font:inherit; font-size:12px; padding:4px 10px; border-radius:8px; border:1px solid var(--line); background:transparent; color:inherit; cursor:pointer; } .cc-band.on { border-color:#6366f1; background:rgba(99,102,241,.15); } .cc-band b { margin-left:4px; }
+  .cc-err { color:#ef4444; font-size:13px; }
+  .cc-chip { display:inline-block; font-size:11px; padding:2px 9px; border-radius:99px; background:rgba(120,120,120,.18); white-space:nowrap; } .cc-chip.st-counting { background:rgba(99,102,241,.2); } .cc-chip.st-review { background:rgba(245,158,11,.25); } .cc-chip.st-approved { background:rgba(34,197,94,.25); } .cc-chip.st-cancelled { background:rgba(239,68,68,.2); }
+  .cc-t td, .cc-t th { white-space:nowrap; } .cc-t td.cc-nm { white-space:normal; min-width:180px; } .cc-click { cursor:pointer; } .cc-click:hover { background:rgba(120,120,120,.08); } .cc-t tr.sel { background:rgba(99,102,241,.12); }
+  .c-short { color:#ef4444; } .c-over { color:#f59e0b; } .c-ok { color:#22c55e; }
+  .cc-meta { display:flex; flex-wrap:wrap; gap:4px 16px; margin:8px 0; font-size:12.5px; } .cc-meta i { font-style:normal; opacity:.6; margin-right:4px; }
+  .cc-kpi { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:8px; margin-top:6px; } .cc-kpi div { border:1px solid var(--line); border-radius:10px; padding:6px 10px; font-size:11.5px; opacity:.95; } .cc-kpi b { display:block; font-size:17px; }
+  .cc-seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; } .cc-seg button { font:inherit; font-size:12px; padding:4px 10px; border:0; background:transparent; color:inherit; cursor:pointer; } .cc-seg button.on { background:#6366f1; color:#fff; }
+  .cc-rq { width:70px; height:26px; text-align:right; font:inherit; color:inherit; background:transparent; border:1px solid var(--line); border-radius:6px; padding:0 6px; }
+  .cc-delbar { display:flex; gap:8px; align-items:center; margin-bottom:6px; font-size:13px; } .cc-audl { margin:8px 0 0; padding-left:18px; font-size:12.5px; } .cc-filters { margin-bottom:8px; }
+  .cc-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:10px; } .cc-card { text-align:left; font:inherit; color:inherit; border:1px solid var(--line); border-radius:12px; padding:12px; background:transparent; cursor:pointer; } .cc-cardf { display:flex; justify-content:space-between; font-size:12px; margin-top:4px; }
+  .cc-chips { display:flex; gap:6px; overflow-x:auto; margin-top:8px; padding-bottom:2px; } .cc-chips button { font:inherit; font-size:12.5px; padding:4px 12px; border-radius:99px; border:1px solid var(--line); background:transparent; color:inherit; white-space:nowrap; cursor:pointer; } .cc-chips button.on { background:#6366f1; border-color:#6366f1; color:#fff; }
+  .cc-pend { font-size:12px; color:#f59e0b; margin-top:6px; cursor:pointer; } .cc-pend:empty { display:none; }
+  .cc-binh { margin:12px 0 4px; font-weight:700; font-size:15px; } .cc-binh small { font-weight:400; opacity:.6; margin-left:8px; }
+  .cc-line { display:grid; grid-template-columns:1fr 96px; gap:4px 10px; align-items:center; border:1px solid var(--line); border-radius:12px; padding:10px 12px; margin-bottom:6px; } .cc-line.done { border-color:rgba(34,197,94,.5); background:rgba(34,197,94,.06); }
+  .cc-sku { font-weight:600; } .cc-nm2 { font-size:12.5px; opacity:.8; } .cc-q { width:96px; height:46px; font:inherit; font-size:22px; font-weight:700; text-align:center; color:inherit; background:transparent; border:2px solid var(--line); border-radius:10px; } .cc-q:focus { border-color:#6366f1; outline:0; }
+  .cc-sv { grid-column:1/-1; display:flex; justify-content:space-between; align-items:center; font-size:12px; opacity:.9; } .cc-sv .ok { color:#22c55e; } .cc-sv .er { color:#f59e0b; } .cc-sv button { font:inherit; font-size:12px; border:0; background:transparent; color:#6366f1; cursor:pointer; }
+  .cc-nt { grid-column:1/-1; height:34px; font:inherit; font-size:13px; color:inherit; background:transparent; border:1px solid var(--line); border-radius:8px; padding:0 8px; }
+  #cc-toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#1f2937; color:#fff; padding:9px 16px; border-radius:10px; font-size:13px; z-index:99; max-width:90vw; box-shadow:0 4px 18px rgba(0,0,0,.3); } #cc-toast.err { background:#b91c1c; }
+  @media (max-width:700px) { .cc-webonly { display:none !important; } .cc-line { grid-template-columns:1fr 92px; } }
 </style>
 </head>
 <body>
@@ -1578,10 +1601,388 @@ function pkConfirmModal(c) {
     : `<h3>✔ Semua produk sudah lengkap</h3><div class="sub">${fmtNum(c.totScan)} pcs dalam ${fmtNum(c.boxes.length)} box.</div>`}
     <div class="pk-row" style="margin-top:12px;justify-content:flex-end"><button class="pk-btn" data-pk="confirmno">Kembali scan</button><button class="pk-btn ok" data-pk="confirmyes">${sh.length ? "Konfirmasi stok kosong &amp; selesai" : "Selesai"}</button></div></div></div>`;
 }
-async function renderTools() {
-  $("view").innerHTML = `<div class="subtabs"><button class="on">Packing Transfer STTB</button></div><div id="pk-root"></div>`;
-  pkPaint();
+// ---------- Cycle Count (menu Tools) ----------
+// Peran: admin = WM/Kepala Gudang, supervisor = Checker, viewer = Petugas Hitung. Stok per bin diambil langsung dari data Jubelio yang tersinkron.
+const CC = { tab: "", sess: null, locs: null, loc: "", stock: null, stockLoc: "", areas: [], users: null, sf: { st: "", q: "" }, sel: new Set(), list: [], D: null, T: null, poll: 0, cl: [], area: "", todo: false, scanBin: "", pend: new Set() };
+const CC_STAT = { counting: "Sedang dihitung", review: "Review", approved: "Disetujui", cancelled: "Dibatalkan" };
+const CC_BANDS = [[-1e9, 0, "≤ 0"], [1, 1, "1"], [2, 2, "2"], [3, 5, "3–5"], [6, 10, "6–10"], [11, 20, "11–20"], [21, 50, "21–50"], [51, 100, "51–100"], [101, 500, "101–500"], [501, 1e9, "> 500"]];
+const ccName = (e) => (e ? String(e).split("@")[0] : "–");
+const ccChip = (s) => `<span class="cc-chip st-${esc(s)}">${esc(CC_STAT[s] || s)}</span>`;
+const ccDate = (d) => (d ? new Date(String(d).length <= 10 ? d + "T00:00:00" : d).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "");
+const ccTime = (d) => (d ? new Date(d).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
+const ccFin = (l) => (l.recount_qty != null ? Number(l.recount_qty) : l.count_qty != null ? Number(l.count_qty) : null);
+const ccLStat = (l) => { const f = ccFin(l); if (f == null) return "no"; const s = Number(l.sys_qty); return f === s ? "ok" : f < s ? "short" : "over"; };
+const ccSgn = (v) => (v > 0 ? "+" : "") + fmtNum(v);
+const ccToday = () => { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); };
+const ccIsAdmin = () => S.role === "admin";
+const ccNatural = (a, b) => String(a).localeCompare(String(b), "en", { numeric: true });
+async function ccRpc(fn, args) { const { data, error } = await sb.rpc(fn, args || {}); if (error) throw new Error(error.message); return data; }
+function ccToast(t, err) {
+  let el = document.getElementById("cc-toast"); if (!el) { el = document.createElement("div"); el.id = "cc-toast"; document.body.appendChild(el); }
+  el.textContent = t; el.className = err ? "err" : ""; el.hidden = false; clearTimeout(ccToast.t); ccToast.t = setTimeout(() => (el.hidden = true), err ? 6500 : 3200);
 }
+function ccTabs() {
+  if (S.role === "admin") return [["buat", "Buat lembar"], ["sesi", "Sesi & riwayat"], ["tugas", "Tugas hitung"]];
+  if (S.role === "supervisor") return [["sesi", "Sesi & verifikasi"], ["tugas", "Tugas hitung"]];
+  return [["tugas", "Tugas hitung"]];
+}
+async function ccLoadUsers() {
+  if (!ccIsAdmin()) { CC.users = []; return; }
+  const { data } = await sb.from("app_users").select("email,role").order("email"); CC.users = data || [];
+}
+const ccUserOpts = (sel, blank) => `<option value="">${blank}</option>` + (CC.users || []).map((u) => `<option value="${esc(u.email)}"${u.email === sel ? " selected" : ""}>${esc(ccName(u.email))} · ${esc({ admin: "Admin", supervisor: "Checker", viewer: "Petugas" }[u.role] || u.role)}</option>`).join("");
+function ccStopPoll() { clearInterval(CC.poll); CC.poll = 0; }
+async function ccPaint() {
+  const root = $("cc-root"); if (!root) return;
+  const tabs = ccTabs(); if (!tabs.some((t) => t[0] === CC.tab) && CC.tab !== "detail" && CC.tab !== "count") CC.tab = tabs[0][0];
+  const act = CC.tab === "detail" ? "sesi" : CC.tab === "count" ? "tugas" : CC.tab;
+  root.innerHTML = `<div class="cc-nav">${tabs.map(([k, l]) => `<button class="${k === act ? "on" : ""}" data-cc="tab" data-t="${k}">${l}</button>`).join("")}</div><div id="cc-page"></div>`;
+  ccStopPoll();
+  try {
+    if (CC.tab === "buat") await ccBuat(); else if (CC.tab === "sesi") await ccSesi(); else if (CC.tab === "tugas") await ccTugas();
+    else if (CC.tab === "detail") await ccDetail(true); else if (CC.tab === "count") await ccCount();
+  } catch (e) { const p = $("cc-page"); if (p) p.innerHTML = `<div class="pk-msg err">${esc(e.message || e)}</div>`; }
+}
+
+// ---- buat lembar ----
+const ccAreaKey = (v) => { const m = String(v).match(/^([A-Za-z]*)(\d*)(.*)$/) || ["", "", "" + v, ""]; return [m[1].length, m[1].toUpperCase(), m[2] === "" ? -1 : +m[2], m[3]]; };
+function ccSeeded(str) { let s = 7; for (const ch of str) s = (s * 31 + ch.charCodeAt(0)) % 2147483647; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+async function ccLoadStock() {
+  const pg = $("cc-page"); pg.innerHTML = `<div class="pk-card"><div class="pk-loading"><span class="pk-spin"></span>Mengambil stok per bin dari data Jubelio…</div></div>`;
+  const st = await ccRpc("cc_stock", { p_loc: Number(CC.loc) });
+  CC.stock = st || []; CC.stockLoc = CC.loc;
+  CC.areas = [...new Set(CC.stock.map((r) => r.area || ""))].sort((x, y) => { const a = ccAreaKey(x), b = ccAreaKey(y); for (let i = 0; i < 4; i++) { if (a[i] < b[i]) return -1; if (a[i] > b[i]) return 1; } return 0; });
+}
+async function ccBuat() {
+  const pg = $("cc-page");
+  if (!CC.locs) {
+    pg.innerHTML = `<div class="pk-card"><div class="pk-loading"><span class="pk-spin"></span>Memuat…</div></div>`;
+    const { data } = await sb.from("v_bin_summary").select("location_id,warehouse,bins"); const m = new Map();
+    (data || []).forEach((r) => { const c = m.get(r.location_id) || { id: r.location_id, name: r.warehouse || "Gudang " + r.location_id, bins: 0 }; c.bins += Number(r.bins) || 0; m.set(r.location_id, c); });
+    CC.locs = [...m.values()].sort((a, b) => b.bins - a.bins);
+  }
+  if (!CC.users) await ccLoadUsers();
+  if (!CC.locs.length) { pg.innerHTML = `<div class="pk-card">Data bin belum tersedia. Tunggu sinkronisasi stok per bin dari Jubelio.</div>`; return; }
+  if (!CC.loc || !CC.locs.some((l) => String(l.id) === String(CC.loc))) CC.loc = String(CC.locs[0].id);
+  if (!CC.stock || CC.stockLoc !== CC.loc) await ccLoadStock();
+  const ao = CC.areas.map((a, i) => `<option value="${i}">${esc(a || "(kosong)")}</option>`).join("");
+  const bins = new Set(CC.stock.map((r) => r.bin)).size;
+  pg.innerHTML = `<div class="pk-card cc-form">
+    <div class="pk-row"><label class="pk-lbl">Gudang</label><select id="cc-loc" class="ac-role">${CC.locs.map((l) => `<option value="${l.id}"${String(l.id) === CC.loc ? " selected" : ""}>${esc(l.name)}</option>`).join("")}</select>
+      <span class="sub">${fmtNum(bins)} bin · ${fmtNum(CC.stock.length)} baris stok (bin × SKU), langsung dari stok per bin Jubelio</span><span class="pk-sp"></span><button class="pk-btn" data-cc="reload">↻ Muat ulang stok</button></div>
+    <div class="cc-grid">
+      <label>Qty dari<input id="cc-from" class="ac-in" type="number" inputmode="numeric" value="1"></label>
+      <label>Qty sampai<input id="cc-to" class="ac-in" type="number" inputmode="numeric" value="5"></label>
+      <label>Maks. baris<input id="cc-max" class="ac-in" type="number" inputmode="numeric" value="150" placeholder="Semua"></label>
+      <label>Dari lantai<select id="cc-af" class="ac-role">${ao}</select></label>
+      <label>Sampai lantai<select id="cc-at" class="ac-role">${ao}</select></label>
+      <label>Urutan pilih<select id="cc-pick" class="ac-role"><option value="loc">Urut lokasi bin</option><option value="rnd">Acak harian</option></select></label>
+      <label>Tanggal hitung<input id="cc-date" class="ac-in" type="date" value="${ccToday()}"></label>
+      <label>Cari SKU / nama / bin<input id="cc-q" class="ac-in" type="search" placeholder="opsional"></label>
+      <label>Checker<select id="cc-chk" class="ac-role">${(CC.users || []).filter((u) => u.role !== "viewer").map((u) => `<option value="${esc(u.email)}">${esc(ccName(u.email))}</option>`).join("")}<option value="">Belum ditentukan</option></select></label>
+    </div>
+    <div class="pk-row" style="margin:6px 0"><label class="pk-lbl">Qty sistem di HP petugas</label>
+      <label class="ac-chk"><input type="radio" name="cc-sys" value="0" checked> Kosong (blind count)</label><label class="ac-chk"><input type="radio" name="cc-sys" value="1"> Tampilkan qty sistem</label></div>
+    <div id="cc-live"></div>
+    <div class="pk-row" style="margin-top:8px"><button class="pk-btn pri" id="cc-create" data-cc="create" disabled>Buat sesi online</button><span id="cc-err" class="cc-err"></span></div>
+  </div>`;
+  $("cc-af").value = "0"; $("cc-at").value = String(Math.max(0, CC.areas.length - 1));
+  ccBUpdate();
+}
+function ccBCrit() {
+  const a = $("cc-from").value, b = $("cc-to").value; let i = +$("cc-af").value || 0, j = $("cc-at").value === "" ? CC.areas.length - 1 : +$("cc-at").value; if (i > j) [i, j] = [j, i];
+  const all = i === 0 && j === CC.areas.length - 1, sel = CC.areas.slice(i, j + 1);
+  return { from: a === "" ? -1e9 : +a, to: b === "" ? 1e9 : +b, max: +$("cc-max").value || 0, pick: $("cc-pick").value, q: $("cc-q").value.trim().toLowerCase(), set: all ? null : new Set(sel), label: all ? "" : (i === j ? CC.areas[i] : CC.areas[i] + " s/d " + CC.areas[j]) };
+}
+function ccBSelect() {
+  const c = ccBCrit(); if (c.from > c.to) return { c, pool: [], m: [], all: [], err: "Qty dari tidak boleh lebih besar dari Qty sampai." };
+  const pool = CC.stock.filter((r) => (!c.set || c.set.has(r.area || "")) && (!c.q || (r.sku + " " + r.name + " " + r.bin).toLowerCase().includes(c.q)));
+  const all = pool.filter((r) => r.qty >= c.from && r.qty <= c.to);
+  let m = all;
+  const loc = (a, b) => ccNatural(a.bin, b.bin) || a.sku.localeCompare(b.sku);
+  if (c.max && c.max < m.length) {
+    if (c.pick === "rnd") { const rnd = ccSeeded(($("cc-date").value || ccToday()) + c.from + "-" + c.to + c.label); m = m.map((r) => [rnd(), r]).sort((x, y) => x[0] - y[0]).map((x) => x[1]).slice(0, c.max); }
+    else m = [...m].sort(loc).slice(0, c.max);
+  }
+  return { c, pool, all, m: [...m].sort(loc), err: "" };
+}
+function ccBUpdate() {
+  if (!$("cc-live")) return;
+  const { c, pool, all, m, err } = ccBSelect(); $("cc-err").textContent = err; $("cc-create").disabled = !m.length || !!err;
+  const cnt = CC_BANDS.map((b) => pool.filter((r) => r.qty >= b[0] && r.qty <= b[1]).length);
+  $("cc-live").innerHTML = `<div class="cc-livetxt"><b>${fmtNum(m.length)}</b> baris masuk lembar · ${fmtNum(new Set(m.map((r) => r.bin)).size)} bin · ${fmtNum(new Set(m.map((r) => r.sku)).size)} SKU · ${fmtNum(all.length)} cocok kriteria dari ${fmtNum(pool.length)} baris</div>
+    <div class="cc-bands">${CC_BANDS.map((b, i) => { const on = !err && b[1] >= c.from && b[0] <= c.to; return `<button type="button" class="cc-band${on ? " on" : ""}" data-cc="band" data-b="${i}" title="Pakai rentang qty ${b[2]}">Qty ${b[2]} <b>${fmtNum(cnt[i])}</b></button>`; }).join("")}</div>`;
+}
+async function ccCreate() {
+  const { c, m } = ccBSelect(); if (!m.length) return;
+  const b = $("cc-create"); b.disabled = true; b.textContent = "Membuat sesi…";
+  const loc = CC.locs.find((l) => String(l.id) === CC.loc);
+  const crit = `Qty ${c.from <= -1e9 ? "min" : c.from} s/d ${c.to >= 1e9 ? "maks" : c.to}${c.label ? " · lantai " + c.label : ""}${c.q ? ` · cari "${c.q}"` : ""}`;
+  try {
+    const id = await ccRpc("cc_create_session", { p_meta: { date: $("cc-date").value || ccToday(), criteria: crit, loc: CC.loc, loc_name: loc ? loc.name : "", show_sys: document.querySelector("input[name=cc-sys]:checked")?.value === "1", checker: $("cc-chk").value || "" }, p_lines: m.map((r) => ({ bin: r.bin, area: r.area, sku: r.sku, name: r.name, qty: r.qty })) });
+    ccToast(`Sesi dibuat (${fmtNum(m.length)} baris). Sekarang bagi area ke petugas.`);
+    CC.sess = id; CC.tab = "detail"; ccPaint();
+  } catch (e) { ccToast("Gagal membuat sesi: " + (e.message || e), 1); b.disabled = false; b.textContent = "Buat sesi online"; }
+}
+
+// ---- daftar sesi ----
+async function ccSesi() {
+  const pg = $("cc-page"); pg.innerHTML = `<div class="pk-card"><div class="pk-loading"><span class="pk-spin"></span>Memuat sesi…</div></div>`;
+  CC.list = await ccRpc("cc_sessions_list", { p_limit: 500 }) || [];
+  ccSesiRender(true);
+}
+function ccSesiRender(full) {
+  const L = CC.list.filter((s) => (!CC.sf.st || s.status === CC.sf.st) && (!CC.sf.q || (s.doc_no + " " + (s.criteria || "")).toLowerCase().includes(CC.sf.q.toLowerCase())));
+  const adm = ccIsAdmin();
+  const rows = L.length ? L.map((s) => { const acc = s.counted ? ((s.counted - s.diff) / s.counted * 100) : 0; return `<tr data-cc="open" data-id="${s.id}" class="cc-click${CC.sel.has(s.id) ? " sel" : ""}">${adm ? `<td class="ac-c" data-cc="sel" data-id="${s.id}"><input type="checkbox" ${CC.sel.has(s.id) ? "checked" : ""}></td>` : ""}<td>${esc(ccDate(s.count_date))}</td><td><b>${esc(s.doc_no)}</b><div class="sub">${esc(s.criteria || "")}</div></td><td>${ccChip(s.status)}</td><td>${esc(ccName(s.checker))}</td><td class="num">${fmtNum(s.counted)}/${fmtNum(s.n)}</td><td class="num">${s.counted ? acc.toFixed(1).replace(".", ",") + "%" : "–"}</td><td class="num c-short">${fmtNum(s.short)}</td><td class="num c-over">${fmtNum(s.over)}</td><td class="num">${ccSgn(Number(s.net))}</td></tr>`; }).join("")
+    : `<tr><td colspan="${adm ? 10 : 9}" class="empty">${CC.list.length ? "Tidak ada sesi pada filter ini." : "Belum ada sesi."}</td></tr>`;
+  const table = `<div class="tablewrap"><table class="ac-t cc-t"><thead><tr>${adm ? '<th class="ac-c"></th>' : ""}<th>Tanggal</th><th>No. dokumen</th><th>Status</th><th>Checker</th><th class="num">Dihitung</th><th class="num">Akurasi</th><th class="num">Kurang</th><th class="num">Lebih</th><th class="num">Selisih</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  const bar = adm && CC.sel.size ? `<div class="cc-delbar"><span>${CC.sel.size} sesi dipilih</span><button class="pk-btn" data-cc="selclr">Batal pilih</button><button class="pk-btn pk-cancel" data-cc="seldel">Hapus terpilih</button></div>` : "";
+  if (full || !$("cc-sbody")) $("cc-page").innerHTML = `<div class="pk-row cc-filters"><select id="cc-sst" class="ac-role"><option value="">Semua status</option>${Object.entries(CC_STAT).map(([k, v]) => `<option value="${k}"${CC.sf.st === k ? " selected" : ""}>${v}</option>`).join("")}</select><input id="cc-sq" class="ac-in" type="search" placeholder="Cari no. dokumen / kriteria" value="${esc(CC.sf.q)}"><span class="pk-sp"></span><button class="pk-btn" data-cc="refresh">↻ Muat ulang</button></div><div id="cc-sbody"></div>`;
+  $("cc-sbody").innerHTML = bar + table;
+}
+
+// ---- detail sesi ----
+async function ccFetchLines(sid) { let out = []; for (let i = 0; ; i += 1000) { const { data, error } = await sb.from("cc_lines").select("*").eq("session_id", sid).order("seq").range(i, i + 999); if (error) throw new Error(error.message); out = out.concat(data); if (data.length < 1000) break; } return out; }
+async function ccDetail(first) {
+  if (first) { CC.D = { s: null, lines: [], view: "all", page: 0, q: "" }; $("cc-page").innerHTML = `<div class="pk-card"><div class="pk-loading"><span class="pk-spin"></span>Memuat sesi…</div></div>`; if (!CC.users) await ccLoadUsers(); }
+  const [{ data: s, error }, lines] = await Promise.all([sb.from("cc_sessions").select("*").eq("id", CC.sess).single(), ccFetchLines(CC.sess)]);
+  if (error) throw new Error(error.message);
+  CC.D.s = s; CC.D.lines = lines;
+  if (first) { ccDetailRender(true); ccStopPoll(); CC.poll = setInterval(() => { if (!$("cc-dlines") || document.hidden || document.activeElement?.closest?.("#cc-page input,#cc-page select")) return; ccDetail(false).catch(() => {}); }, 15000); }
+  else ccDetailRender(false);
+}
+function ccDetailRender(full) {
+  const { s, lines: L } = CC.D, r = S.role, mgr = r === "admin", me = (S.email || "").toLowerCase(), myChk = r === "supervisor" && (!s.checker || s.checker === me);
+  const done = L.filter((l) => ccFin(l) != null), diff = done.filter((l) => ccLStat(l) !== "ok"), short = diff.filter((l) => ccLStat(l) === "short").length;
+  const net = done.reduce((a, l) => a + ccFin(l) - Number(l.sys_qty), 0), abs = done.reduce((a, l) => a + Math.abs(ccFin(l) - Number(l.sys_qty)), 0), ver = L.filter((l) => l.verified).length;
+  const A = [];
+  if (s.status === "counting" && (mgr || myChk)) A.push(["review", "Kirim ke review", "pri"]);
+  if (s.status === "review" && mgr) { A.push(["approved", "Setujui hasil hitung", "pri"]); A.push(["counting", "Buka lagi untuk dihitung", ""]); }
+  if ((s.status === "counting" || s.status === "review") && mgr) A.push(["cancelled", "Batalkan sesi", "pk-cancel"]);
+  const canRe = (mgr || myChk) && (s.status === "counting" || s.status === "review"), canAssign = mgr && s.status === "counting";
+  const meta = [["Tanggal", ccDate(s.count_date)], ["Gudang", s.location_name || "–"], ["Kriteria", s.criteria || "–"], ["Dibuat", ccName(s.created_by) + " · " + ccTime(s.created_at)], ["Checker", ccName(s.checker)], ["Qty sistem di HP", s.show_sys ? "Ditampilkan" : "Kosong (blind)"]];
+  if (s.approved_by) meta.push(["Disetujui", ccName(s.approved_by) + " · " + ccTime(s.approved_at)]);
+  const areas = {}; for (const l of L) { const a = l.area || ""; (areas[a] = areas[a] || { n: 0, d: 0, u: {} }); areas[a].n++; if (l.count_qty != null) areas[a].d++; areas[a].u[l.assigned_to || ""] = 1; }
+  const assign = mgr ? `<div class="pk-card"><div class="pk-row"><b>Penugasan per area</b><span class="pk-sp"></span><span class="sub">Semua area ke:</span><select id="cc-allu" class="ac-role" ${canAssign ? "" : "disabled"}>${ccUserOpts("", "Pilih petugas")}</select><button class="pk-btn" data-cc="allapply" ${canAssign ? "" : "disabled"}>Terapkan</button><span class="sub">Checker:</span><select id="cc-dchk" class="ac-role" ${s.status === "counting" || s.status === "review" ? "" : "disabled"}>${ccUserOpts(s.checker || "", "Belum ditentukan")}</select></div>
+    <div class="tablewrap" style="margin-top:6px"><table class="ac-t"><thead><tr><th>Area</th><th class="num">Baris</th><th class="num">Dihitung</th><th>Petugas hitung</th></tr></thead><tbody>${Object.keys(areas).sort(ccNatural).map((a) => { const x = areas[a], ks = Object.keys(x.u), one = ks.length === 1 ? ks[0] : null; return `<tr data-area="${esc(a)}"><td><b>${esc(a || "(tanpa area)")}</b></td><td class="num">${fmtNum(x.n)}</td><td class="num">${fmtNum(x.d)}</td><td>${canAssign ? `<select class="ac-role cc-asel">${one === null ? '<option value="__" selected>Campuran</option>' : ""}${ccUserOpts(one || "", "Belum ditugaskan")}</select>` : esc(one === null ? "Campuran" : ccName(one))}</td></tr>`; }).join("")}</tbody></table></div></div>` : "";
+  const head = `<div class="pk-card"><div class="pk-row"><button class="pk-btn" data-cc="back">← Daftar sesi</button><b style="font-size:16px">${esc(s.doc_no)}</b>${ccChip(s.status)}<span class="pk-sp"></span>${A.map((a) => `<button class="pk-btn ${a[2]}" data-cc="st" data-to="${a[0]}">${a[1]}</button>`).join("")}<button class="pk-btn" data-cc="csv">⬇ CSV</button><button class="pk-btn cc-webonly" data-cc="print">🖨 Cetak</button></div>
+    <div class="cc-meta">${meta.map((m) => `<span><i>${esc(m[0])}</i> ${esc(m[1])}</span>`).join("")}</div>
+    <div class="cc-kpi"><div><b>${fmtNum(done.length)}/${fmtNum(L.length)}</b>baris dihitung</div><div><b>${done.length ? ((done.length - diff.length) / done.length * 100).toFixed(1).replace(".", ",") + "%" : "–"}</b>akurasi</div><div><b>${fmtNum(ver)}</b>terverifikasi</div><div><b>${fmtNum(short)}</b>kurang</div><div><b>${fmtNum(diff.length - short)}</b>lebih</div><div><b>${ccSgn(net)}</b>selisih unit (abs ${fmtNum(abs)})</div></div>
+    ${["approved", "cancelled"].includes(s.status) ? `<div class="sub">🔒 Sesi final (${esc(CC_STAT[s.status])}). Tidak dapat diubah lagi.</div>` : ""}</div>`;
+  const linesCard = `<div class="pk-card" id="cc-dlines"><div class="pk-row"><b>Hasil per baris</b><div class="cc-seg" id="cc-dview">${[["all", "Semua"], ["todo", "Belum dihitung"], ["diff", "Selisih"], ["unver", "Belum verifikasi"]].map(([k, v]) => `<button data-cc="view" data-v="${k}" class="${CC.D.view === k ? "on" : ""}">${v}</button>`).join("")}</div><input id="cc-dq" class="ac-in" type="search" placeholder="Cari bin / SKU" value="${esc(CC.D.q)}"><button class="pk-btn" data-cc="dcam">📷</button><span class="pk-sp"></span>${canRe ? `<button class="pk-btn" data-cc="verify">Verifikasi semua yang cocok</button>` : ""}</div><div id="cc-dtable"></div></div>`;
+  const aud = mgr ? `<details class="pk-card" id="cc-aud"><summary><b>Aktivitas terakhir</b> <span class="sub" id="cc-audn"></span></summary><ul class="cc-audl" id="cc-audl"></ul></details>` : "";
+  if (full) { $("cc-page").innerHTML = `<div id="cc-dhead"></div><div id="cc-dassign"></div>${linesCard}${aud}`; }
+  $("cc-dhead").innerHTML = head;
+  const keepA = document.activeElement && document.activeElement.closest && document.activeElement.closest("#cc-dassign");
+  if (!keepA) $("cc-dassign").innerHTML = assign;
+  ccDLines(canRe);
+  if (mgr) ccAudit();
+}
+function ccDLines(canRe) {
+  const { s, lines, view, q } = CC.D, PER = 100, ql = q.trim().toLowerCase(), me = (S.email || "").toLowerCase();
+  if (canRe === undefined) canRe = (S.role === "admin" || (S.role === "supervisor" && (!s.checker || s.checker === me))) && (s.status === "counting" || s.status === "review");
+  const V = lines.filter((l) => { const st = ccLStat(l); return (view === "all" || (view === "todo" && st === "no") || (view === "diff" && (st === "short" || st === "over")) || (view === "unver" && st !== "no" && !l.verified)) && (!ql || (l.bin + " " + l.sku + " " + (l.item_name || "")).toLowerCase().includes(ql)); });
+  const pages = Math.max(1, Math.ceil(V.length / PER)); if (CC.D.page >= pages) CC.D.page = pages - 1;
+  const sl = V.slice(CC.D.page * PER, CC.D.page * PER + PER);
+  const rows = sl.length ? sl.map((l) => { const st = ccLStat(l), f = ccFin(l), d = f == null ? "" : f - Number(l.sys_qty); return `<tr data-id="${l.id}"><td class="num">${l.seq}</td><td><b>${esc(l.bin)}</b></td><td>${esc(l.sku)}</td><td class="cc-nm">${esc(l.item_name || "")}${l.count_note ? `<div class="sub">${esc(l.count_note)}</div>` : ""}</td><td>${esc(ccName(l.assigned_to))}</td><td class="num">${fmtNum(l.sys_qty)}</td><td class="num">${l.count_qty == null ? "" : fmtNum(l.count_qty)}</td><td class="num">${canRe && l.count_qty != null ? `<input class="cc-rq" type="number" inputmode="numeric" min="0" value="${l.recount_qty ?? ""}">` : l.recount_qty == null ? "" : fmtNum(l.recount_qty)}</td><td class="num ${st === "short" ? "c-short" : st === "over" ? "c-over" : st === "ok" ? "c-ok" : ""}">${d === "" ? "" : ccSgn(d)}</td><td>${l.verified ? '<span class="c-ok">✓ Terverifikasi</span>' : st === "no" ? '<span class="sub">Belum dihitung</span>' : '<span class="sub">Belum</span>'}</td></tr>`; }).join("") : `<tr><td colspan="10" class="empty">Tidak ada baris pada filter ini.</td></tr>`;
+  $("cc-dtable").innerHTML = `<div class="tablewrap"><table class="ac-t cc-t"><thead><tr><th class="num">No</th><th>Bin</th><th>SKU</th><th>Nama</th><th>Petugas</th><th class="num">Sistem</th><th class="num">Hitung</th><th class="num">Recount</th><th class="num">Selisih</th><th>Verifikasi</th></tr></thead><tbody>${rows}</tbody></table></div>${V.length > PER ? `<div class="pk-row" style="margin-top:6px"><span class="sub">Baris ${fmtNum(CC.D.page * PER + 1)}–${fmtNum(Math.min(V.length, CC.D.page * PER + PER))} dari ${fmtNum(V.length)}</span><span class="pk-sp"></span><button class="pk-btn" data-cc="pg" data-d="-1" ${CC.D.page ? "" : "disabled"}>Sebelumnya</button><button class="pk-btn" data-cc="pg" data-d="1" ${CC.D.page < pages - 1 ? "" : "disabled"}>Berikutnya</button></div>` : ""}`;
+}
+async function ccAudit() {
+  const { data } = await sb.from("cc_audit").select("action,detail,at,actor").eq("session_id", CC.sess).order("at", { ascending: false }).limit(30);
+  const lab = { create: "membuat sesi", assign: "menugaskan area", set_checker: "menetapkan checker", status: "mengubah status", count: "mengisi hitungan", recount: "mengisi recount", verify_matching: "memverifikasi baris cocok" }, A = data || [];
+  if (!$("cc-audl")) return;
+  $("cc-audn").textContent = A.length ? `${A.length}${A.length >= 30 ? "+" : ""} catatan · terakhir ${ccName(A[0].actor)} ${lab[A[0].action] || A[0].action}` : "";
+  $("cc-audl").innerHTML = A.map((a) => { const d = a.detail || {}; let x = ""; if (a.action === "status") x = `${CC_STAT[d.from] || d.from} → ${CC_STAT[d.to] || d.to}`; else if (a.action === "assign") x = `${(d.areas || []).join(", ")} → ${ccName(d.user)} (${fmtNum(d.lines)} baris)`; else if (a.action === "count" || a.action === "recount") x = `qty ${d.qty ?? "dikosongkan"}${d.prev != null ? " (sebelumnya " + d.prev + ")" : ""}`; else if (a.action === "verify_matching") x = `${fmtNum(d.lines)} baris`; else if (a.action === "set_checker") x = ccName(d.user); return `<li><b>${esc(ccName(a.actor))}</b> ${esc(lab[a.action] || a.action)} ${esc(x)} <span class="sub">· ${esc(ccTime(a.at))}</span></li>`; }).join("") || '<li class="sub">Belum ada aktivitas.</li>';
+}
+const ccCsvQ = (v) => { v = String(v ?? ""); return /[",;\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+function ccCsv() {
+  const { s, lines } = CC.D, H = ["No", "Bin", "Area", "SKU", "Nama Barang", "Petugas", "Qty Sistem", "Qty Hitung", "Recount", "Qty Final", "Selisih", "Status", "Terverifikasi", "Catatan"];
+  const R = lines.map((l) => { const f = ccFin(l), st = ccLStat(l); return [l.seq, l.bin, l.area, l.sku, l.item_name, ccName(l.assigned_to), l.sys_qty, l.count_qty ?? "", l.recount_qty ?? "", f ?? "", f == null ? "" : f - Number(l.sys_qty), { no: "Belum", ok: "Sesuai", short: "Kurang", over: "Lebih" }[st], l.verified ? "Ya" : "", l.count_note || ""]; });
+  const meta = [["No. dokumen", s.doc_no], ["Tanggal", s.count_date], ["Gudang", s.location_name], ["Kriteria", s.criteria], ["Status", CC_STAT[s.status]], []];
+  const txt = "﻿" + [...meta, H, ...R].map((r) => r.map(ccCsvQ).join(",")).join("\r\n");
+  const u = URL.createObjectURL(new Blob([txt], { type: "text/csv;charset=utf-8" })), a = document.createElement("a"); a.href = u; a.download = s.doc_no + " hasil.csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000);
+}
+function ccPrint() {
+  if (isMob() || !CC.D || !CC.D.s) return;
+  const { s, lines: L } = CC.D, ST = { no: "Belum", ok: "Sesuai", short: "Kurang", over: "Lebih" };
+  const done = L.filter((l) => ccFin(l) != null), diff = done.filter((l) => ccLStat(l) !== "ok");
+  const rows = L.map((l) => { const f = ccFin(l), st = ccLStat(l), d = f == null ? "" : f - Number(l.sys_qty); return `<tr><td class="r">${l.seq}</td><td><b>${esc(l.bin)}</b></td><td>${esc(l.sku)}</td><td>${esc(l.item_name || "")}${l.count_note ? `<i> · ${esc(l.count_note)}</i>` : ""}</td><td>${esc(ccName(l.assigned_to))}</td><td class="r">${fmtNum(l.sys_qty)}</td><td class="r">${l.count_qty ?? ""}</td><td class="r">${l.recount_qty ?? ""}</td><td class="r"><b>${f ?? ""}</b></td><td class="r">${d === "" ? "" : ccSgn(d)}</td><td>${ST[st]}${l.verified ? " ✓" : ""}</td></tr>`; }).join("");
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(s.doc_no)}</title><style>@page{size:A4 landscape;margin:10mm}body{font:11px/1.35 Arial,sans-serif;color:#111;margin:0}h1{font-size:18px;margin:0 0 4px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:3px 5px;text-align:left}th{background:#eee;font-size:10px}.r{text-align:right}.m td{border:0;padding:1px 10px 1px 0}.sg{display:flex;gap:14px;margin-top:18px;break-inside:avoid}.sg div{flex:1;border:1px solid #666;height:28mm;padding:5px;font-size:11px}tr{break-inside:avoid}</style></head><body>
+  <h1>Lembar Hasil Cycle Count · ${esc(s.doc_no)}</h1><table class="m"><tr><td>Tanggal: <b>${esc(ccDate(s.count_date))}</b></td><td>Gudang: <b>${esc(s.location_name || "-")}</b></td><td>Status: <b>${esc(CC_STAT[s.status])}</b></td><td>Checker: <b>${esc(ccName(s.checker))}</b></td></tr><tr><td colspan="4">Kriteria: ${esc(s.criteria || "-")} · ${fmtNum(done.length)}/${fmtNum(L.length)} dihitung · ${fmtNum(diff.length)} selisih · dicetak ${new Date().toLocaleString("id-ID")} oleh ${esc(ccName(S.email))}</td></tr></table>
+  <table style="margin-top:6px"><thead><tr><th class="r">No</th><th>Bin</th><th>SKU</th><th>Nama</th><th>Petugas</th><th class="r">Sistem</th><th class="r">Hitung</th><th class="r">Ulang</th><th class="r">Final</th><th class="r">Selisih</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>
+  <div class="sg"><div>Dihitung oleh</div><div>Diverifikasi (Checker)</div><div>Disetujui (Admin)</div></div></body></html>`;
+  let f = document.getElementById("cc-frame"); if (f) f.remove();
+  f = document.createElement("iframe"); f.id = "cc-frame"; f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"; document.body.appendChild(f); f.srcdoc = html;
+  f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (_) {} };
+}
+
+// ---- tugas hitung (petugas) ----
+async function ccTugas() {
+  const pg = $("cc-page"); pg.innerHTML = `<div class="pk-card"><div class="pk-loading"><span class="pk-spin"></span>Memuat tugas…</div></div>`;
+  const T = await ccRpc("cc_my_tasks") || [];
+  pg.innerHTML = `<div class="pk-row" style="margin-bottom:6px"><span class="sub">Baris stok yang ditugaskan ke Anda.</span><span class="pk-sp"></span><button class="pk-btn" data-cc="refresh">↻ Muat ulang</button></div>` + (T.length ? `<div class="cc-cards">${T.map((t) => { const p = t.total ? t.counted / t.total * 100 : 0; return `<button class="cc-card" data-cc="count" data-id="${t.session_id}"><b>${esc(t.doc_no)}</b><div class="sub">${esc(ccDate(t.count_date))} · ${ccChip(t.status)}<br>${esc(t.criteria || "")}</div><div class="pk-bar"><i style="width:${p.toFixed(1)}%"></i></div><div class="cc-cardf"><span>${fmtNum(t.counted)} dari ${fmtNum(t.total)} baris</span><b>${Math.round(p)}%</b></div></button>`; }).join("")}</div>` : `<div class="pk-card">Belum ada baris yang ditugaskan ke Anda. Tunggu admin membagi area.</div>`);
+}
+const ccScanNorm = (raw) => { let t = String(raw || "").trim(); try { const u = new URL(t); t = u.searchParams.get("bin") || u.searchParams.get("sku") || u.searchParams.get("code") || decodeURIComponent(u.pathname.split("/").filter(Boolean).pop() || t); } catch (_) {} return String(t).trim(); };
+const CCQ = { K: "cc_q_v1", all() { try { return JSON.parse(localStorage.getItem(this.K) || "{}"); } catch (_) { return {}; } }, save(o) { try { Object.keys(o).length ? localStorage.setItem(this.K, JSON.stringify(o)) : localStorage.removeItem(this.K); } catch (_) {} } };
+async function ccSendLine(id) {
+  const v = CCQ.all()[id]; if (!v) return { ok: true };
+  try {
+    const ts = await ccRpc("cc_submit_count", { p_line: +id, p_qty: v.qty, p_note: v.note || "" });
+    const a = CCQ.all(); if (a[id] && a[id].qty === v.qty && (a[id].note || "") === (v.note || "")) { delete a[id]; CCQ.save(a); }
+    return { ok: true, ts };
+  } catch (e) {
+    const m = String(e.message || e); if (!navigator.onLine || /fetch|network|load failed|timeout/i.test(m)) return { net: true };
+    const a = CCQ.all(); delete a[id]; CCQ.save(a); return { msg: m };
+  }
+}
+let ccFlushing = false;
+async function ccFlush(manual) {
+  if (ccFlushing) return; const ids = Object.keys(CCQ.all()); if (!ids.length) return; ccFlushing = true; let ok = 0, net = 0;
+  try { for (const id of ids) { const r = await ccSendLine(id); if (r.ok) { ok++; const l = CC.cl.find((x) => x.id === +id); if (l) { if (r.ts) l.counted_at = r.ts; CC.pend.delete(+id); } } else if (r.net) { net++; break; } else { CC.pend.delete(+id); ccToast("Hitungan ditolak server: " + r.msg, 1); } } } finally { ccFlushing = false; }
+  if (ok && $("cc-clist")) ccCountRender(); if (ok) ccToast(`${fmtNum(ok)} hitungan tersimpan ke server.`); else if (net && manual) ccToast("Belum ada sinyal. Hitungan aman di HP.", 1);
+}
+window.addEventListener("online", () => ccFlush());
+setInterval(() => { if (navigator.onLine && Object.keys(CCQ.all()).length) ccFlush(); }, 30000);
+async function ccCount() {
+  const pg = $("cc-page"); pg.innerHTML = `<div class="pk-card"><div class="pk-loading"><span class="pk-spin"></span>Memuat tugas…</div></div>`;
+  const r = await ccRpc("cc_my_lines", { p_session: CC.sess }); const q = CCQ.all(), pend = new Set();
+  for (const l of r.lines) { const x = q[l.id]; if (x) { l.count_qty = x.qty; l.count_note = x.note || null; pend.add(l.id); } }
+  CC.cl = r.lines; CC.pend = pend; CC.cstatus = r.status; CC.cdoc = r.doc_no; CC.area = ""; CC.todo = false; CC.scanBin = "";
+  const areas = [...new Set(r.lines.map((l) => l.area || ""))].sort(ccNatural);
+  pg.innerHTML = `<div class="pk-card cc-chead"><div class="pk-row"><button class="pk-btn" data-cc="tasks">← Tugas</button><b style="font-size:15px">${esc(r.doc_no)}</b><span class="pk-sp"></span><span class="sub" id="cc-cprog"></span></div><div class="pk-bar"><i id="cc-cbar" style="width:0"></i></div>
+    <div class="pk-row" style="margin-top:6px"><input id="cc-scan" class="pk-in" type="search" placeholder="Scan atau ketik bin / SKU" autocomplete="off" enterkeyhint="go"><button class="pk-btn" data-cc="ccam">📷 Scan</button><button class="pk-btn" id="cc-todo" data-cc="todo">Belum saja</button></div>
+    ${areas.length > 1 ? `<div class="cc-chips" id="cc-areas">${["", ...areas].map((a) => `<button data-cc="area" data-a="${esc(a)}" class="${a === "" ? "on" : ""}">${a === "" ? "Semua area" : esc(a)}</button>`).join("")}</div>` : ""}
+    <div class="cc-pend" id="cc-pend" data-cc="flush"></div></div>
+    ${r.status !== "counting" ? `<div class="pk-msg err">Sesi ini sudah dikirim ke review. Hitungan tidak bisa diubah lagi.</div>` : ""}<div id="cc-clist"></div>`;
+  ccCountRender();
+}
+function ccCProg() {
+  const d = CC.cl.filter((l) => l.count_qty != null).length, n = CC.cl.length;
+  $("cc-cprog").textContent = `${fmtNum(d)}/${fmtNum(n)} baris`; $("cc-cbar").style.width = (n ? d / n * 100 : 0).toFixed(1) + "%";
+  $("cc-pend").textContent = CC.pend.size ? `${fmtNum(CC.pend.size)} hitungan tersimpan di HP, belum terkirim · ketuk untuk kirim` : "";
+}
+function ccMatch(q, bin) { if (bin) return (l) => l.bin.toLowerCase() === bin; if (!q) return () => true; const ex = CC.cl.some((l) => l.bin.toLowerCase() === q || l.sku.toLowerCase() === q); return ex ? (l) => l.bin.toLowerCase() === q || l.sku.toLowerCase() === q : (l) => (l.bin + " " + l.sku + " " + (l.nama || "")).toLowerCase().includes(q); }
+function ccCountRender() {
+  const q = $("cc-scan").value.trim().toLowerCase(), lock = CC.cstatus !== "counting", mq = ccMatch(q, CC.scanBin && q === CC.scanBin ? CC.scanBin : "");
+  const L = CC.cl.filter((l) => (!CC.area || l.area === CC.area) && (!CC.todo || l.count_qty == null) && mq(l));
+  let html = "", last = null;
+  for (const l of L.slice(0, 300)) {
+    if (l.bin !== last) { html += `<div class="cc-binh">${esc(l.bin)}<small>${esc(l.area || "")}</small></div>`; last = l.bin; }
+    const done = l.count_qty != null, pend = CC.pend.has(l.id);
+    html += `<div class="cc-line${done ? " done" : ""}" data-id="${l.id}"><div><div class="cc-sku">${esc(l.sku)}</div><div class="cc-nm2">${esc(l.nama || "")}</div>${l.sys_qty != null ? `<div class="sub">Qty sistem <b>${fmtNum(l.sys_qty)}</b></div>` : ""}</div><input class="cc-q" type="number" inputmode="numeric" min="0" enterkeyhint="next" value="${done ? l.count_qty : ""}" ${lock ? "disabled" : ""}><div class="cc-sv"><span class="${pend ? "er" : done ? "ok" : ""}" data-s>${pend ? "Tersimpan di HP · menunggu sinyal" : done ? "Tersimpan " + ccTime(l.counted_at).split(" ").slice(-1) : "Belum dihitung"}</span>${lock ? "" : `<button type="button" data-cc="note">${l.count_note ? "Ubah catatan" : "+ Catatan"}</button>`}</div>${l.count_note ? `<input class="cc-nt" value="${esc(l.count_note)}" placeholder="Catatan" ${lock ? "disabled" : ""}>` : ""}</div>`;
+  }
+  $("cc-clist").innerHTML = L.length ? html + (L.length > 300 ? `<div class="sub">Menampilkan 300 dari ${fmtNum(L.length)} baris. Pakai filter area atau pencarian.</div>` : "") : `<div class="pk-card">${CC.todo ? "Semua baris sudah dihitung." : "Tidak ada baris yang cocok."}</div>`;
+  ccCProg();
+}
+const ccDeb = new Map();
+async function ccSaveCount(id, force) {
+  const l = CC.cl.find((x) => x.id === id); if (!l) return; const card = document.querySelector(`.cc-line[data-id="${id}"]`); if (!card) return;
+  const qi = card.querySelector("input.cc-q"), ni = card.querySelector("input.cc-nt"), v = qi.value.trim(), qty = v === "" ? null : Math.max(0, Math.round(+v)), note = ni ? ni.value : l.count_note || "";
+  if (qty === l.count_qty && (note || "") === (l.count_note || "") && !CC.pend.has(id)) return;
+  const st = card.querySelector("[data-s]");
+  if (qty != null && qty >= 1000 && !force) { st.className = "er"; st.innerHTML = `Yakin ${fmtNum(qty)} pcs? <button type="button" class="pk-btn" data-cc="okq" data-id="${id}">Ya, simpan</button>`; return; }
+  const a = CCQ.all(); a[id] = { qty, note, at: new Date().toISOString() }; CCQ.save(a);
+  l.count_qty = qty; l.count_note = note || null; CC.pend.add(id); st.className = ""; st.textContent = "Menyimpan…";
+  const r = await ccSendLine(id);
+  if (r.ok) { CC.pend.delete(id); l.counted_at = qty == null ? null : r.ts; card.classList.toggle("done", qty != null); st.className = qty != null ? "ok" : ""; st.textContent = qty != null ? "Tersimpan " + ccTime(r.ts).split(" ").slice(-1) : "Belum dihitung"; }
+  else if (r.net) { card.classList.toggle("done", qty != null); st.className = "er"; st.textContent = "Tersimpan di HP · menunggu sinyal"; }
+  else { CC.pend.delete(id); st.className = "er"; st.textContent = "Ditolak server"; ccToast("Gagal menyimpan: " + r.msg, 1); }
+  ccCProg();
+}
+function ccFocusQ(card) { const f = card ? card.querySelector("input.cc-q") : document.querySelector("#cc-clist input.cc-q:not(:disabled)"); if (f && !f.disabled) { f.focus(); f.select(); f.scrollIntoView({ block: "center" }); } }
+function ccOnScan(raw) {
+  const code = ccScanNorm(raw), lc = code.toLowerCase(), isBin = CC.cl.some((l) => l.bin.toLowerCase() === lc), skuL = CC.cl.filter((l) => l.sku.toLowerCase() === lc);
+  if (!isBin && !skuL.length) { ccToast(`"${code}" tidak ada di tugas hitung Anda.`, 1); return; }
+  if (!isBin && CC.scanBin) { const inBin = skuL.find((l) => l.bin.toLowerCase() === CC.scanBin); if (inBin) { $("cc-scan").value = inBin.bin; CC.area = ""; CC.todo = false; ccCountRender(); ccFocusQ(document.querySelector(`.cc-line[data-id="${inBin.id}"]`)); return; } }
+  $("cc-scan").value = code; CC.scanBin = isBin ? lc : ""; CC.area = ""; CC.todo = false; ccCountRender(); ccFocusQ();
+  if (isBin) ccToast(`Bin ${code} · scan SKU berikutnya atau isi qty.`);
+}
+async function ccCam(cb) {
+  if (!navigator.mediaDevices?.getUserMedia || !("BarcodeDetector" in window)) { ccToast("Scan kamera tidak didukung browser ini. Ketik kode manual.", 1); return; }
+  const el = document.createElement("div"); el.className = "pk-cam"; el.innerHTML = `<video playsinline muted></video><div class="pk-camtip">Arahkan kamera ke barcode / QR</div><button class="pk-btn" id="cc-camx">Tutup</button>`; document.body.appendChild(el);
+  let stream, timer, off = false; const close = () => { off = true; clearInterval(timer); if (stream) stream.getTracks().forEach((t) => t.stop()); el.remove(); };
+  el.querySelector("#cc-camx").onclick = close;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }); const v = el.querySelector("video"); v.srcObject = stream; await v.play();
+    const det = new BarcodeDetector(); let busy = false;
+    timer = setInterval(async () => { if (busy || off) return; busy = true; try { const r = await det.detect(v); if (r[0]) { const c = r[0].rawValue; close(); cb(c); } } catch (_) {} busy = false; }, 250);
+  } catch (e) { close(); ccToast("Kamera tidak bisa dipakai: " + (e.message || e), 1); }
+}
+
+// ---- event ----
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("#cc-root [data-cc]"); if (!b) return; const a = b.dataset.cc;
+  try {
+    if (a === "tab") { CC.tab = b.dataset.t; return ccPaint(); }
+    if (a === "refresh") return ccPaint();
+    if (a === "reload") { CC.stock = null; return ccPaint(); }
+    if (a === "band") { const bd = CC_BANDS[+b.dataset.b]; let lo = bd[0], hi = bd[1]; if (e.shiftKey) { const f = $("cc-from").value, g = $("cc-to").value; lo = Math.min(lo, f === "" ? -1e9 : +f); hi = Math.max(hi, g === "" ? 1e9 : +g); } $("cc-from").value = lo <= -1e9 ? "" : lo; $("cc-to").value = hi >= 1e9 ? "" : hi; return ccBUpdate(); }
+    if (a === "create") return ccCreate();
+    if (a === "sel") { const id = +b.dataset.id; if (e.target.tagName !== "INPUT") { const ck = b.querySelector("input"); ck.checked = !ck.checked; } e.target.closest("tr").classList.toggle("sel", b.querySelector("input").checked); b.querySelector("input").checked ? CC.sel.add(id) : CC.sel.delete(id); ccSesiRender(false); e.stopPropagation(); return; }
+    if (a === "selclr") { CC.sel.clear(); return ccSesiRender(false); }
+    if (a === "seldel") { const ids = [...CC.sel]; if (!ids.length || !confirm(`Hapus permanen ${ids.length} sesi beserta semua hasil hitungnya?\n\nTindakan ini tidak bisa dibatalkan.`)) return; const n = await ccRpc("cc_delete_sessions", { p_ids: ids }); CC.sel.clear(); ccToast(`${n} sesi dihapus.`); return ccPaint(); }
+    if (a === "open") { CC.sess = +b.dataset.id; CC.tab = "detail"; return ccPaint(); }
+    if (a === "back") { CC.tab = "sesi"; return ccPaint(); }
+    if (a === "view") { CC.D.view = b.dataset.v; CC.D.page = 0; ccDetailRender(false); return; }
+    if (a === "pg") { CC.D.page += +b.dataset.d; return ccDLines(); }
+    if (a === "csv") return ccCsv();
+    if (a === "print") return ccPrint();
+    if (a === "dcam") return ccCam((raw) => { const c = ccScanNorm(raw); CC.D.q = c; CC.D.view = "all"; CC.D.page = 0; $("cc-dq").value = c; ccDLines(); });
+    if (a === "verify") { const k = await ccRpc("cc_verify_matching", { p_session: CC.sess }); ccToast(`${fmtNum(k)} baris yang cocok diverifikasi.`); return ccDetail(false); }
+    if (a === "st") {
+      const to = b.dataset.to; if (!b.dataset.arm) { b.dataset.arm = 1; const t = b.textContent; b.textContent = to === "approved" ? "Final. Tekan lagi untuk setujui" : to === "cancelled" ? "Final. Tekan lagi untuk batalkan" : "Tekan lagi untuk konfirmasi"; setTimeout(() => { delete b.dataset.arm; b.textContent = t; }, 5000); return; }
+      b.disabled = true; try { await ccRpc("cc_set_status", { p_session: CC.sess, p_status: to }); ccToast("Status: " + CC_STAT[to]); await ccDetail(false); } catch (err) { ccToast(err.message || String(err), 1); b.disabled = false; } return;
+    }
+    if (a === "allapply") { const u = $("cc-allu").value; if (!u) return ccToast("Pilih petugas dulu.", 1); const areas = [...new Set(CC.D.lines.map((l) => l.area || ""))]; const k = await ccRpc("cc_assign_area", { p_session: CC.sess, p_areas: areas, p_user: u }); ccToast(`${fmtNum(k)} baris ditugaskan ke ${ccName(u)}.`); return ccDetail(false); }
+    if (a === "tasks") { CC.tab = "tugas"; return ccPaint(); }
+    if (a === "count") { CC.sess = +b.dataset.id; CC.tab = "count"; return ccPaint(); }
+    if (a === "ccam") return ccCam(ccOnScan);
+    if (a === "todo") { CC.todo = !CC.todo; b.classList.toggle("pri", CC.todo); return ccCountRender(); }
+    if (a === "area") { CC.area = b.dataset.a; for (const x of $("cc-areas").children) x.classList.toggle("on", x === b); return ccCountRender(); }
+    if (a === "flush") return ccFlush(true);
+    if (a === "okq") return ccSaveCount(+b.dataset.id, true);
+    if (a === "note") { const card = b.closest(".cc-line"); if (!card.querySelector("input.cc-nt")) card.insertAdjacentHTML("beforeend", '<input class="cc-nt" placeholder="Catatan (mis. barang rusak, salah lokasi)">'); card.querySelector("input.cc-nt").focus(); return; }
+  } catch (err) { ccToast(err.message || String(err), 1); }
+});
+document.addEventListener("change", async (e) => {
+  const t = e.target; if (!t.closest || !t.closest("#cc-root")) return;
+  try {
+    if (t.id === "cc-loc") { CC.loc = t.value; CC.stock = null; return ccPaint(); }
+    if (t.id === "cc-sst") { CC.sf.st = t.value; return ccSesiRender(false); }
+    if (t.id === "cc-dchk") { await ccRpc("cc_set_checker", { p_session: CC.sess, p_user: t.value || null }); ccToast("Checker diperbarui."); return ccDetail(false); }
+    if (t.classList.contains("cc-asel") && t.value !== "__") { const area = t.closest("tr").dataset.area; t.disabled = true; const k = await ccRpc("cc_assign_area", { p_session: CC.sess, p_areas: [area], p_user: t.value || null }); ccToast(`${fmtNum(k)} baris area ${area || "(tanpa area)"} → ${t.value ? ccName(t.value) : "tidak ditugaskan"}`); return ccDetail(false); }
+    if (t.classList.contains("cc-rq")) {
+      const id = +t.closest("tr").dataset.id, v = t.value.trim(), n = v === "" ? null : Math.max(0, Math.round(+v)), l0 = CC.D.lines.find((x) => x.id === id);
+      if (l0 && n != null && (n >= 1000 || Math.abs(n - Number(l0.sys_qty)) > Math.max(20, Number(l0.sys_qty) * 2)) && !confirm(`Recount ${fmtNum(n)} pcs untuk ${l0.sku} di ${l0.bin} jauh dari qty sistem ${fmtNum(l0.sys_qty)}. Simpan angka ini?`)) { t.value = l0.recount_qty ?? ""; return; }
+      t.disabled = true; await ccRpc("cc_submit_recount", { p_line: id, p_qty: n, p_note: null }); l0.recount_qty = n; l0.verified = n != null; return ccDetailRender(false);
+    }
+    const card = t.closest(".cc-line"); if (card && (t.classList.contains("cc-q") || t.classList.contains("cc-nt"))) { const id = +card.dataset.id; clearTimeout(ccDeb.get(id)); return ccSaveCount(id); }
+  } catch (err) { ccToast(err.message || String(err), 1); if (t.disabled) t.disabled = false; }
+});
+document.addEventListener("input", (e) => {
+  const t = e.target; if (!t.closest || !t.closest("#cc-root")) return;
+  if (t.closest(".cc-form") && t.id !== "cc-loc") return ccBUpdate();
+  if (t.id === "cc-sq") { CC.sf.q = t.value; return ccSesiRender(false); }
+  if (t.id === "cc-dq") { CC.D.q = t.value; CC.D.page = 0; return ccDLines(); }
+  if (t.id === "cc-scan") return ccCountRender();
+  const card = t.closest(".cc-line"); if (card && t.classList.contains("cc-q")) { const id = +card.dataset.id; clearTimeout(ccDeb.get(id)); ccDeb.set(id, setTimeout(() => ccSaveCount(id), 900)); }
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || !e.target.closest || !e.target.closest("#cc-root")) return;
+  if (e.target.id === "cc-scan") { e.preventDefault(); const v = e.target.value.trim(), lc = v.toLowerCase(); if (v && CC.cl.some((l) => l.bin.toLowerCase() === lc || l.sku.toLowerCase() === lc)) return ccOnScan(v); ccCountRender(); return ccFocusQ(); }
+  if (e.target.classList.contains("cc-q")) { e.preventDefault(); const all = [...document.querySelectorAll("#cc-clist input.cc-q:not(:disabled)")], n = all[all.indexOf(e.target) + 1]; if (n) { n.focus(); n.select(); n.scrollIntoView({ block: "center" }); } else e.target.blur(); }
+  if (e.target.classList.contains("cc-rq")) { e.preventDefault(); e.target.blur(); }
+});
+
+async function renderTools() {
+  const sub = S.tsub === "cc" ? "cc" : "pk";
+  if (sub !== "pk") pkCam(false);
+  ccStopPoll();
+  $("view").innerHTML = `<div class="subtabs"><button class="${sub === "pk" ? "on" : ""}" data-tsub="pk">Packing Transfer STTB</button><button class="${sub === "cc" ? "on" : ""}" data-tsub="cc">Cycle Count</button></div>` + (sub === "pk" ? `<div id="pk-root"></div>` : `<div id="cc-root"></div>`);
+  if (sub === "pk") pkPaint(); else ccPaint();
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-tsub]"); if (!b || S.page !== "tools") return; S.tsub = b.dataset.tsub; renderTools(); });
 
 // ---- event ----
 document.addEventListener("click", (e) => {
