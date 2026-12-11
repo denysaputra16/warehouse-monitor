@@ -457,7 +457,10 @@
     table.stk thead { display:none; }
     table.stk td[colspan] { display:block; text-align:center !important; } table.stk td[colspan]::before { display:none; }
     .kpis { grid-template-columns:repeat(2,minmax(0,1fr)) !important; } .tablewrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
-  }</style>
+  }  /* hp: fokus scan packing, tanpa cetak */
+  .pk-webnote { display:none; }
+  @media (max-width:700px) { .pk-printbtn { display:none !important; } .pk-webnote { display:block; width:100%; margin-top:8px; } body { padding-bottom:20px !important; } }
+</style>
 </head>
 <body>
 
@@ -535,7 +538,8 @@ const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="cur
 
 const NAV = [["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["bin", "Bin Location & Kapasitas", "bin"], ["productivity", "Productivity", "prod"], ["userperf", "User Performance", "users"], ["tools", "Tools", "tool"], ["access", "Manajemen Akses", "users"]];
 const MENU_KEYS = NAV.filter((n) => n[0] !== "access").map((n) => n[0]);
-function navOk(id) { if (id === "access") return S.role === "admin"; return S.role === "admin" || !Array.isArray(S.menus) || S.menus.includes(id); }
+const isMob = () => matchMedia("(max-width:700px)").matches;
+function navOk(id) { if (isMob() && id !== "tools") return false; if (id === "access") return S.role === "admin"; return S.role === "admin" || !Array.isArray(S.menus) || S.menus.includes(id); }
 const navList = () => NAV.filter((n) => navOk(n[0]));
 const S = { pkind: "marketplace", pstep: 1, osub: "ship", fpg: 1, wh: "", whs: [], sq: "", sk: "cust", spg: 1, page: "outbound", per: "day", from: "", to: "", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "" };
 
@@ -1394,6 +1398,7 @@ function pkSlipHtml() {
   <div class="sign">${["Pengirim", "Kurir", "Penerima"].map((r) => `<div class="sg"><div class="t">${r}</div><div class="sp"></div><div class="ln">Nama</div><div class="ln">Tanggal / jam</div></div>`).join("")}</div></body></html>`;
 }
 async function pkPrint() {
+  if (isMob()) return;
   try { const d = await pkFetchDoc(PK.no, true); if (d && d.detail) PK.doc = d; } catch (_) { /* pakai data tersimpan */ }
   PK.loading = ""; pkPaint();
   const html = pkSlipHtml();
@@ -1484,7 +1489,7 @@ function pkPaint() {
   <div class="pk-card"><h3>Daftar produk STTB</h3><div id="pk-items">${pkItemsHtml(c)}</div></div>
   <div class="pk-card"><h3>Isi box</h3><div id="pk-boxes">${pkBoxesHtml(c)}</div></div>
   ${!open && PK.short.length ? `<div class="pk-card" style="background:rgba(251,191,36,.10);border:1px solid rgba(251,191,36,.65);box-shadow:0 0 0 3px rgba(251,191,36,.08),0 6px 24px rgba(251,191,36,.12)"><h3 style="color:#fbbf24">&#9888; Stok kosong tercatat</h3><div class="sub" style="color:#fde68a">Produk ini tidak ikut dikirim dan tersimpan permanen di sistem dan tetap bisa dilihat di halaman ini.</div><div class="tablewrap scroll" style="margin-top:8px"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Kurang</th></tr></thead><tbody>${PK.short.map((s) => { const it = PK.items.find((i) => i.key === String(s.sku).toUpperCase()); return `<tr><td>${esc(s.sku)}</td><td>${esc(it?.name || "")}</td><td class="num"><b style="background:#dc2626;color:#fff;padding:2px 10px;border-radius:999px">${fmtNum(s.qty_short)}</b></td></tr>`; }).join("")}</tbody></table></div></div>` : ""}
-  <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button>` : `<button class="pk-btn pri" data-pk="print">🖨 Cetak surat jalan</button><button class="pk-btn" data-pk="reopen">Buka kembali packing</button>`}</div>
+  <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button>` : `<button class="pk-btn pri pk-printbtn" data-pk="print">🖨 Cetak surat jalan</button><button class="pk-btn" data-pk="reopen">Buka kembali packing</button><div class="sub pk-webnote">Packing selesai. Cetak surat jalan dilakukan dari versi web (komputer).</div>`}</div>
   ${PK.confirming ? pkConfirmModal(c) : ""}`;
   pkRefresh();
   if (open) { const s = document.getElementById("pk-scan"); if (s && !PK.confirming) s.focus(); }
@@ -1605,6 +1610,7 @@ function paintMobNav() {
   let el = document.getElementById("mnav");
   if (!el) { el = document.createElement("nav"); el.id = "mnav"; el.setAttribute("aria-label", "Menu utama"); document.body.appendChild(el); }
   const items = navList(), main = items.slice(0, 4), more = items.length > 4;
+  el.style.display = items.length <= 1 ? "none" : "";
   el.innerHTML = main.map(([id, label, ic]) => `<a href="#${id}" class="${S.page === id ? "on" : ""}">${icon(ic)}<span>${esc(label.replace("Analisa ", "").replace("Bin Location & Kapasitas", "Bin").replace("User Performance", "User").replace("Manajemen Akses", "Akses"))}</span></a>`).join("") +
     (more ? `<button type="button" id="mnav-more">${icon("menu")}<span>Lainnya</span></button>` : "");
 }
@@ -1631,6 +1637,9 @@ document.addEventListener("click", async (e) => {
   else alert("Di iPhone/iPad: buka lewat Safari, ketuk tombol Bagikan, lalu pilih 'Tambah ke Layar Utama'.");
 });
 if (isIOS && !isStandalone()) { const b = document.getElementById("btn-install"); if (b) b.hidden = false; }
+let wasMob = isMob();
+window.addEventListener("resize", () => { const m = isMob(); if (m === wasMob || $("app").hidden) return; wasMob = m; readHash(); render(); });
+
 // ---------- mulai ----------
 async function boot() {
   $("login-logo").innerHTML = icon("box"); $("brand-logo").innerHTML = icon("box");
