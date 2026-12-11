@@ -1763,9 +1763,9 @@ function ccDetailRender(full) {
   const canRe = (mgr || myChk) && (s.status === "counting" || s.status === "review"), canAssign = mgr && s.status === "counting";
   const meta = [["Tanggal", ccDate(s.count_date)], ["Gudang", s.location_name || "–"], ["Kriteria", s.criteria || "–"], ["Dibuat", ccName(s.created_by) + " · " + ccTime(s.created_at)], ["Checker", ccName(s.checker)], ["Qty sistem di HP", s.show_sys ? "Ditampilkan" : "Kosong (blind)"]];
   if (s.approved_by) meta.push(["Disetujui", ccName(s.approved_by) + " · " + ccTime(s.approved_at)]);
-  const areas = {}; for (const l of L) { const a = l.area || ""; (areas[a] = areas[a] || { n: 0, d: 0, u: {} }); areas[a].n++; if (l.count_qty != null) areas[a].d++; areas[a].u[l.assigned_to || ""] = 1; }
+  const areas = {}; for (const l of L) { const a = l.area || ""; (areas[a] = areas[a] || { n: 0, d: 0, u: {} }); areas[a].n++; if (l.count_qty != null) areas[a].d++; if (l.finished_at) areas[a].f = (areas[a].f || 0) + 1; areas[a].u[l.assigned_to || ""] = 1; }
   const assign = mgr ? `<div class="pk-card"><div class="pk-row"><b>Penugasan per area</b><span class="pk-sp"></span><span class="sub">Semua area ke:</span><select id="cc-allu" class="ac-role" ${canAssign ? "" : "disabled"}>${ccUserOpts("", "Pilih petugas")}</select><button class="pk-btn" data-cc="allapply" ${canAssign ? "" : "disabled"}>Terapkan</button><span class="sub">Checker:</span><select id="cc-dchk" class="ac-role" ${s.status === "counting" || s.status === "review" ? "" : "disabled"}>${ccUserOpts(s.checker || "", "Belum ditentukan")}</select></div>
-    <div class="tablewrap" style="margin-top:6px"><table class="ac-t"><thead><tr><th>Area</th><th class="num">Baris</th><th class="num">Dihitung</th><th>Petugas hitung</th></tr></thead><tbody>${Object.keys(areas).sort(ccNatural).map((a) => { const x = areas[a], ks = Object.keys(x.u), one = ks.length === 1 ? ks[0] : null; return `<tr data-area="${esc(a)}"><td><b>${esc(a || "(tanpa area)")}</b></td><td class="num">${fmtNum(x.n)}</td><td class="num">${fmtNum(x.d)}</td><td>${canAssign ? `<select class="ac-role cc-asel">${one === null ? '<option value="__" selected>Campuran</option>' : ""}${ccUserOpts(one || "", "Belum ditugaskan")}</select>` : esc(one === null ? "Campuran" : ccName(one))}</td></tr>`; }).join("")}</tbody></table></div></div>` : "";
+    <div class="tablewrap" style="margin-top:6px"><table class="ac-t"><thead><tr><th>Area</th><th class="num">Baris</th><th class="num">Dihitung</th><th class="num">Dikonfirmasi</th><th>Petugas hitung</th></tr></thead><tbody>${Object.keys(areas).sort(ccNatural).map((a) => { const x = areas[a], ks = Object.keys(x.u), one = ks.length === 1 ? ks[0] : null; return `<tr data-area="${esc(a)}"><td><b>${esc(a || "(tanpa area)")}</b></td><td class="num">${fmtNum(x.n)}</td><td class="num">${fmtNum(x.d)}</td><td class="num">${x.f === x.n ? "✔ selesai" : fmtNum(x.f || 0) + "/" + fmtNum(x.n)}</td><td>${canAssign ? `<select class="ac-role cc-asel">${one === null ? '<option value="__" selected>Campuran</option>' : ""}${ccUserOpts(one || "", "Belum ditugaskan")}</select>` : esc(one === null ? "Campuran" : ccName(one))}</td></tr>`; }).join("")}</tbody></table></div></div>` : "";
   const head = `<div class="pk-card"><div class="pk-row"><button class="pk-btn" data-cc="back">← Daftar sesi</button><b style="font-size:16px">${esc(s.doc_no)}</b>${ccChip(s.status)}<span class="pk-sp"></span>${A.map((a) => `<button class="pk-btn ${a[2]}" data-cc="st" data-to="${a[0]}">${a[1]}</button>`).join("")}<button class="pk-btn" data-cc="csv">⬇ CSV</button><button class="pk-btn cc-webonly" data-cc="print">🖨 Cetak</button></div>
     <div class="cc-meta">${meta.map((m) => `<span><i>${esc(m[0])}</i> ${esc(m[1])}</span>`).join("")}</div>
     <div class="cc-kpi"><div><b>${fmtNum(done.length)}/${fmtNum(L.length)}</b>baris dihitung</div><div><b>${done.length ? ((done.length - diff.length) / done.length * 100).toFixed(1).replace(".", ",") + "%" : "–"}</b>akurasi</div><div><b>${fmtNum(ver)}</b>terverifikasi</div><div><b>${fmtNum(short)}</b>kurang</div><div><b>${fmtNum(diff.length - short)}</b>lebih</div><div><b>${ccSgn(net)}</b>selisih unit (abs ${fmtNum(abs)})</div></div>
@@ -1790,10 +1790,10 @@ function ccDLines(canRe) {
 }
 async function ccAudit() {
   const { data } = await sb.from("cc_audit").select("action,detail,at,actor").eq("session_id", CC.sess).order("at", { ascending: false }).limit(30);
-  const lab = { create: "membuat sesi", assign: "menugaskan area", set_checker: "menetapkan checker", status: "mengubah status", count: "mengisi hitungan", recount: "mengisi recount", verify_matching: "memverifikasi baris cocok" }, A = data || [];
+  const lab = { create: "membuat sesi", assign: "menugaskan area", set_checker: "menetapkan checker", status: "mengubah status", count: "mengisi hitungan", recount: "mengisi recount", verify_matching: "memverifikasi baris cocok", finish: "mengonfirmasi selesai hitung" }, A = data || [];
   if (!$("cc-audl")) return;
   $("cc-audn").textContent = A.length ? `${A.length}${A.length >= 30 ? "+" : ""} catatan · terakhir ${ccName(A[0].actor)} ${lab[A[0].action] || A[0].action}` : "";
-  $("cc-audl").innerHTML = A.map((a) => { const d = a.detail || {}; let x = ""; if (a.action === "status") x = `${CC_STAT[d.from] || d.from} → ${CC_STAT[d.to] || d.to}`; else if (a.action === "assign") x = `${(d.areas || []).join(", ")} → ${ccName(d.user)} (${fmtNum(d.lines)} baris)`; else if (a.action === "count" || a.action === "recount") x = `qty ${d.qty ?? "dikosongkan"}${d.prev != null ? " (sebelumnya " + d.prev + ")" : ""}`; else if (a.action === "verify_matching") x = `${fmtNum(d.lines)} baris`; else if (a.action === "set_checker") x = ccName(d.user); return `<li><b>${esc(ccName(a.actor))}</b> ${esc(lab[a.action] || a.action)} ${esc(x)} <span class="sub">· ${esc(ccTime(a.at))}</span></li>`; }).join("") || '<li class="sub">Belum ada aktivitas.</li>';
+  $("cc-audl").innerHTML = A.map((a) => { const d = a.detail || {}; let x = ""; if (a.action === "status") x = `${CC_STAT[d.from] || d.from} → ${CC_STAT[d.to] || d.to}`; else if (a.action === "assign") x = `${(d.areas || []).join(", ")} → ${ccName(d.user)} (${fmtNum(d.lines)} baris)`; else if (a.action === "count" || a.action === "recount") x = `qty ${d.qty ?? "dikosongkan"}${d.prev != null ? " (sebelumnya " + d.prev + ")" : ""}`; else if (a.action === "verify_matching" || a.action === "finish") x = `${fmtNum(d.lines)} baris${d.uncounted ? `, ${fmtNum(d.uncounted)} belum dihitung` : ""}`; else if (a.action === "set_checker") x = ccName(d.user); return `<li><b>${esc(ccName(a.actor))}</b> ${esc(lab[a.action] || a.action)} ${esc(x)} <span class="sub">· ${esc(ccTime(a.at))}</span></li>`; }).join("") || '<li class="sub">Belum ada aktivitas.</li>';
 }
 const ccCsvQ = (v) => { v = String(v ?? ""); return /[",;\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
 function ccCsv() {
@@ -1850,26 +1850,28 @@ async function ccCount() {
   for (const l of r.lines) { const x = q[l.id]; if (x) { l.count_qty = x.qty; l.count_note = x.note || null; pend.add(l.id); } }
   CC.cl = r.lines; CC.pend = pend; CC.cstatus = r.status; CC.cdoc = r.doc_no; CC.area = ""; CC.todo = false; CC.scanBin = "";
   const areas = [...new Set(r.lines.map((l) => l.area || ""))].sort(ccNatural);
-  pg.innerHTML = `<div class="pk-card cc-chead"><div class="pk-row"><button class="pk-btn" data-cc="tasks">← Tugas</button><b style="font-size:15px">${esc(r.doc_no)}</b><span class="pk-sp"></span><span class="sub" id="cc-cprog"></span></div><div class="pk-bar"><i id="cc-cbar" style="width:0"></i></div>
+  pg.innerHTML = `<div class="pk-card cc-chead"><div class="pk-row"><button class="pk-btn" data-cc="tasks">← Tugas</button><b style="font-size:15px">${esc(r.doc_no)}</b><span class="pk-sp"></span><span class="sub" id="cc-cprog"></span><button class="pk-btn pri" id="cc-fin" data-cc="finish">✔ Selesai &amp; kirim</button></div><div class="pk-bar"><i id="cc-cbar" style="width:0"></i></div>
     <div class="pk-row" style="margin-top:6px"><input id="cc-scan" class="pk-in" type="search" placeholder="Scan atau ketik bin / SKU" autocomplete="off" enterkeyhint="go"><button class="pk-btn" data-cc="ccam">📷 Scan</button><button class="pk-btn" id="cc-todo" data-cc="todo">Belum saja</button></div>
     ${areas.length > 1 ? `<div class="cc-chips" id="cc-areas">${["", ...areas].map((a) => `<button data-cc="area" data-a="${esc(a)}" class="${a === "" ? "on" : ""}">${a === "" ? "Semua area" : esc(a)}</button>`).join("")}</div>` : ""}
     <div class="cc-pend" id="cc-pend" data-cc="flush"></div></div>
-    ${r.status !== "counting" ? `<div class="pk-msg err">Sesi ini sudah dikirim ke review. Hitungan tidak bisa diubah lagi.</div>` : ""}<div id="cc-clist"></div>`;
+    <div id="cc-cmsg"></div><div id="cc-clist"></div>`;
   ccCountRender();
 }
 function ccCProg() {
   const d = CC.cl.filter((l) => l.count_qty != null).length, n = CC.cl.length;
   $("cc-cprog").textContent = `${fmtNum(d)}/${fmtNum(n)} baris`; $("cc-cbar").style.width = (n ? d / n * 100 : 0).toFixed(1) + "%";
+  const fin = CC.cl.length > 0 && CC.cl.every((l) => l.finished_at), sl = CC.cstatus !== "counting";
+  $("cc-fin").hidden = fin || sl; $("cc-cmsg").innerHTML = sl ? `<div class="pk-msg err">Sesi ini sudah dikirim ke review. Hitungan tidak bisa diubah lagi.</div>` : fin ? `<div class="pk-msg ok">✔ Hitungan Anda sudah dikonfirmasi selesai dan terkirim ke checker. Jika ada yang salah, minta checker untuk recount.</div>` : "";
   $("cc-pend").textContent = CC.pend.size ? `${fmtNum(CC.pend.size)} hitungan tersimpan di HP, belum terkirim · ketuk untuk kirim` : "";
 }
 function ccMatch(q, bin) { if (bin) return (l) => l.bin.toLowerCase() === bin; if (!q) return () => true; const ex = CC.cl.some((l) => l.bin.toLowerCase() === q || l.sku.toLowerCase() === q); return ex ? (l) => l.bin.toLowerCase() === q || l.sku.toLowerCase() === q : (l) => (l.bin + " " + l.sku + " " + (l.nama || "")).toLowerCase().includes(q); }
 function ccCountRender() {
-  const q = $("cc-scan").value.trim().toLowerCase(), lock = CC.cstatus !== "counting", mq = ccMatch(q, CC.scanBin && q === CC.scanBin ? CC.scanBin : "");
+  const q = $("cc-scan").value.trim().toLowerCase(), sesLock = CC.cstatus !== "counting", mq = ccMatch(q, CC.scanBin && q === CC.scanBin ? CC.scanBin : "");
   const L = CC.cl.filter((l) => (!CC.area || l.area === CC.area) && (!CC.todo || l.count_qty == null) && mq(l));
   let html = "", last = null;
   for (const l of L.slice(0, 300)) {
     if (l.bin !== last) { html += `<div class="cc-binh">${esc(l.bin)}<small>${esc(l.area || "")}</small></div>`; last = l.bin; }
-    const done = l.count_qty != null, pend = CC.pend.has(l.id);
+    const done = l.count_qty != null, pend = CC.pend.has(l.id), lock = sesLock || !!l.finished_at;
     html += `<div class="cc-line${done ? " done" : ""}" data-id="${l.id}"><div><div class="cc-sku">${esc(l.sku)}</div><div class="cc-nm2">${esc(l.nama || "")}</div>${l.sys_qty != null ? `<div class="sub">Qty sistem <b>${fmtNum(l.sys_qty)}</b></div>` : ""}</div><input class="cc-q" type="number" inputmode="numeric" min="0" enterkeyhint="next" value="${done ? l.count_qty : ""}" ${lock ? "disabled" : ""}><div class="cc-sv"><span class="${pend ? "er" : done ? "ok" : ""}" data-s>${pend ? "Tersimpan di HP · menunggu sinyal" : done ? "Tersimpan " + ccTime(l.counted_at).split(" ").slice(-1) : "Belum dihitung"}</span>${lock ? "" : `<button type="button" data-cc="note">${l.count_note ? "Ubah catatan" : "+ Catatan"}</button>`}</div>${l.count_note ? `<input class="cc-nt" value="${esc(l.count_note)}" placeholder="Catatan" ${lock ? "disabled" : ""}>` : ""}</div>`;
   }
   $("cc-clist").innerHTML = L.length ? html + (L.length > 300 ? `<div class="sub">Menampilkan 300 dari ${fmtNum(L.length)} baris. Pakai filter area atau pencarian.</div>` : "") : `<div class="pk-card">${CC.todo ? "Semua baris sudah dihitung." : "Tidak ada baris yang cocok."}</div>`;
@@ -1941,6 +1943,14 @@ document.addEventListener("click", async (e) => {
     if (a === "todo") { CC.todo = !CC.todo; b.classList.toggle("pri", CC.todo); return ccCountRender(); }
     if (a === "area") { CC.area = b.dataset.a; for (const x of $("cc-areas").children) x.classList.toggle("on", x === b); return ccCountRender(); }
     if (a === "flush") return ccFlush(true);
+    if (a === "finish") {
+      await ccFlush(true);
+      if (CC.pend.size) return ccToast("Masih ada hitungan di HP yang belum terkirim. Cari sinyal lalu coba lagi.", 1);
+      const todo = CC.cl.filter((l) => !l.finished_at && l.count_qty == null).length, n = CC.cl.filter((l) => !l.finished_at).length;
+      if (!n) return;
+      if (!confirm(`Konfirmasi selesai hitung?\n\n${fmtNum(n - todo)} dari ${fmtNum(n)} baris sudah dihitung.` + (todo ? `\n${fmtNum(todo)} baris BELUM dihitung dan akan dianggap kosong.` : "") + `\n\nSetelah dikonfirmasi, hitungan tidak bisa diubah lagi.`)) return;
+      b.disabled = true; try { const r = await ccRpc("cc_finish_count", { p_session: CC.sess }); ccToast(`Terkonfirmasi: ${fmtNum(r.lines)} baris dikirim ke checker.`); await ccCount(); } catch (err) { ccToast(err.message || String(err), 1); b.disabled = false; } return;
+    }
     if (a === "okq") return ccSaveCount(+b.dataset.id, true);
     if (a === "note") { const card = b.closest(".cc-line"); if (!card.querySelector("input.cc-nt")) card.insertAdjacentHTML("beforeend", '<input class="cc-nt" placeholder="Catatan (mis. barang rusak, salah lokasi)">'); card.querySelector("input.cc-nt").focus(); return; }
   } catch (err) { ccToast(err.message || String(err), 1); }
