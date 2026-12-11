@@ -1234,7 +1234,7 @@ function pkBeep(ok) {
 // asal = gudang pengirim di detail STTB Jubelio; tujuan = nama store penerima (shipping_full_name / catatan)
 function pkRoute() {
   const h = (PK.doc && PK.doc.detail && PK.doc.detail.head) || {};
-  const ik = Object.keys(h).find((k) => /invoice/i.test(k) && h[k]) ;
+  const ik = h.invoice_no ? "invoice_no" : Object.keys(h).find((k) => /invoice.*(no|number)$/i.test(k) && h[k]);
   return { from: h.location_name || PK.doc?.warehouse_name || "-", to: h.shipping_full_name || h.note || "-", addr: h.shipping_address || "", invoice: ik ? String(h[ik]) : "" };
 }
 // ---- hitung ringkasan dari item + scan ----
