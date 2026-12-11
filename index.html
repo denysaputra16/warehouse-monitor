@@ -457,7 +457,9 @@
     table.stk thead { display:none; }
     table.stk td[colspan] { display:block; text-align:center !important; } table.stk td[colspan]::before { display:none; }
     .kpis { grid-template-columns:repeat(2,minmax(0,1fr)) !important; } .tablewrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
-  }  /* hp: fokus scan packing, tanpa cetak */
+  }    .pk-rrow { display:flex; gap:8px; align-items:stretch; margin-bottom:8px; } .pk-rrow .pk-recent { flex:1; margin:0; min-width:0; }
+  .pk-x { color:#fecaca; border-color:rgba(239,68,68,.55); background:rgba(239,68,68,.12); } .pk-x:hover { background:rgba(239,68,68,.25); }
+/* hp: fokus scan packing, tanpa cetak */
   .pk-webnote { display:none; }
   @media (max-width:700px) { .pk-printbtn { display:none !important; } .pk-webnote { display:block; width:100%; margin-top:8px; } body { padding-bottom:20px !important; } }
 </style>
@@ -1358,6 +1360,17 @@ async function pkConfirm() {
   PK.sess = upd.data; PK.short = c.shortRows.map((r) => ({ sku: r.it.sku, qty_short: r.left })); PK.confirming = false; PK.msg = null;
   pkCam(false); pkPaint();
 }
+async function pkCancel(id, no) {
+  if (S.role !== "admin") return;
+  if (!confirm(`Batalkan packing ${no}?\n\nSesi dan semua scan box-nya akan DIHAPUS permanen dan tidak bisa dikembalikan.`)) return;
+  const a = await sb.from("pack_scans").delete().eq("session_id", id);
+  const b = await sb.from("pack_short").delete().eq("session_id", id);
+  const c = await sb.from("pack_sessions").delete().eq("id", id).select();
+  const err = (a.error || b.error || c.error);
+  if (err || !(c.data && c.data.length)) { const m = "Gagal membatalkan: " + (err ? err.message : "tidak diizinkan"); if (PK.sess) return pkMsg("err", m); alert(m); return; }
+  if (PK.sess && PK.sess.id === id) return pkReset();
+  PK.recent = null; pkPaint();
+}
 async function pkReopen() {
   const upd = await sb.from("pack_sessions").update({ status: "open", confirmed_at: null, confirmed_by: null }).eq("id", PK.sess.id).select().single();
   if (upd.error) return pkMsg("err", "Gagal membuka kembali: " + upd.error.message);
@@ -1456,14 +1469,14 @@ function pkRefresh() {
   const cb = document.getElementById("pk-confirm"); if (cb) cb.disabled = !c.totScan;
 }
 async function pkRecent() {
-  const { data } = await sb.from("pack_sessions").select("order_no,status,created_at,confirmed_at,created_by").order("id", { ascending: false }).limit(8);
+  const { data } = await sb.from("pack_sessions").select("id,order_no,status,created_at,confirmed_at,created_by").order("id", { ascending: false }).limit(8);
   PK.recent = data || [];
   const e = document.getElementById("pk-recent"); if (e) e.innerHTML = pkRecentHtml();
 }
 function pkRecentHtml() {
   if (PK.recent == null) return `<div class="sub">Memuat riwayat…</div>`;
   if (!PK.recent.length) return `<div class="sub">Belum ada sesi packing.</div>`;
-  return PK.recent.map((r) => `<button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span><small>${esc((r.confirmed_at || r.created_at || "").slice(0, 10))} · ${esc((r.created_by || "").split("@")[0])}</small></button>`).join("");
+  return PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span><small>${esc((r.confirmed_at || r.created_at || "").slice(0, 10))} · ${esc((r.created_by || "").split("@")[0])}</small></button>${r.status !== "confirmed" && S.role === "admin" ? `<button class="pk-btn pk-x" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("");
 }
 function pkPaint() {
   const root = document.getElementById("pk-root"); if (!root) return;
@@ -1489,7 +1502,7 @@ function pkPaint() {
   <div class="pk-card"><h3>Daftar produk STTB</h3><div id="pk-items">${pkItemsHtml(c)}</div></div>
   <div class="pk-card"><h3>Isi box</h3><div id="pk-boxes">${pkBoxesHtml(c)}</div></div>
   ${!open && PK.short.length ? `<div class="pk-card" style="background:rgba(251,191,36,.10);border:1px solid rgba(251,191,36,.65);box-shadow:0 0 0 3px rgba(251,191,36,.08),0 6px 24px rgba(251,191,36,.12)"><h3 style="color:#fbbf24">&#9888; Stok kosong tercatat</h3><div class="sub" style="color:#fde68a">Produk ini tidak ikut dikirim dan tersimpan permanen di sistem dan tetap bisa dilihat di halaman ini.</div><div class="tablewrap scroll" style="margin-top:8px"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Kurang</th></tr></thead><tbody>${PK.short.map((s) => { const it = PK.items.find((i) => i.key === String(s.sku).toUpperCase()); return `<tr><td>${esc(s.sku)}</td><td>${esc(it?.name || "")}</td><td class="num"><b style="background:#dc2626;color:#fff;padding:2px 10px;border-radius:999px">${fmtNum(s.qty_short)}</b></td></tr>`; }).join("")}</tbody></table></div></div>` : ""}
-  <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button>` : `<button class="pk-btn pri pk-printbtn" data-pk="print">🖨 Cetak surat jalan</button><button class="pk-btn" data-pk="reopen">Buka kembali packing</button><div class="sub pk-webnote">Packing selesai. Cetak surat jalan dilakukan dari versi web (komputer).</div>`}</div>
+  <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button>${S.role === "admin" ? `<button class="pk-btn pk-x" data-pk="cancel" data-id="${PK.sess.id}" data-no="${esc(PK.no)}">Batalkan packing</button>` : ""}` : `<button class="pk-btn pri pk-printbtn" data-pk="print">🖨 Cetak surat jalan</button><button class="pk-btn" data-pk="reopen">Buka kembali packing</button><div class="sub pk-webnote">Packing selesai. Cetak surat jalan dilakukan dari versi web (komputer).</div>`}</div>
   ${PK.confirming ? pkConfirmModal(c) : ""}`;
   pkRefresh();
   if (open) { const s = document.getElementById("pk-scan"); if (s && !PK.confirming) s.focus(); }
@@ -1524,6 +1537,7 @@ document.addEventListener("click", (e) => {
   if (a === "confirmno") { PK.confirming = false; return pkPaint(); }
   if (a === "confirmyes") return pkConfirm();
   if (a === "reopen") return pkReopen();
+  if (a === "cancel") return pkCancel(Number(b.dataset.id), b.dataset.no);
   if (a === "print") return pkPrint();
   if (a === "camon") return pkCam(true);
   if (a === "camoff") return pkCam(false);
