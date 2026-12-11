@@ -2169,7 +2169,7 @@ async function boot() {
   { const { data: me } = await sb.from("app_users").select("perms").ilike("email", S.email).maybeSingle(); S.perms = me && Array.isArray(me.perms) ? me.perms : []; }
   $("me").textContent = S.email;
   $("login").hidden = true; $("app").hidden = false;
-  S.to = wibToday(); S.from = addDays(S.to, -29);
+  S.to = wibToday(); S.from = monthKey(S.to);
   readHash(); await render();
   setInterval(() => { if (!document.hidden && S.page !== "tools") { S.cache = {}; render(); } }, 300000);
 }
