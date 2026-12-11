@@ -1134,7 +1134,8 @@ const UCFG = {
   S.whs = await warehouses();
   const el = $("view"); el.innerHTML = controls() + loading();
   const [p0, p1] = prevRange();
-  const [rows, prev] = await Promise.all([stepRows(S.from, S.to), stepRows(p0, p1)]);
+  const all = await stepRows(p0 < S.from ? p0 : S.from, p1 > S.to ? p1 : S.to);
+  const rows = all.filter((r) => r.day >= S.from && r.day <= S.to), prev = all.filter((r) => r.day >= p0 && r.day <= p1);
   const vals = (arr, k) => arr.filter((r) => r.step === k).map((r) => Number(r.minutes));
   const pcsOf = (arr, k) => arr.filter((r) => r.step === k).reduce((n, r) => n + (Number(r.qty) || 0), 0);
   const st = psteps().map((s) => { const v = vals(rows, sn(s)); return { ...s, v, cnt: v.length, pcs: pcsOf(rows, sn(s)), avg: mean(v), med: quant(v, 0.5), p90: quant(v, 0.9), max: v.length ? Math.max(...v) : null, pavg: mean(vals(prev, sn(s))) }; });
