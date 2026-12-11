@@ -464,8 +464,22 @@
     table.stk td[colspan] { display:block; text-align:center !important; } table.stk td[colspan]::before { display:none; }
     .kpis { grid-template-columns:repeat(2,minmax(0,1fr)) !important; } .tablewrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
   }    .pk-rrow { display:flex; gap:8px; align-items:stretch; margin-bottom:8px; } .pk-rrow .pk-recent { flex:1; margin:0; min-width:0; }
-  .pk-x { color:#fecaca; border-color:rgba(239,68,68,.55); background:rgba(239,68,68,.12); } .pk-x:hover { background:rgba(239,68,68,.25); }
-/* hp: fokus scan packing, tanpa cetak */
+  .pk-cancel { color:#fecaca; border-color:rgba(239,68,68,.55); background:rgba(239,68,68,.12); } .pk-cancel:hover { background:rgba(239,68,68,.25); }
+  /* packing: tampilan ringkas (desktop) */
+  .pk-sp { flex:1; }
+  @media (min-width:701px) {
+    .pk-card { padding:10px 14px; margin-bottom:8px; border-radius:12px; } .pk-card h3 { font-size:14px; margin:0 0 6px; }
+    .pk-row { gap:6px; } .pk-card .sub { font-size:12px; }
+    .pk-in { font-size:14px; padding:0 10px; height:32px; border-radius:8px; min-width:150px; } .pk-in.pk-num { flex:0 0 64px; min-width:56px; padding:0 4px; }
+    .pk-btn { padding:0 12px; height:32px; font-size:13px; border-radius:8px; } .pk-btn.ok { height:36px; padding:0 18px; font-size:14px; }
+    .pk-lbl { font-size:11px; } .pk-scanrow { margin-bottom:6px; } .pk-opts { gap:6px; }
+    .pk-big { font-size:18px; } .pk-bar { height:6px; margin-top:4px; } .pk-tag { font-size:10.5px; padding:2px 8px; }
+    .pk-card table th, .pk-card table td { padding:3px 8px; font-size:12.5px; } .pk-card table th { font-size:11px; }
+    .pk-boxes { grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:8px; } .pk-boxc { padding:8px 10px; border-radius:10px; font-size:13px; } .pk-line { padding:2px 0; font-size:12px; }
+    .pk-boxc .pk-btn { height:26px; margin-top:6px !important; font-size:12px; }
+    .pk-recents { gap:4px; } .pk-recent { padding:5px 10px; border-radius:8px; font-size:13px; gap:8px; } .pk-rrow { margin-bottom:0; gap:6px; } .pk-rrow .pk-btn { height:auto; font-size:12px; padding:0 10px; }
+    .pk-actions { gap:8px; } .pk-msg { padding:6px 10px; margin-top:6px; font-size:13px; border-radius:8px; }
+  }/* hp: fokus scan packing, tanpa cetak */
   .pk-webnote { display:none; }
   @media (max-width:700px) { .pk-printbtn { display:none !important; } .pk-webnote { display:block; width:100%; margin-top:8px; } body { padding-bottom:20px !important; } }
 </style>
@@ -1482,7 +1496,7 @@ async function pkRecent() {
 function pkRecentHtml() {
   if (PK.recent == null) return `<div class="sub">Memuat riwayat…</div>`;
   if (!PK.recent.length) return `<div class="sub">Belum ada sesi packing.</div>`;
-  return PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span><small>${esc((r.confirmed_at || r.created_at || "").slice(0, 10))} · ${esc((r.created_by || "").split("@")[0])}</small></button>${r.status !== "confirmed" && S.role === "admin" ? `<button class="pk-btn pk-x" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("");
+  return PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span><small>${esc((r.confirmed_at || r.created_at || "").slice(0, 10))} · ${esc((r.created_by || "").split("@")[0])}</small></button>${r.status !== "confirmed" && S.role === "admin" ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("");
 }
 function pkPaint() {
   const root = document.getElementById("pk-root"); if (!root) return;
@@ -1498,17 +1512,16 @@ function pkPaint() {
   }
   const open = PK.sess.status === "open", c = pkCalc();
   root.innerHTML = `
-  <div class="pk-card"><div class="pk-row" style="justify-content:space-between"><div><div class="sub">No. STTB</div><b style="font-size:18px">${esc(PK.no)}</b> <span class="pk-tag ${open ? "wip" : "ok"}">${open ? "Sedang packing" : "Sudah dikonfirmasi"}</span><div class="sub">Gudang asal: <b>${esc(pkRoute().from)}</b> &nbsp;→&nbsp; Store tujuan: <b>${esc(pkRoute().to)}</b></div></div>
+  <div class="pk-card"><div class="pk-row" style="justify-content:space-between"><div><b style="font-size:16px">${esc(PK.no)}</b> <span class="pk-tag ${open ? "wip" : "ok"}">${open ? "Sedang packing" : "Sudah dikonfirmasi"}</span><div class="sub">Gudang asal: <b>${esc(pkRoute().from)}</b> &nbsp;→&nbsp; Store tujuan: <b>${esc(pkRoute().to)}</b></div></div>
     <div class="pk-row"><button class="pk-btn" data-pk="reset">← Ganti STTB</button></div></div><div id="pk-prog" style="margin-top:10px">${pkProgressHtml(c)}</div></div>
-  ${open ? `<div class="pk-card pk-scan"><h3>Scan produk</h3>
-    <div class="pk-row"><label class="pk-lbl">Box aktif</label><button class="pk-btn" data-pk="boxdec">−</button><input id="pk-box" class="pk-in pk-num" type="number" min="1" inputmode="numeric" value="${PK.box}"><button class="pk-btn" data-pk="boxinc">+</button><button class="pk-btn pri" data-pk="boxnew">Box baru</button><span id="pk-boxtot" class="sub"></span></div>
-    <div class="pk-row" style="margin-top:8px"><label class="pk-lbl">Qty / scan</label><input id="pk-qty" class="pk-in pk-num" type="number" min="1" inputmode="numeric" value="${PK.qty}"><label class="pk-lbl">Kapasitas box (pcs, opsional)</label><input id="pk-cap" class="pk-in pk-num" type="number" min="0" inputmode="numeric" placeholder="tanpa batas" value="${PK.cap || ""}"></div>
-    <div class="pk-row" style="margin-top:12px"><input id="pk-scan" class="pk-in" placeholder="Scan barcode / SKU produk lalu Enter" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">${"BarcodeDetector" in window ? `<button class="pk-btn" data-pk="camon">📷 Kamera</button>` : ""}<button class="pk-btn" data-pk="undolast">↶ Batalkan terakhir</button></div>
+  ${open ? `<div class="pk-card pk-scan">
+    <div class="pk-row pk-scanrow"><input id="pk-scan" class="pk-in" placeholder="Scan barcode / SKU produk lalu Enter" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">${"BarcodeDetector" in window ? `<button class="pk-btn" data-pk="camon">📷 Kamera</button>` : ""}<button class="pk-btn" data-pk="undolast">↶ Batalkan terakhir</button></div>
+    <div class="pk-row pk-opts"><label class="pk-lbl">Box</label><button class="pk-btn" data-pk="boxdec">−</button><input id="pk-box" class="pk-in pk-num" type="number" min="1" inputmode="numeric" value="${PK.box}"><button class="pk-btn" data-pk="boxinc">+</button><button class="pk-btn pri" data-pk="boxnew">Box baru</button><span id="pk-boxtot" class="sub"></span><span class="pk-sp"></span><label class="pk-lbl">Qty/scan</label><input id="pk-qty" class="pk-in pk-num" type="number" min="1" inputmode="numeric" value="${PK.qty}"><label class="pk-lbl">Kapasitas</label><input id="pk-cap" class="pk-in pk-num" type="number" min="0" inputmode="numeric" placeholder="∞" title="Kapasitas box (pcs), kosong = tanpa batas" value="${PK.cap || ""}"></div>
     <div id="pk-msg" class="pk-msg hide"></div></div>` : ""}
   <div class="pk-card"><h3>Daftar produk STTB</h3><div id="pk-items">${pkItemsHtml(c)}</div></div>
   <div class="pk-card"><h3>Isi box</h3><div id="pk-boxes">${pkBoxesHtml(c)}</div></div>
   ${!open && PK.short.length ? `<div class="pk-card" style="background:rgba(251,191,36,.10);border:1px solid rgba(251,191,36,.65);box-shadow:0 0 0 3px rgba(251,191,36,.08),0 6px 24px rgba(251,191,36,.12)"><h3 style="color:#fbbf24">&#9888; Stok kosong tercatat</h3><div class="sub" style="color:#fde68a">Produk ini tidak ikut dikirim dan tersimpan permanen di sistem dan tetap bisa dilihat di halaman ini.</div><div class="tablewrap scroll" style="margin-top:8px"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Kurang</th></tr></thead><tbody>${PK.short.map((s) => { const it = PK.items.find((i) => i.key === String(s.sku).toUpperCase()); return `<tr><td>${esc(s.sku)}</td><td>${esc(it?.name || "")}</td><td class="num"><b style="background:#dc2626;color:#fff;padding:2px 10px;border-radius:999px">${fmtNum(s.qty_short)}</b></td></tr>`; }).join("")}</tbody></table></div></div>` : ""}
-  <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button>${S.role === "admin" ? `<button class="pk-btn pk-x" data-pk="cancel" data-id="${PK.sess.id}" data-no="${esc(PK.no)}">Batalkan packing</button>` : ""}` : `<button class="pk-btn pri pk-printbtn" data-pk="print">🖨 Cetak surat jalan</button><button class="pk-btn" data-pk="reopen">Buka kembali packing</button><div class="sub pk-webnote">Packing selesai. Cetak surat jalan dilakukan dari versi web (komputer).</div>`}</div>
+  <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button>${S.role === "admin" ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${PK.sess.id}" data-no="${esc(PK.no)}">Batalkan packing</button>` : ""}` : `<button class="pk-btn pri pk-printbtn" data-pk="print">🖨 Cetak surat jalan</button><button class="pk-btn" data-pk="reopen">Buka kembali packing</button><div class="sub pk-webnote">Packing selesai. Cetak surat jalan dilakukan dari versi web (komputer).</div>`}</div>
   ${PK.confirming ? pkConfirmModal(c) : ""}`;
   pkRefresh();
   if (open) { const s = document.getElementById("pk-scan"); if (s && !PK.confirming) s.focus(); }
