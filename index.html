@@ -436,8 +436,14 @@
     #q { width:100%; }
   }
   /* akses */
-  .ac-menus { display:flex; flex-wrap:wrap; gap:8px 14px; margin-top:10px; } .ac-chk { display:inline-flex; align-items:center; gap:7px; padding:8px 12px; border:1px solid var(--line); border-radius:10px; cursor:pointer; min-height:40px; } .ac-chk input { width:18px; height:18px; }
-  .ac-del { background:#dc262622; border-color:#dc2626; color:#fca5a5; }
+  .ac-add { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; padding:8px 10px; border:1px solid var(--line); border-radius:10px; margin-bottom:6px; }
+  .ac-in { flex:1; min-width:180px; } .ac-in, .ac-role { height:30px; padding:0 8px; font:inherit; font-size:13px; color:inherit; background:transparent; border:1px solid var(--line); border-radius:7px; } .ac-role option { color:#000; }
+  .ac-menus { display:inline-flex; flex-wrap:wrap; gap:2px 10px; } .ac-chk { display:inline-flex; align-items:center; gap:4px; font-size:12px; cursor:pointer; } .ac-chk input { width:14px; height:14px; }
+  .ac-addbtn { padding:5px 12px !important; min-height:0 !important; font-size:13px; }
+  .ac-msg { font-size:12.5px; min-height:18px; margin:2px 2px 4px; color:#4ade80; } .ac-msg.err { color:#f87171; }
+  .ac-t { width:100%; border-collapse:collapse; font-size:13px; } .ac-t th, .ac-t td { padding:3px 8px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap; } .ac-t th { font-size:11px; color:var(--mute); font-weight:600; text-transform:none; letter-spacing:0; padding:4px 5px; } .ac-t td { padding:3px 5px; } .ac-t .ac-em { max-width:230px; overflow:hidden; text-overflow:ellipsis; } .ac-t { table-layout:auto; }
+  .ac-t .ac-c { text-align:center; } .ac-t tbody tr:hover { background:rgba(255,255,255,.05); } .ac-t input[type=checkbox] { width:16px; height:16px; cursor:pointer; } .ac-t .ac-role { height:26px; font-size:12.5px; }
+  .ac-x { background:none; border:0; color:#f87171; cursor:pointer; font-size:14px; padding:2px 6px; border-radius:6px; } .ac-x:hover { background:#dc262633; }  .ac-del { background:#dc262622; border-color:#dc2626; color:#fca5a5; }
   /* mobile */
   #mnav { display:none; }
   @media (max-width:700px) {
@@ -1559,27 +1565,26 @@ document.addEventListener("change", (e) => {
 const MENU_LABEL = Object.fromEntries(NAV.map((n) => [n[0], n[1]]));
 const ROLE_LABEL = { admin: "Admin (semua menu + kelola akses)", supervisor: "Supervisor", viewer: "Viewer" };
 const AC = { rows: null, msg: "" };
+const MENU_SHORT = { outbound: "Outbound", inbound: "Inbound", bin: "Bin", productivity: "Produktivitas", userperf: "User Perf", tools: "Tools" };
+const mShort = (k) => MENU_SHORT[k] || MENU_LABEL[k];
 function menuChecks(sel, uid) {
-  return MENU_KEYS.map((k) => `<label class="ac-chk"><input type="checkbox" data-ac-menu="${k}" data-uid="${uid}" ${sel.includes(k) ? "checked" : ""}> <span>${esc(MENU_LABEL[k])}</span></label>`).join("");
+  return MENU_KEYS.map((k) => `<label class="ac-chk" title="${esc(MENU_LABEL[k])}"><input type="checkbox" data-ac-menu="${k}" data-uid="${uid}" ${sel.includes(k) ? "checked" : ""}>${esc(mShort(k))}</label>`).join("");
 }
 function accessHtml() {
   const rows = AC.rows || [];
-  const list = rows.map((u, i) => {
+  const body = rows.map((u, i) => {
     const sel = Array.isArray(u.menus) ? u.menus : MENU_KEYS, adm = u.role === "admin", me = u.email.toLowerCase() === (S.email || "").toLowerCase();
-    return `<div class="pk-card ac-row" data-email="${esc(u.email)}"><div class="pk-row" style="justify-content:space-between"><div><b>${esc(u.email)}</b>${me ? ' <span class="pk-tag ok">Anda</span>' : ""}</div>
-      <div class="pk-row"><select class="pk-in ac-role" data-ac-role="${i}" ${me ? "disabled" : ""}>${["admin", "supervisor", "viewer"].map((r) => `<option value="${r}" ${u.role === r ? "selected" : ""}>${ROLE_LABEL[r]}</option>`).join("")}</select>
-      ${me ? "" : `<button class="pk-btn ac-del" data-ac-del="${i}">Hapus</button>`}</div></div>
-      <div class="ac-menus ${adm ? "dis" : ""}">${adm ? '<span class="sub">Admin otomatis punya akses ke semua menu.</span>' : menuChecks(sel, i)}</div>
-      ${adm ? "" : `<div class="pk-row" style="margin-top:8px"><button class="pk-btn pri" data-ac-save="${i}">Simpan akses</button></div>`}</div>`;
+    return `<tr data-email="${esc(u.email)}"><td class="ac-em">${esc(u.email)}${me ? ' <span class="pk-tag ok">Anda</span>' : ""}</td>
+      <td><select class="ac-role" data-ac-role="${i}" ${me ? "disabled" : ""}>${[["admin", "Admin"], ["supervisor", "Supervisor"], ["viewer", "Viewer"]].map(([r, l]) => `<option value="${r}" ${u.role === r ? "selected" : ""}>${l}</option>`).join("")}</select></td>
+      ${MENU_KEYS.map((k) => `<td class="ac-c"><input type="checkbox" data-ac-menu="${k}" data-uid="${i}" ${adm || sel.includes(k) ? "checked" : ""} ${adm ? "disabled" : ""}></td>`).join("")}
+      <td class="ac-c">${me ? "" : `<button class="ac-x" data-ac-del="${i}" title="Hapus pengguna">✕</button>`}</td></tr>`;
   }).join("");
-  return `<div class="pk-card"><h3>Tambah pengguna</h3><div class="sub">Pengguna masuk dengan akun Google yang emailnya terdaftar di sini. Centang menu yang boleh dibuka.</div>
-    <div class="pk-row" style="margin-top:8px"><input id="ac-email" class="pk-in" type="email" placeholder="email@perusahaan.com" style="flex:1;min-width:200px"><select id="ac-role" class="pk-in"><option value="viewer">Viewer</option><option value="supervisor">Supervisor</option><option value="admin">Admin</option></select></div>
-    <div class="ac-menus" style="margin-top:8px">${menuChecks(MENU_KEYS, "new")}</div>
-    <div class="pk-row" style="margin-top:8px"><button class="pk-btn pri" id="ac-add">+ Tambah pengguna</button></div></div>
-    ${AC.msg ? `<div class="pk-msg ${AC.msg.startsWith("!") ? "err" : "ok"}">${esc(AC.msg.replace(/^!/, ""))}</div>` : ""}
-    <div class="sub" style="margin:4px 2px">${rows.length} pengguna terdaftar</div>${list}`;
-}
-async function accessLoad() {
+  return `<div class="ac-add"><input id="ac-email" class="ac-in" type="email" placeholder="email@perusahaan.com"><select id="ac-role" class="ac-role"><option value="viewer">Viewer</option><option value="supervisor">Supervisor</option><option value="admin">Admin</option></select>
+    <span class="ac-menus">${menuChecks(MENU_KEYS, "new")}</span><button class="pk-btn pri ac-addbtn" id="ac-add">+ Tambah</button></div>
+    <div id="ac-msg" class="ac-msg ${AC.msg.startsWith("!") ? "err" : ""}">${esc(AC.msg.replace(/^!/, ""))}</div>
+    <div class="tablewrap"><table class="ac-t"><thead><tr><th>Email (${rows.length})</th><th>Role</th>${MENU_KEYS.map((k) => `<th class="ac-c" title="${esc(MENU_LABEL[k])}">${esc(mShort(k))}</th>`).join("")}<th></th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="sub" style="margin:6px 2px">Centang langsung tersimpan otomatis. Admin selalu punya akses ke semua menu.</div>`;
+}async function accessLoad() {
   const { data, error } = await sb.from("app_users").select("email,role,menus").order("email");
   if (error) throw new Error(error.message);
   AC.rows = data || [];
@@ -1595,17 +1600,14 @@ async function acDo(fn, okMsg) {
   try { await fn(); AC.msg = okMsg; } catch (e) { AC.msg = "!" + (e.message || e); }
   await accessLoad(); $("ac-root").innerHTML = accessHtml();
 }
+function acFlash(text, err) { AC.msg = (err ? "!" : "") + text; const m = $("ac-msg"); if (m) { m.textContent = text; m.className = "ac-msg" + (err ? " err" : ""); } }
 document.addEventListener("click", (e) => {
-  const b = e.target.closest("#ac-add, [data-ac-save], [data-ac-del]"); if (!b || S.role !== "admin") return;
+  const b = e.target.closest("#ac-add, [data-ac-del]"); if (!b || S.role !== "admin") return;
   if (b.id === "ac-add") {
     const em = $("ac-email").value.trim().toLowerCase(), role = $("ac-role").value;
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { AC.msg = "!Email tidak valid."; $("ac-root").innerHTML = accessHtml(); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { acFlash("Email tidak valid.", true); return; }
     const menus = role === "admin" ? null : acNorm(acChecked("new"));
     return acDo(async () => { const r = await sb.from("app_users").insert({ email: em, role, menus }); if (r.error) throw new Error(r.error.message.includes("duplicate") ? "Email sudah terdaftar." : r.error.message); }, `${em} ditambahkan.`);
-  }
-  if (b.dataset.acSave != null) {
-    const u = AC.rows[+b.dataset.acSave];
-    return acDo(async () => { const r = await sb.from("app_users").update({ menus: acNorm(acChecked(b.dataset.acSave)) }).eq("email", u.email); if (r.error) throw new Error(r.error.message); }, `Akses ${u.email} disimpan.`);
   }
   if (b.dataset.acDel != null) {
     const u = AC.rows[+b.dataset.acDel];
@@ -1613,12 +1615,19 @@ document.addEventListener("click", (e) => {
     return acDo(async () => { const r = await sb.from("app_users").delete().eq("email", u.email); if (r.error) throw new Error(r.error.message); }, `${u.email} dihapus.`);
   }
 });
-document.addEventListener("change", (e) => {
-  const s = e.target.closest("[data-ac-role]"); if (!s || S.role !== "admin") return;
+document.addEventListener("change", async (e) => {
+  if (S.role !== "admin") return;
+  const c = e.target.closest("[data-ac-menu]");
+  if (c && c.dataset.uid !== "new") {
+    const u = AC.rows[+c.dataset.uid], arr = acChecked(c.dataset.uid), val = acNorm(arr);
+    const r = await sb.from("app_users").update({ menus: val }).eq("email", u.email);
+    if (r.error) { c.checked = !c.checked; return acFlash("Gagal menyimpan: " + r.error.message, true); }
+    u.menus = val; return acFlash(`Tersimpan: ${u.email} (${arr.length} menu)`);
+  }
+  const s = e.target.closest("[data-ac-role]"); if (!s) return;
   const u = AC.rows[+s.dataset.acRole], role = s.value;
   acDo(async () => { const r = await sb.from("app_users").update({ role, menus: role === "admin" ? null : u.menus }).eq("email", u.email); if (r.error) throw new Error(r.error.message); }, `Role ${u.email} menjadi ${role}.`);
 });
-
 // ---------- mobile: bottom tab bar + tabel jadi kartu ----------
 function paintMobNav() {
   let el = document.getElementById("mnav");
