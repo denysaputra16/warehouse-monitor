@@ -509,6 +509,12 @@
     .insights { gap:5px; } .insights li { padding:6px 10px; border-radius:10px; }
     details.gloss { padding:8px 12px; border-radius:12px; margin-top:8px; } details.gloss dl { margin:8px 0 0; gap:4px 12px; }
     .note { margin-top:8px; } .loading { padding:30px; } .empty { padding:24px 12px; } .chip { padding:4px 10px; }
+  }  /* hp: panel menu tidak boleh terpotong bar browser */
+  @media (max-width:700px) {
+    aside { height:100vh; height:100dvh; max-height:100dvh; overflow-y:auto; overscroll-behavior:contain; padding-bottom:calc(20px + env(safe-area-inset-bottom)); }
+    aside .side-foot { margin-top:16px; }
+    body.nav-open #mnav { display:none; }
+    body.nav-open { overflow:hidden; }
   }/* hp: fokus scan packing, tanpa cetak */
   .pk-webnote { display:none; }
   @media (max-width:700px) { .pk-printbtn { display:none !important; } .pk-webnote { display:block; width:100%; margin-top:8px; } body { padding-bottom:20px !important; } }
