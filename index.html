@@ -542,6 +542,19 @@
   .cc-nt { grid-column:1/-1; height:34px; font:inherit; font-size:13px; color:inherit; background:transparent; border:1px solid var(--line); border-radius:8px; padding:0 8px; }
   #cc-toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:#1f2937; color:#fff; padding:9px 16px; border-radius:10px; font-size:13px; z-index:99; max-width:90vw; box-shadow:0 4px 18px rgba(0,0,0,.3); } #cc-toast.err { background:#b91c1c; }
   @media (max-width:700px) { .cc-webonly { display:none !important; } .cc-line { grid-template-columns:1fr 92px; } }
+  /* ===== warna status mengikuti tema (terang/gelap) ===== */
+  :root { --t-ok:#15803d; --t-warn:#b45309; --t-warn2:#92400e; --t-bad:#b91c1c; }
+  :root[data-theme="dark"] { --t-ok:#4ade80; --t-warn:#fbbf24; --t-warn2:#fde68a; --t-bad:#f87171; }
+  option, optgroup { background-color:var(--card); color:var(--ink); }
+  .ac-role option { color:var(--ink); }
+  .pk-cancel { color:var(--t-bad); } .ac-x { color:var(--t-bad); } .ac-msg { color:var(--t-ok); } .ac-msg.err { color:var(--t-bad); }
+  .pk-tag.ok { color:var(--t-ok); } .pk-tag.wip { color:var(--t-warn); }
+  :root .pk-msg.ok, :root[data-theme="dark"] .pk-msg.ok { color:var(--t-ok); } :root .pk-msg.err, :root[data-theme="dark"] .pk-msg.err { color:var(--t-bad); }
+  .c-short { color:var(--t-bad); } .c-over { color:var(--t-warn); } .c-ok { color:var(--t-ok); }
+  .cc-sv .ok { color:var(--t-ok); } .cc-sv .er, .cc-pend { color:var(--t-warn); } .cc-err { color:var(--t-bad); }
+  .pk-card.pk-warn { background:rgba(251,191,36,.12); border:1px solid rgba(217,119,6,.6); box-shadow:0 0 0 3px rgba(251,191,36,.08),0 6px 24px rgba(251,191,36,.12); }
+  .pk-warn h3 { color:var(--t-warn); } .pk-warn .sub { color:var(--t-warn2); }
+  .pk-badge-bad { background:#dc2626; color:#fff; padding:2px 10px; border-radius:999px; }
 </style>
 </head>
 <body>
@@ -622,7 +635,7 @@ const NAV = [["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbou
 const MENU_KEYS = NAV.filter((n) => n[0] !== "access").map((n) => n[0]);
 const isMob = () => matchMedia("(max-width:700px)").matches;
 const can = (p) => Array.isArray(S.perms) && S.perms.includes(p);
-function navOk(id) { if (isMob() && id !== "tools" && id !== "access") return false; if (id === "access") return can("access.manage"); return can("menu." + id); }
+function navOk(id) { if (id === "access") return can("access.manage"); return can("menu." + id); }
 const navList = () => NAV.filter((n) => navOk(n[0]));
 const S = { pkind: "marketplace", pstep: 1, osub: "ship", fpg: 1, wh: "", whs: [], sq: "", sk: "cust", spg: 1, page: "outbound", per: "day", from: "", to: "", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "", perms: [] };
 
@@ -1589,7 +1602,7 @@ function pkPaint() {
     <div id="pk-msg" class="pk-msg hide"></div></div>` : ""}
   <div class="pk-card"><h3>Daftar produk STTB</h3><div id="pk-items">${pkItemsHtml(c)}</div></div>
   <div class="pk-card"><h3>Isi box</h3><div id="pk-boxes">${pkBoxesHtml(c)}</div></div>
-  ${!open && PK.short.length ? `<div class="pk-card" style="background:rgba(251,191,36,.10);border:1px solid rgba(251,191,36,.65);box-shadow:0 0 0 3px rgba(251,191,36,.08),0 6px 24px rgba(251,191,36,.12)"><h3 style="color:#fbbf24">&#9888; Stok kosong tercatat</h3><div class="sub" style="color:#fde68a">Produk ini tidak ikut dikirim dan tersimpan permanen di sistem dan tetap bisa dilihat di halaman ini.</div><div class="tablewrap scroll" style="margin-top:8px"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Kurang</th></tr></thead><tbody>${PK.short.map((s) => { const it = PK.items.find((i) => i.key === String(s.sku).toUpperCase()); return `<tr><td>${esc(s.sku)}</td><td>${esc(it?.name || "")}</td><td class="num"><b style="background:#dc2626;color:#fff;padding:2px 10px;border-radius:999px">${fmtNum(s.qty_short)}</b></td></tr>`; }).join("")}</tbody></table></div></div>` : ""}
+  ${!open && PK.short.length ? `<div class="pk-card pk-warn"><h3>&#9888; Stok kosong tercatat</h3><div class="sub">Produk ini tidak ikut dikirim dan tersimpan permanen di sistem dan tetap bisa dilihat di halaman ini.</div><div class="tablewrap scroll" style="margin-top:8px"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Kurang</th></tr></thead><tbody>${PK.short.map((s) => { const it = PK.items.find((i) => i.key === String(s.sku).toUpperCase()); return `<tr><td>${esc(s.sku)}</td><td>${esc(it?.name || "")}</td><td class="num"><b class="pk-badge-bad">${fmtNum(s.qty_short)}</b></td></tr>`; }).join("")}</tbody></table></div></div>` : ""}
   <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button>${can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${PK.sess.id}" data-no="${esc(PK.no)}">Batalkan packing</button>` : ""}` : `${can("pack.print") ? `<button class="pk-btn pri pk-printbtn" data-pk="print">🖨 Cetak surat jalan</button>` : ""}<button class="pk-btn" data-pk="reopen">Buka kembali packing</button>${can("pack.print") ? `<div class="sub pk-webnote">Packing selesai. Cetak surat jalan dilakukan dari versi web (komputer).</div>` : ""}`}</div>
   ${PK.confirming ? pkConfirmModal(c) : ""}`;
   pkRefresh();
