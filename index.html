@@ -1359,25 +1359,38 @@ async function pkReopen() {
   await sb.from("pack_short").delete().eq("session_id", PK.sess.id);
   PK.sess = upd.data; PK.short = []; pkPaint();
 }
+const SLIP_FROM_NOTE = { "OFFLINE ALLOCATION WAREHOUSE": "Gudang Malatek" };
+const slipNote = (n) => SLIP_FROM_NOTE[String(n || "").trim().toUpperCase()] || "";
 function pkSlipHtml() {
   const c = pkCalc(), now = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "long", timeStyle: "short" });
   const rt = pkRoute();
   const boxHtml = c.boxes.map((b) => `<div class="bx"><h4>BOX #${b.no} <span>${fmtNum(b.total)} pcs</span></h4><table><thead><tr><th>SKU</th><th>Produk</th><th class="n">Qty</th></tr></thead><tbody>${b.lines.map((l) => `<tr><td>${esc(l.it?.sku || "")}</td><td>${esc(l.it?.name || "")}</td><td class="n">${fmtNum(l.qty)}</td></tr>`).join("")}</tbody></table></div>`).join("");
   return `<!doctype html><html><head><meta charset="utf-8"><title>Surat Jalan ${esc(PK.no)}</title><style>
-  *{box-sizing:border-box}body{font:12px/1.4 Arial,Helvetica,sans-serif;color:#111;margin:18px}
-  h1{font-size:20px;margin:0}h3{font-size:14px;margin:16px 0 6px}h4{font-size:13px;margin:0 0 4px;display:flex;justify-content:space-between;background:#eee;padding:5px 8px}
-  .top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:10px}
-  .meta td{padding:1px 10px 1px 0}.sum{display:flex;gap:18px;margin:8px 0}.sum div{border:1px solid #111;padding:6px 14px;text-align:center}.sum b{display:block;font-size:18px}
-  table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:4px 6px;text-align:left}th{background:#f3f3f3}.n{text-align:right}
-  .bx{break-inside:avoid;margin-bottom:12px}.sign{display:flex;gap:30px;margin-top:34px}.sign div{flex:1;text-align:center;border-top:1px solid #111;padding-top:4px}
+  *{box-sizing:border-box}body{font:12px/1.45 Arial,Helvetica,sans-serif;color:#111;margin:0}
+  .hd{display:flex;justify-content:space-between;align-items:stretch;gap:16px;border-bottom:3px solid #111;padding-bottom:12px}
+  .hd .ttl{font-size:26px;font-weight:800;letter-spacing:.04em;line-height:1.1}.hd .sub{font-size:12px;color:#555;margin-top:4px;letter-spacing:.02em}
+  .doc{border:2px solid #111;border-radius:6px;padding:8px 14px;text-align:right;min-width:250px}
+  .lbl{font-size:9.5px;font-weight:700;letter-spacing:.1em;color:#666;text-transform:uppercase}
+  .doc .no{font-size:15px;font-weight:800;margin:2px 0 3px;word-break:break-all}.doc .dt{font-size:10.5px;color:#444}
+  .route{display:flex;align-items:stretch;gap:10px;margin:14px 0 10px}
+  .pt{flex:1;border:1px solid #999;border-radius:6px;padding:9px 12px;background:#fafafa}.pt .nm{font-size:15px;font-weight:800;margin:3px 0 2px}.pt .ad{font-size:11px;color:#444}
+  .pt .mk{font-size:24px;font-weight:800;line-height:1.15;margin-top:4px;letter-spacing:.01em}
+  .arr{align-self:center;font-size:24px;font-weight:700;color:#111}
+  .stats{display:flex;gap:10px;margin-bottom:14px}.stats>div{flex:1;border:1px solid #999;border-radius:6px;padding:7px 12px}.stats b{display:block;font-size:20px;line-height:1.2}.stats .tx{font-size:13px;font-weight:700;line-height:1.5}
+  table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:4px 7px;text-align:left}th{background:#f1f1f1;font-size:11px}.n{text-align:right}
+  h4{font-size:13px;margin:0;display:flex;justify-content:space-between;background:#222;color:#fff;padding:5px 9px;border-radius:4px 4px 0 0}
+  .bx{break-inside:avoid;margin-bottom:12px}
+  .sign{display:flex;gap:14px;margin-top:22px;break-inside:avoid}.sg{flex:1;border:1px solid #666;border-radius:6px;overflow:hidden;display:flex;flex-direction:column;height:46mm}
+  .sg .t{background:#f1f1f1;font-weight:700;text-align:center;padding:6px;border-bottom:1px solid #666;font-size:12px}.sg .sp{flex:1}
+  .sg .ln{margin:0 14px 7px;border-bottom:1px dotted #555;font-size:10.5px;color:#555;padding-bottom:2px}
   @page{size:A4 portrait;margin:10mm}@media print{body{margin:0}}</style></head><body>
-  <div class="top"><div><h1>SURAT JALAN TRANSFER</h1><div>No. STTB: <b>${esc(PK.no)}</b></div></div><div style="text-align:right">Dicetak: ${esc(now)}</div></div>
-  <table class="meta" style="width:auto;border:0"><tr><td style="border:0">Gudang asal</td><td style="border:0">: <b>${esc(rt.from)}</b></td></tr>
-  <tr><td style="border:0">Store tujuan</td><td style="border:0">: <b>${esc(rt.to)}</b></td></tr>${rt.addr ? `<tr><td style="border:0">Alamat tujuan</td><td style="border:0">: ${esc(rt.addr)}</td></tr>` : ""}
-  <tr><td style="border:0">Dipacking oleh</td><td style="border:0">: ${esc(PK.sess?.confirmed_by || PK.sess?.created_by || "-")}</td></tr></table>
-  <div class="sum"><div><b>${fmtNum(c.boxes.length)}</b>Total box</div><div><b>${fmtNum(c.totScan)}</b>Total pcs dikirim</div></div>
+  <div class="hd"><div><div class="ttl">SURAT JALAN</div><div class="sub">Transfer antar gudang / store</div></div>
+    <div class="doc"><div class="lbl">No. STTB</div><div class="no">${esc(PK.no)}</div><div class="dt">Dicetak ${esc(now)} WIB</div></div></div>
+  <div class="route"><div class="pt"><div class="lbl">Gudang asal</div><div class="nm">${esc(rt.from)}</div>${slipNote(rt.from) ? `<div class="mk">${esc(slipNote(rt.from))}</div>` : ""}</div><div class="arr">&rarr;</div>
+    <div class="pt"><div class="lbl">Store tujuan</div><div class="nm">${esc(rt.to)}</div>${rt.addr ? `<div class="ad">${esc(rt.addr)}</div>` : ""}</div></div>
+  <div class="stats"><div><div class="lbl">Total box</div><b>${fmtNum(c.boxes.length)}</b></div><div><div class="lbl">Total pcs dikirim</div><b>${fmtNum(c.totScan)}</b></div><div style="flex:1.4"><div class="lbl">Dipacking oleh</div><div class="tx">${esc(PK.sess?.confirmed_by || PK.sess?.created_by || "-")}</div></div></div>
   ${boxHtml}
-  <div class="sign"><div>Pengirim</div><div>Kurir</div><div>Penerima</div></div></body></html>`;
+  <div class="sign">${["Pengirim", "Kurir", "Penerima"].map((r) => `<div class="sg"><div class="t">${r}</div><div class="sp"></div><div class="ln">Nama</div><div class="ln">Tanggal / jam</div></div>`).join("")}</div></body></html>`;
 }
 function pkPrint() {
   const html = pkSlipHtml();
