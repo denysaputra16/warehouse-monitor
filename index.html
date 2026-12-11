@@ -443,6 +443,7 @@
   .ac-msg { font-size:12.5px; min-height:18px; margin:2px 2px 4px; color:#4ade80; } .ac-msg.err { color:#f87171; }
   .ac-t { width:100%; border-collapse:collapse; font-size:13px; } .ac-t th, .ac-t td { padding:3px 8px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap; } .ac-t th { font-size:11px; color:var(--mute); font-weight:600; text-transform:none; letter-spacing:0; padding:4px 5px; } .ac-t td { padding:3px 5px; } .ac-t .ac-em { max-width:230px; overflow:hidden; text-overflow:ellipsis; } .ac-t { table-layout:auto; }
   .ac-t .ac-c { text-align:center; } .ac-t tbody tr:hover { background:rgba(255,255,255,.05); } .ac-t input[type=checkbox] { width:16px; height:16px; cursor:pointer; } .ac-t .ac-role { height:26px; font-size:12.5px; }
+  .ac-m th.ac-g { border-bottom:1px solid var(--line); border-left:1px solid var(--line); color:inherit; font-size:11.5px; } .ac-m thead th { white-space:normal; line-height:1.15; min-width:50px; vertical-align:bottom; } .ac-m thead th.ac-em { min-width:200px; } .ac-m td.ac-em, .ac-m th.ac-em { position:sticky; left:0; background:var(--bg,#0f172a); z-index:1; } .ac-wrap { overflow-x:auto; }
   .ac-x { background:none; border:0; color:#f87171; cursor:pointer; font-size:14px; padding:2px 6px; border-radius:6px; } .ac-x:hover { background:#dc262633; }  .ac-del { background:#dc262622; border-color:#dc2626; color:#fca5a5; }
   /* mobile */
   #mnav { display:none; }
@@ -620,9 +621,10 @@ const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="cur
 const NAV = [["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["bin", "Bin Location & Kapasitas", "bin"], ["productivity", "Productivity", "prod"], ["userperf", "User Performance", "users"], ["tools", "Tools", "tool"], ["access", "Manajemen Akses", "users"]];
 const MENU_KEYS = NAV.filter((n) => n[0] !== "access").map((n) => n[0]);
 const isMob = () => matchMedia("(max-width:700px)").matches;
-function navOk(id) { if (isMob() && id !== "tools") return false; if (id === "access") return S.role === "admin"; return S.role === "admin" || !Array.isArray(S.menus) || S.menus.includes(id); }
+const can = (p) => Array.isArray(S.perms) && S.perms.includes(p);
+function navOk(id) { if (isMob() && id !== "tools" && id !== "access") return false; if (id === "access") return can("access.manage"); return can("menu." + id); }
 const navList = () => NAV.filter((n) => navOk(n[0]));
-const S = { pkind: "marketplace", pstep: 1, osub: "ship", fpg: 1, wh: "", whs: [], sq: "", sk: "cust", spg: 1, page: "outbound", per: "day", from: "", to: "", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "" };
+const S = { pkind: "marketplace", pstep: 1, osub: "ship", fpg: 1, wh: "", whs: [], sq: "", sk: "cust", spg: 1, page: "outbound", per: "day", from: "", to: "", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "", perms: [] };
 
 // ---------- tanggal (WIB) ----------
 const wibToday = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });   // YYYY-MM-DD
@@ -1446,7 +1448,7 @@ async function pkConfirm() {
   pkCam(false); pkPaint();
 }
 async function pkCancel(id, no) {
-  if (S.role !== "admin") return;
+  if (!can("pack.cancel")) return;
   if (!confirm(`Batalkan packing ${no}?\n\nSesi dan semua scan box-nya akan DIHAPUS permanen dan tidak bisa dikembalikan.`)) return;
   const a = await sb.from("pack_scans").delete().eq("session_id", id);
   const b = await sb.from("pack_short").delete().eq("session_id", id);
@@ -1496,7 +1498,7 @@ function pkSlipHtml() {
   <div class="sign">${["Pengirim", "Kurir", "Penerima"].map((r) => `<div class="sg"><div class="t">${r}</div><div class="sp"></div><div class="ln">Nama</div><div class="ln">Tanggal / jam</div></div>`).join("")}</div></body></html>`;
 }
 async function pkPrint() {
-  if (isMob()) return;
+  if (isMob() || !can("pack.print")) return;
   if (!pkHasInv(PK.doc)) {
     try { const d = await pkFetchDoc(PK.no, true); if (d && d.detail) PK.doc = d; } catch (_) { /* pakai data tersimpan */ }
     PK.loading = ""; pkPaint();
@@ -1563,7 +1565,7 @@ async function pkRecent() {
 function pkRecentHtml() {
   if (PK.recent == null) return `<div class="sub">Memuat riwayat…</div>`;
   if (!PK.recent.length) return `<div class="sub">Belum ada sesi packing.</div>`;
-  return PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span><small>${esc((r.confirmed_at || r.created_at || "").slice(0, 10))} · ${esc((r.created_by || "").split("@")[0])}</small></button>${r.status !== "confirmed" && S.role === "admin" ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("");
+  return PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span><small>${esc((r.confirmed_at || r.created_at || "").slice(0, 10))} · ${esc((r.created_by || "").split("@")[0])}</small></button>${r.status !== "confirmed" && can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("");
 }
 function pkPaint() {
   const root = document.getElementById("pk-root"); if (!root) return;
@@ -1588,7 +1590,7 @@ function pkPaint() {
   <div class="pk-card"><h3>Daftar produk STTB</h3><div id="pk-items">${pkItemsHtml(c)}</div></div>
   <div class="pk-card"><h3>Isi box</h3><div id="pk-boxes">${pkBoxesHtml(c)}</div></div>
   ${!open && PK.short.length ? `<div class="pk-card" style="background:rgba(251,191,36,.10);border:1px solid rgba(251,191,36,.65);box-shadow:0 0 0 3px rgba(251,191,36,.08),0 6px 24px rgba(251,191,36,.12)"><h3 style="color:#fbbf24">&#9888; Stok kosong tercatat</h3><div class="sub" style="color:#fde68a">Produk ini tidak ikut dikirim dan tersimpan permanen di sistem dan tetap bisa dilihat di halaman ini.</div><div class="tablewrap scroll" style="margin-top:8px"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Kurang</th></tr></thead><tbody>${PK.short.map((s) => { const it = PK.items.find((i) => i.key === String(s.sku).toUpperCase()); return `<tr><td>${esc(s.sku)}</td><td>${esc(it?.name || "")}</td><td class="num"><b style="background:#dc2626;color:#fff;padding:2px 10px;border-radius:999px">${fmtNum(s.qty_short)}</b></td></tr>`; }).join("")}</tbody></table></div></div>` : ""}
-  <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button>${S.role === "admin" ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${PK.sess.id}" data-no="${esc(PK.no)}">Batalkan packing</button>` : ""}` : `<button class="pk-btn pri pk-printbtn" data-pk="print">🖨 Cetak surat jalan</button><button class="pk-btn" data-pk="reopen">Buka kembali packing</button><div class="sub pk-webnote">Packing selesai. Cetak surat jalan dilakukan dari versi web (komputer).</div>`}</div>
+  <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button>${can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${PK.sess.id}" data-no="${esc(PK.no)}">Batalkan packing</button>` : ""}` : `${can("pack.print") ? `<button class="pk-btn pri pk-printbtn" data-pk="print">🖨 Cetak surat jalan</button>` : ""}<button class="pk-btn" data-pk="reopen">Buka kembali packing</button>${can("pack.print") ? `<div class="sub pk-webnote">Packing selesai. Cetak surat jalan dilakukan dari versi web (komputer).</div>` : ""}`}</div>
   ${PK.confirming ? pkConfirmModal(c) : ""}`;
   pkRefresh();
   if (open) { const s = document.getElementById("pk-scan"); if (s && !PK.confirming) s.focus(); }
@@ -1614,7 +1616,8 @@ const ccFin = (l) => (l.recount_qty != null ? Number(l.recount_qty) : l.count_qt
 const ccLStat = (l) => { const f = ccFin(l); if (f == null) return "no"; const s = Number(l.sys_qty); return f === s ? "ok" : f < s ? "short" : "over"; };
 const ccSgn = (v) => (v > 0 ? "+" : "") + fmtNum(v);
 const ccToday = () => { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); };
-const ccIsAdmin = () => S.role === "admin";
+const ccIsAdmin = () => can("cc.delete");
+const ccAny = () => can("cc.count") || can("cc.sessions") || can("cc.create");
 const ccNatural = (a, b) => String(a).localeCompare(String(b), "en", { numeric: true });
 async function ccRpc(fn, args) { const { data, error } = await sb.rpc(fn, args || {}); if (error) throw new Error(error.message); return data; }
 function ccToast(t, err) {
@@ -1622,15 +1625,14 @@ function ccToast(t, err) {
   el.textContent = t; el.className = err ? "err" : ""; el.hidden = false; clearTimeout(ccToast.t); ccToast.t = setTimeout(() => (el.hidden = true), err ? 6500 : 3200);
 }
 function ccTabs() {
-  if (S.role === "admin") return [["buat", "Buat lembar"], ["sesi", "Sesi & riwayat"], ["tugas", "Tugas hitung"]];
-  if (S.role === "supervisor") return [["sesi", "Sesi & verifikasi"], ["tugas", "Tugas hitung"]];
-  return [["tugas", "Tugas hitung"]];
+  const t = []; if (can("cc.create")) t.push(["buat", "Buat lembar"]); if (can("cc.sessions")) t.push(["sesi", can("cc.review") || can("cc.approve") ? "Sesi & verifikasi" : "Sesi & riwayat"]); if (can("cc.count")) t.push(["tugas", "Tugas hitung"]);
+  return t;
 }
 async function ccLoadUsers() {
-  if (!ccIsAdmin()) { CC.users = []; return; }
-  const { data } = await sb.from("app_users").select("email,role").order("email"); CC.users = data || [];
+  if (!(can("cc.assign") || can("cc.create"))) { CC.users = []; return; }
+  try { CC.users = (await ccRpc("cc_people")) || []; } catch (_) { CC.users = []; }
 }
-const ccUserOpts = (sel, blank) => `<option value="">${blank}</option>` + (CC.users || []).map((u) => `<option value="${esc(u.email)}"${u.email === sel ? " selected" : ""}>${esc(ccName(u.email))} · ${esc({ admin: "Admin", supervisor: "Checker", viewer: "Petugas" }[u.role] || u.role)}</option>`).join("");
+const ccUserOpts = (sel, blank, kind) => `<option value="">${blank}</option>` + (CC.users || []).filter((u) => kind === "review" ? u.review : kind === "count" ? u.count : true).map((u) => `<option value="${esc(u.email)}"${u.email === sel ? " selected" : ""}>${esc(ccName(u.email))}${u.review ? " · checker" : ""}</option>`).join("");
 function ccStopPoll() { clearInterval(CC.poll); CC.poll = 0; }
 async function ccPaint() {
   const root = $("cc-root"); if (!root) return;
@@ -1679,7 +1681,7 @@ async function ccBuat() {
       <label>Urutan pilih<select id="cc-pick" class="ac-role"><option value="loc">Urut lokasi bin</option><option value="rnd">Acak harian</option></select></label>
       <label>Tanggal hitung<input id="cc-date" class="ac-in" type="date" value="${ccToday()}"></label>
       <label>Cari SKU / nama / bin<input id="cc-q" class="ac-in" type="search" placeholder="opsional"></label>
-      <label>Checker<select id="cc-chk" class="ac-role">${(CC.users || []).filter((u) => u.role !== "viewer").map((u) => `<option value="${esc(u.email)}">${esc(ccName(u.email))}</option>`).join("")}<option value="">Belum ditentukan</option></select></label>
+      <label>Checker<select id="cc-chk" class="ac-role">${(CC.users || []).filter((u) => u.review).map((u) => `<option value="${esc(u.email)}">${esc(ccName(u.email))}</option>`).join("")}<option value="">Belum ditentukan</option></select></label>
     </div>
     <div class="pk-row" style="margin:6px 0"><label class="pk-lbl">Qty sistem di HP petugas</label>
       <label class="ac-chk"><input type="radio" name="cc-sys" value="0" checked> Kosong (blind count)</label><label class="ac-chk"><input type="radio" name="cc-sys" value="1"> Tampilkan qty sistem</label></div>
@@ -1753,35 +1755,35 @@ async function ccDetail(first) {
   else ccDetailRender(false);
 }
 function ccDetailRender(full) {
-  const { s, lines: L } = CC.D, r = S.role, mgr = r === "admin", me = (S.email || "").toLowerCase(), myChk = r === "supervisor" && (!s.checker || s.checker === me);
+  const { s, lines: L } = CC.D, me = (S.email || "").toLowerCase(), appr = can("cc.approve"), rev = can("cc.review") || appr, chkOk = appr || !s.checker || s.checker === me, asg = can("cc.assign");
   const done = L.filter((l) => ccFin(l) != null), diff = done.filter((l) => ccLStat(l) !== "ok"), short = diff.filter((l) => ccLStat(l) === "short").length;
   const net = done.reduce((a, l) => a + ccFin(l) - Number(l.sys_qty), 0), abs = done.reduce((a, l) => a + Math.abs(ccFin(l) - Number(l.sys_qty)), 0), ver = L.filter((l) => l.verified).length;
   const A = [];
-  if (s.status === "counting" && (mgr || myChk)) A.push(["review", "Kirim ke review", "pri"]);
-  if (s.status === "review" && mgr) { A.push(["approved", "Setujui hasil hitung", "pri"]); A.push(["counting", "Buka lagi untuk dihitung", ""]); }
-  if ((s.status === "counting" || s.status === "review") && mgr) A.push(["cancelled", "Batalkan sesi", "pk-cancel"]);
-  const canRe = (mgr || myChk) && (s.status === "counting" || s.status === "review"), canAssign = mgr && s.status === "counting";
+  if (s.status === "counting" && rev && chkOk) A.push(["review", "Kirim ke review", "pri"]);
+  if (s.status === "review" && appr) { A.push(["approved", "Setujui hasil hitung", "pri"]); A.push(["counting", "Buka lagi untuk dihitung", ""]); }
+  if ((s.status === "counting" || s.status === "review") && appr) A.push(["cancelled", "Batalkan sesi", "pk-cancel"]);
+  const canRe = rev && chkOk && (s.status === "counting" || s.status === "review"), canAssign = asg && s.status === "counting";
   const meta = [["Tanggal", ccDate(s.count_date)], ["Gudang", s.location_name || "–"], ["Kriteria", s.criteria || "–"], ["Dibuat", ccName(s.created_by) + " · " + ccTime(s.created_at)], ["Checker", ccName(s.checker)], ["Qty sistem di HP", s.show_sys ? "Ditampilkan" : "Kosong (blind)"]];
   if (s.approved_by) meta.push(["Disetujui", ccName(s.approved_by) + " · " + ccTime(s.approved_at)]);
   const areas = {}; for (const l of L) { const a = l.area || ""; (areas[a] = areas[a] || { n: 0, d: 0, u: {} }); areas[a].n++; if (l.count_qty != null) areas[a].d++; if (l.finished_at) areas[a].f = (areas[a].f || 0) + 1; areas[a].u[l.assigned_to || ""] = 1; }
-  const assign = mgr ? `<div class="pk-card"><div class="pk-row"><b>Penugasan per area</b><span class="pk-sp"></span><span class="sub">Semua area ke:</span><select id="cc-allu" class="ac-role" ${canAssign ? "" : "disabled"}>${ccUserOpts("", "Pilih petugas")}</select><button class="pk-btn" data-cc="allapply" ${canAssign ? "" : "disabled"}>Terapkan</button><span class="sub">Checker:</span><select id="cc-dchk" class="ac-role" ${s.status === "counting" || s.status === "review" ? "" : "disabled"}>${ccUserOpts(s.checker || "", "Belum ditentukan")}</select></div>
-    <div class="tablewrap" style="margin-top:6px"><table class="ac-t"><thead><tr><th>Area</th><th class="num">Baris</th><th class="num">Dihitung</th><th class="num">Dikonfirmasi</th><th>Petugas hitung</th></tr></thead><tbody>${Object.keys(areas).sort(ccNatural).map((a) => { const x = areas[a], ks = Object.keys(x.u), one = ks.length === 1 ? ks[0] : null; return `<tr data-area="${esc(a)}"><td><b>${esc(a || "(tanpa area)")}</b></td><td class="num">${fmtNum(x.n)}</td><td class="num">${fmtNum(x.d)}</td><td class="num">${x.f === x.n ? "✔ selesai" : fmtNum(x.f || 0) + "/" + fmtNum(x.n)}</td><td>${canAssign ? `<select class="ac-role cc-asel">${one === null ? '<option value="__" selected>Campuran</option>' : ""}${ccUserOpts(one || "", "Belum ditugaskan")}</select>` : esc(one === null ? "Campuran" : ccName(one))}</td></tr>`; }).join("")}</tbody></table></div></div>` : "";
+  const assign = asg ? `<div class="pk-card"><div class="pk-row"><b>Penugasan per area</b><span class="pk-sp"></span><span class="sub">Semua area ke:</span><select id="cc-allu" class="ac-role" ${canAssign ? "" : "disabled"}>${ccUserOpts("", "Pilih petugas", "count")}</select><button class="pk-btn" data-cc="allapply" ${canAssign ? "" : "disabled"}>Terapkan</button><span class="sub">Checker:</span><select id="cc-dchk" class="ac-role" ${s.status === "counting" || s.status === "review" ? "" : "disabled"}>${ccUserOpts(s.checker || "", "Belum ditentukan", "review")}</select></div>
+    <div class="tablewrap" style="margin-top:6px"><table class="ac-t"><thead><tr><th>Area</th><th class="num">Baris</th><th class="num">Dihitung</th><th class="num">Dikonfirmasi</th><th>Petugas hitung</th></tr></thead><tbody>${Object.keys(areas).sort(ccNatural).map((a) => { const x = areas[a], ks = Object.keys(x.u), one = ks.length === 1 ? ks[0] : null; return `<tr data-area="${esc(a)}"><td><b>${esc(a || "(tanpa area)")}</b></td><td class="num">${fmtNum(x.n)}</td><td class="num">${fmtNum(x.d)}</td><td class="num">${x.f === x.n ? "✔ selesai" : fmtNum(x.f || 0) + "/" + fmtNum(x.n)}</td><td>${canAssign ? `<select class="ac-role cc-asel">${one === null ? '<option value="__" selected>Campuran</option>' : ""}${ccUserOpts(one || "", "Belum ditugaskan", "count")}</select>` : esc(one === null ? "Campuran" : ccName(one))}</td></tr>`; }).join("")}</tbody></table></div></div>` : "";
   const head = `<div class="pk-card"><div class="pk-row"><button class="pk-btn" data-cc="back">← Daftar sesi</button><b style="font-size:16px">${esc(s.doc_no)}</b>${ccChip(s.status)}<span class="pk-sp"></span>${A.map((a) => `<button class="pk-btn ${a[2]}" data-cc="st" data-to="${a[0]}">${a[1]}</button>`).join("")}<button class="pk-btn" data-cc="csv">⬇ CSV</button><button class="pk-btn cc-webonly" data-cc="print">🖨 Cetak</button></div>
     <div class="cc-meta">${meta.map((m) => `<span><i>${esc(m[0])}</i> ${esc(m[1])}</span>`).join("")}</div>
     <div class="cc-kpi"><div><b>${fmtNum(done.length)}/${fmtNum(L.length)}</b>baris dihitung</div><div><b>${done.length ? ((done.length - diff.length) / done.length * 100).toFixed(1).replace(".", ",") + "%" : "–"}</b>akurasi</div><div><b>${fmtNum(ver)}</b>terverifikasi</div><div><b>${fmtNum(short)}</b>kurang</div><div><b>${fmtNum(diff.length - short)}</b>lebih</div><div><b>${ccSgn(net)}</b>selisih unit (abs ${fmtNum(abs)})</div></div>
     ${["approved", "cancelled"].includes(s.status) ? `<div class="sub">🔒 Sesi final (${esc(CC_STAT[s.status])}). Tidak dapat diubah lagi.</div>` : ""}</div>`;
   const linesCard = `<div class="pk-card" id="cc-dlines"><div class="pk-row"><b>Hasil per baris</b><div class="cc-seg" id="cc-dview">${[["all", "Semua"], ["todo", "Belum dihitung"], ["diff", "Selisih"], ["unver", "Belum verifikasi"]].map(([k, v]) => `<button data-cc="view" data-v="${k}" class="${CC.D.view === k ? "on" : ""}">${v}</button>`).join("")}</div><input id="cc-dq" class="ac-in" type="search" placeholder="Cari bin / SKU" value="${esc(CC.D.q)}"><button class="pk-btn" data-cc="dcam">📷</button><span class="pk-sp"></span>${canRe ? `<button class="pk-btn" data-cc="verify">Verifikasi semua yang cocok</button>` : ""}</div><div id="cc-dtable"></div></div>`;
-  const aud = mgr ? `<details class="pk-card" id="cc-aud"><summary><b>Aktivitas terakhir</b> <span class="sub" id="cc-audn"></span></summary><ul class="cc-audl" id="cc-audl"></ul></details>` : "";
+  const aud = appr ? `<details class="pk-card" id="cc-aud"><summary><b>Aktivitas terakhir</b> <span class="sub" id="cc-audn"></span></summary><ul class="cc-audl" id="cc-audl"></ul></details>` : "";
   if (full) { $("cc-page").innerHTML = `<div id="cc-dhead"></div><div id="cc-dassign"></div>${linesCard}${aud}`; }
   $("cc-dhead").innerHTML = head;
   const keepA = document.activeElement && document.activeElement.closest && document.activeElement.closest("#cc-dassign");
   if (!keepA) $("cc-dassign").innerHTML = assign;
   ccDLines(canRe);
-  if (mgr) ccAudit();
+  if (appr) ccAudit();
 }
 function ccDLines(canRe) {
   const { s, lines, view, q } = CC.D, PER = 100, ql = q.trim().toLowerCase(), me = (S.email || "").toLowerCase();
-  if (canRe === undefined) canRe = (S.role === "admin" || (S.role === "supervisor" && (!s.checker || s.checker === me))) && (s.status === "counting" || s.status === "review");
+  if (canRe === undefined) canRe = (can("cc.approve") || (can("cc.review") && (!s.checker || s.checker === me))) && (s.status === "counting" || s.status === "review");
   const V = lines.filter((l) => { const st = ccLStat(l); return (view === "all" || (view === "todo" && st === "no") || (view === "diff" && (st === "short" || st === "over")) || (view === "unver" && st !== "no" && !l.verified)) && (!ql || (l.bin + " " + l.sku + " " + (l.item_name || "")).toLowerCase().includes(ql)); });
   const pages = Math.max(1, Math.ceil(V.length / PER)); if (CC.D.page >= pages) CC.D.page = pages - 1;
   const sl = V.slice(CC.D.page * PER, CC.D.page * PER + PER);
@@ -1986,10 +1988,12 @@ document.addEventListener("keydown", (e) => {
 });
 
 async function renderTools() {
-  const sub = S.tsub === "cc" ? "cc" : "pk";
+  const subs = []; if (can("pack.scan")) subs.push(["pk", "Packing Transfer STTB"]); if (ccAny()) subs.push(["cc", "Cycle Count"]);
+  if (!subs.length) { $("view").innerHTML = `<div class="err">Akun Anda belum diberi izin fitur apa pun di menu Tools. Hubungi admin.</div>`; return; }
+  const sub = subs.some((s) => s[0] === S.tsub) ? S.tsub : subs[0][0];
   if (sub !== "pk") pkCam(false);
   ccStopPoll();
-  $("view").innerHTML = `<div class="subtabs"><button class="${sub === "pk" ? "on" : ""}" data-tsub="pk">Packing Transfer STTB</button><button class="${sub === "cc" ? "on" : ""}" data-tsub="cc">Cycle Count</button></div>` + (sub === "pk" ? `<div id="pk-root"></div>` : `<div id="cc-root"></div>`);
+  $("view").innerHTML = (subs.length > 1 ? `<div class="subtabs">${subs.map(([k, l]) => `<button class="${sub === k ? "on" : ""}" data-tsub="${k}">${l}</button>`).join("")}</div>` : "") + (sub === "pk" ? `<div id="pk-root"></div>` : `<div id="cc-root"></div>`);
   if (sub === "pk") pkPaint(); else ccPaint();
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-tsub]"); if (!b || S.page !== "tools") return; S.tsub = b.dataset.tsub; renderTools(); });
@@ -2029,31 +2033,41 @@ document.addEventListener("change", (e) => {
   if (t.id === "pk-cap") { PK.cap = Math.max(0, parseInt(t.value, 10) || 0); pkRefresh(); }
 });
 
-// ---------- manajemen akses (admin) ----------
+// ---------- manajemen akses (izin per fitur) ----------
 const MENU_LABEL = Object.fromEntries(NAV.map((n) => [n[0], n[1]]));
-const ROLE_LABEL = { admin: "Admin (semua menu + kelola akses)", supervisor: "Supervisor", viewer: "Viewer" };
-const AC = { rows: null, msg: "" };
-const MENU_SHORT = { outbound: "Outbound", inbound: "Inbound", bin: "Bin", productivity: "Produktivitas", userperf: "User Perf", tools: "Tools" };
-const mShort = (k) => MENU_SHORT[k] || MENU_LABEL[k];
-function menuChecks(sel, uid) {
-  return MENU_KEYS.map((k) => `<label class="ac-chk" title="${esc(MENU_LABEL[k])}"><input type="checkbox" data-ac-menu="${k}" data-uid="${uid}" ${sel.includes(k) ? "checked" : ""}>${esc(mShort(k))}</label>`).join("");
+const PERM_GROUPS = [
+  ["Menu", [["menu.outbound", "Outbound", "Buka menu Analisa Outbound"], ["menu.inbound", "Inbound", "Buka menu Analisa Inbound"], ["menu.bin", "Bin", "Buka menu Bin Location & Kapasitas"], ["menu.productivity", "Produktivitas", "Buka menu Productivity"], ["menu.userperf", "User Perf", "Buka menu User Performance"], ["menu.tools", "Tools", "Buka menu Tools (wajib untuk fitur Packing dan Cycle Count)"]]],
+  ["Packing STTB", [["pack.scan", "Scan", "Scan packing Transfer STTB"], ["pack.print", "Cetak", "Cetak surat jalan (hanya di versi web)"], ["pack.cancel", "Batalkan", "Batalkan / hapus sesi packing yang berjalan"]]],
+  ["Cycle Count", [["cc.count", "Hitung", "Mengerjakan tugas hitung (scan dan isi qty)"], ["cc.sessions", "Lihat sesi", "Melihat daftar dan detail sesi, unduh CSV, cetak"], ["cc.create", "Buat lembar", "Membuat lembar hitung dari stok bin"], ["cc.assign", "Penugasan", "Membagi area ke petugas dan menunjuk checker"], ["cc.review", "Verifikasi", "Recount, verifikasi, dan kirim ke review"], ["cc.approve", "Setujui", "Setujui / buka lagi / batalkan sesi, lihat log aktivitas"], ["cc.delete", "Hapus sesi", "Hapus sesi secara permanen"]]],
+  ["Admin", [["access.manage", "Kelola akses", "Tambah/hapus pengguna dan atur izin di halaman ini"]]]
+];
+const ALL_PERMS = PERM_GROUPS.flatMap((g) => g[1].map((i) => i[0]));
+const PRESETS = [["petugas", "Petugas (packing + hitung)"], ["checker", "Checker (hitung + verifikasi)"], ["lihat", "Lihat analisa saja"], ["penuh", "Akses penuh"], ["kosong", "Kosong (atur manual)"]];
+function presetPerms(k) {
+  if (k === "petugas") return ["menu.tools", "pack.scan", "pack.print", "cc.count"];
+  if (k === "checker") return ["menu.tools", "pack.scan", "pack.print", "cc.count", "cc.sessions", "cc.review"];
+  if (k === "lihat") return ["menu.outbound", "menu.inbound", "menu.bin", "menu.productivity", "menu.userperf"];
+  if (k === "penuh") return ALL_PERMS.slice();
+  return [];
 }
+const AC = { rows: null, msg: "" };
 function accessHtml() {
   const rows = AC.rows || [];
+  const head1 = PERM_GROUPS.map((g) => `<th class="ac-c ac-g" colspan="${g[1].length}">${esc(g[0])}</th>`).join("");
+  const head2 = PERM_GROUPS.map((g) => g[1].map((i) => `<th class="ac-c" title="${esc(i[2])}">${esc(i[1])}</th>`).join("")).join("");
   const body = rows.map((u, i) => {
-    const sel = Array.isArray(u.menus) ? u.menus : MENU_KEYS, adm = u.role === "admin", me = u.email.toLowerCase() === (S.email || "").toLowerCase();
+    const perms = Array.isArray(u.perms) ? u.perms : [], me = u.email.toLowerCase() === (S.email || "").toLowerCase();
     return `<tr data-email="${esc(u.email)}"><td class="ac-em">${esc(u.email)}${me ? ' <span class="pk-tag ok">Anda</span>' : ""}</td>
-      <td><select class="ac-role" data-ac-role="${i}" ${me ? "disabled" : ""}>${[["admin", "Admin"], ["supervisor", "Supervisor"], ["viewer", "Viewer"]].map(([r, l]) => `<option value="${r}" ${u.role === r ? "selected" : ""}>${l}</option>`).join("")}</select></td>
-      ${MENU_KEYS.map((k) => `<td class="ac-c"><input type="checkbox" data-ac-menu="${k}" data-uid="${i}" ${adm || sel.includes(k) ? "checked" : ""} ${adm ? "disabled" : ""}></td>`).join("")}
+      ${PERM_GROUPS.map((g) => g[1].map((it) => `<td class="ac-c"><input type="checkbox" data-ac-perm="${it[0]}" data-uid="${i}" title="${esc(it[2])}" ${perms.includes(it[0]) ? "checked" : ""} ${me && it[0] === "access.manage" ? "disabled" : ""}></td>`).join("")).join("")}
       <td class="ac-c">${me ? "" : `<button class="ac-x" data-ac-del="${i}" title="Hapus pengguna">✕</button>`}</td></tr>`;
   }).join("");
-  return `<div class="ac-add"><input id="ac-email" class="ac-in" type="email" placeholder="email@perusahaan.com"><select id="ac-role" class="ac-role"><option value="viewer">Viewer</option><option value="supervisor">Supervisor</option><option value="admin">Admin</option></select>
-    <span class="ac-menus">${menuChecks(MENU_KEYS, "new")}</span><button class="pk-btn pri ac-addbtn" id="ac-add">+ Tambah</button></div>
+  return `<div class="ac-add"><input id="ac-email" class="ac-in" type="email" placeholder="email@perusahaan.com"><select id="ac-preset" class="ac-role" title="Template izin awal, bisa diubah setelah ditambahkan">${PRESETS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select><button class="pk-btn pri ac-addbtn" id="ac-add">+ Tambah</button></div>
     <div id="ac-msg" class="ac-msg ${AC.msg.startsWith("!") ? "err" : ""}">${esc(AC.msg.replace(/^!/, ""))}</div>
-    <div class="tablewrap"><table class="ac-t"><thead><tr><th>Email (${rows.length})</th><th>Role</th>${MENU_KEYS.map((k) => `<th class="ac-c" title="${esc(MENU_LABEL[k])}">${esc(mShort(k))}</th>`).join("")}<th></th></tr></thead><tbody>${body}</tbody></table></div>
-    <div class="sub" style="margin:6px 2px">Centang langsung tersimpan otomatis. Admin selalu punya akses ke semua menu.</div>`;
-}async function accessLoad() {
-  const { data, error } = await sb.from("app_users").select("email,role,menus").order("email");
+    <div class="tablewrap ac-wrap"><table class="ac-t ac-m"><thead><tr><th rowspan="2" class="ac-em">Email (${rows.length})</th>${head1}<th rowspan="2"></th></tr><tr>${head2}</tr></thead><tbody>${body}</tbody></table></div>
+    <div class="sub" style="margin:6px 2px">Centang langsung tersimpan otomatis. Mengaktifkan izin Packing atau Cycle Count otomatis mengaktifkan menu Tools. Arahkan kursor ke judul kolom untuk melihat artinya.</div>`;
+}
+async function accessLoad() {
+  const { data, error } = await sb.from("app_users").select("email,role,perms").order("email");
   if (error) throw new Error(error.message);
   AC.rows = data || [];
 }
@@ -2061,8 +2075,6 @@ async function renderAccess() {
   $("view").innerHTML = `<div class="subtabs"><button class="on">Manajemen Akses</button></div><div id="ac-root"><div class="pk-card"><span class="pk-spin"></span> Memuat…</div></div>`;
   await accessLoad(); $("ac-root").innerHTML = accessHtml();
 }
-function acChecked(uid, scope) { return [...document.querySelectorAll(`[data-ac-menu][data-uid="${uid}"]`)].filter((c) => c.checked).map((c) => c.dataset.acMenu); }
-function acNorm(arr) { return arr.length === MENU_KEYS.length ? null : arr; }
 async function acDo(fn, okMsg) {
   AC.msg = "";
   try { await fn(); AC.msg = okMsg; } catch (e) { AC.msg = "!" + (e.message || e); }
@@ -2070,12 +2082,11 @@ async function acDo(fn, okMsg) {
 }
 function acFlash(text, err) { AC.msg = (err ? "!" : "") + text; const m = $("ac-msg"); if (m) { m.textContent = text; m.className = "ac-msg" + (err ? " err" : ""); } }
 document.addEventListener("click", (e) => {
-  const b = e.target.closest("#ac-add, [data-ac-del]"); if (!b || S.role !== "admin") return;
+  const b = e.target.closest("#ac-add, [data-ac-del]"); if (!b || !can("access.manage")) return;
   if (b.id === "ac-add") {
-    const em = $("ac-email").value.trim().toLowerCase(), role = $("ac-role").value;
+    const em = $("ac-email").value.trim().toLowerCase(), perms = presetPerms($("ac-preset").value);
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { acFlash("Email tidak valid.", true); return; }
-    const menus = role === "admin" ? null : acNorm(acChecked("new"));
-    return acDo(async () => { const r = await sb.from("app_users").insert({ email: em, role, menus }); if (r.error) throw new Error(r.error.message.includes("duplicate") ? "Email sudah terdaftar." : r.error.message); }, `${em} ditambahkan.`);
+    return acDo(async () => { const r = await sb.from("app_users").insert({ email: em, role: "viewer", perms }); if (r.error) throw new Error(r.error.message.includes("duplicate") ? "Email sudah terdaftar." : r.error.message); }, `${em} ditambahkan. Atur izinnya lebih detail di tabel.`);
   }
   if (b.dataset.acDel != null) {
     const u = AC.rows[+b.dataset.acDel];
@@ -2084,18 +2095,16 @@ document.addEventListener("click", (e) => {
   }
 });
 document.addEventListener("change", async (e) => {
-  if (S.role !== "admin") return;
-  const c = e.target.closest("[data-ac-menu]");
-  if (c && c.dataset.uid !== "new") {
-    const u = AC.rows[+c.dataset.uid], arr = acChecked(c.dataset.uid), val = acNorm(arr);
-    const r = await sb.from("app_users").update({ menus: val }).eq("email", u.email);
-    if (r.error) { c.checked = !c.checked; return acFlash("Gagal menyimpan: " + r.error.message, true); }
-    u.menus = val; return acFlash(`Tersimpan: ${u.email} (${arr.length} menu)`);
-  }
-  const s = e.target.closest("[data-ac-role]"); if (!s) return;
-  const u = AC.rows[+s.dataset.acRole], role = s.value;
-  acDo(async () => { const r = await sb.from("app_users").update({ role, menus: role === "admin" ? null : u.menus }).eq("email", u.email); if (r.error) throw new Error(r.error.message); }, `Role ${u.email} menjadi ${role}.`);
+  const c = e.target.closest("[data-ac-perm]"); if (!c || !can("access.manage")) return;
+  const u = AC.rows[+c.dataset.uid], row = c.closest("tr");
+  if (c.checked && /^(pack|cc)\./.test(c.dataset.acPerm)) { const t = row.querySelector('[data-ac-perm="menu.tools"]'); if (t && !t.checked) t.checked = true; }
+  const arr = ALL_PERMS.filter((k) => { const x = row.querySelector(`[data-ac-perm="${k}"]`); return x && x.checked; });
+  const r = await sb.from("app_users").update({ perms: arr }).eq("email", u.email);
+  if (r.error) { AC.msg = "!Gagal menyimpan: " + r.error.message; await accessLoad(); $("ac-root").innerHTML = accessHtml(); return; }
+  u.perms = arr; if (u.email.toLowerCase() === (S.email || "").toLowerCase()) S.perms = arr;
+  acFlash(`Tersimpan: ${u.email} (${arr.length} izin)`);
 });
+
 // ---------- mobile: bottom tab bar + tabel jadi kartu ----------
 function paintMobNav() {
   let el = document.getElementById("mnav");
@@ -2144,7 +2153,7 @@ async function boot() {
     await sb.auth.signOut(); return;
   }
   S.role = role; S.email = session.user.email;
-  { const { data: me } = await sb.from("app_users").select("menus").ilike("email", S.email).maybeSingle(); S.menus = me && Array.isArray(me.menus) ? me.menus : null; }
+  { const { data: me } = await sb.from("app_users").select("perms").ilike("email", S.email).maybeSingle(); S.perms = me && Array.isArray(me.perms) ? me.perms : []; }
   $("me").textContent = S.email;
   $("login").hidden = true; $("app").hidden = false;
   S.to = wibToday(); S.from = addDays(S.to, -29);
