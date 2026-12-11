@@ -1316,13 +1316,18 @@ function pkCalc() {
 }
 
 // ---- muat STTB ----
-async function pkFetchDoc(no, force) {
+const pkHasInv = (d) => !!(d && d.detail && d.detail.head && d.detail.head.invoice_no);
+async function pkWarm() {
+  const no = PK.no, d = PK.doc; if (!no || pkHasInv(d)) return;
+  try { const nd = await pkFetchDoc(no, true, true); if (nd && nd.detail && PK.no === no) PK.doc = nd; } catch (_) { /* diam */ }
+}
+async function pkFetchDoc(no, force, quiet) {
   if (!force) { const { data: d } = await sb.from("sttb_docs").select("*").eq("order_no", no).maybeSingle(); if (d && d.detail) return d; }
-  PK.loading = "Mengambil data terbaru STTB (termasuk nomor invoice) dari Jubelio…"; pkPaint();
+  if (!quiet) { PK.loading = "Mengambil nomor invoice dari Jubelio…"; pkPaint(); }
   const { data: rid, error } = await sb.rpc("request_sttb", { p_no: no });
   if (error) throw new Error(error.message);
-  for (let i = 0; i < 40; i++) {
-    await pkSleep(1500);
+  for (let i = 0; i < 90; i++) {
+    await pkSleep(i < 12 ? 350 : 1000);
     const { data: r } = await sb.from("sttb_requests").select("status,error,order_id").eq("id", rid).maybeSingle();
     if (r && r.status === "done") { const { data: d } = await sb.from("sttb_docs").select("*").eq("order_id", r.order_id).maybeSingle(); if (d) return d; }
     if (r && r.status === "error") throw new Error(r.error || "Gagal mengambil STTB");
@@ -1366,6 +1371,7 @@ async function pkLoad(raw, force) {
     PK.short = sh.data || [];
     const mx = PK.scans.reduce((n, s) => Math.max(n, s.box_no), 0);
     PK.box = mx || 1; PK.msg = null; PK.confirming = false; PK.loading = "";
+    setTimeout(pkWarm, 0);
   } catch (e) { PK.loading = ""; PK.err = String(e.message || e); }
   pkPaint();
 }
@@ -1438,7 +1444,7 @@ const slipNote = (n) => SLIP_FROM_NOTE[String(n || "").trim().toUpperCase()] || 
 function pkSlipHtml() {
   const c = pkCalc(), now = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "long", timeStyle: "short" });
   const rt = pkRoute();
-  const boxHtml = c.boxes.map((b) => `<div class="bx"><h4>BOX #${b.no} <span>${fmtNum(b.total)} pcs</span></h4><table><thead><tr><th>SKU</th><th>Produk</th><th class="n">Qty</th></tr></thead><tbody>${b.lines.map((l) => `<tr><td>${esc(l.it?.sku || "")}</td><td>${esc(l.it?.name || "")}</td><td class="n">${fmtNum(l.qty)}</td></tr>`).join("")}</tbody></table></div>`).join("");
+  const boxHtml = c.boxes.map((b) => `<div class="bx"><h4>BOX #${b.no} <span>${fmtNum(b.total)} pcs</span></h4><table style="table-layout:fixed;width:100%"><colgroup><col style="width:26%"><col><col style="width:12%"></colgroup><thead><tr><th>SKU</th><th>Produk</th><th class="n">Qty</th></tr></thead><tbody>${b.lines.map((l) => `<tr><td>${esc(l.it?.sku || "")}</td><td>${esc(l.it?.name || "")}</td><td class="n">${fmtNum(l.qty)}</td></tr>`).join("")}</tbody></table></div>`).join("");
   return `<!doctype html><html><head><meta charset="utf-8"><title>Surat Jalan ${esc(PK.no)}</title><style>
   *{box-sizing:border-box}body{font:12px/1.45 Arial,Helvetica,sans-serif;color:#111;margin:0}
   .hd{display:flex;justify-content:space-between;align-items:stretch;gap:16px;border-bottom:3px solid #111;padding-bottom:12px}
@@ -1468,8 +1474,10 @@ function pkSlipHtml() {
 }
 async function pkPrint() {
   if (isMob()) return;
-  try { const d = await pkFetchDoc(PK.no, true); if (d && d.detail) PK.doc = d; } catch (_) { /* pakai data tersimpan */ }
-  PK.loading = ""; pkPaint();
+  if (!pkHasInv(PK.doc)) {
+    try { const d = await pkFetchDoc(PK.no, true); if (d && d.detail) PK.doc = d; } catch (_) { /* pakai data tersimpan */ }
+    PK.loading = ""; pkPaint();
+  }
   const html = pkSlipHtml();
   let f = document.getElementById("pk-frame");
   if (f) f.remove();
