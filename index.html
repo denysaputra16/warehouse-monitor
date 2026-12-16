@@ -2589,7 +2589,8 @@ async function moPdfLines(pdfjs, buf) {
       const c = m[m.length - 1];
       if (c && it.x - (c.x + c.w) < Math.min(c.h, it.h) * 0.15) { c.s += it.s; c.w = it.x + it.w - c.x; } else m.push({ ...it });
     }
-    l.items = m;
+    // tanda kolom wajib "*" di template diabaikan ("Nomor *" -> "Nomor", "Qty*" -> "Qty")
+    l.items = m.map((i) => ({ ...i, s: i.s.replace(/\s*\*+\s*$/, "").trim() })).filter((i) => i.s);
     l.text = l.items.map((i) => i.s).join(" ").replace(/\s+/g, " ").trim();
   });
   return lines;
@@ -2603,9 +2604,21 @@ function moDate(s) {
 }
 const MO_SKU = /\b[A-Z]{2,6}\d{3,6}[A-Z]?\b/;
 function moExtract(lines, fileName) {
+  // teks petunjuk di akhir template diabaikan supaya contoh di dalamnya tidak ikut terbaca
+  const cut = lines.findIndex((l) => /^petunjuk\b/i.test(l.text));
+  if (cut >= 0) lines = lines.slice(0, cut);
   const txt = lines.map((l) => l.text);
+  const has = (re) => txt.some((t) => re.test(t));
   const field = (re) => { for (const t of txt) { const m = t.match(re); if (m && m[1].trim()) return m[1].trim(); } return null; };
-  const after = (re) => { const i = txt.findIndex((t) => re.test(t)); if (i < 0) return null; const same = txt[i].replace(re, "").replace(/^\s*:?\s*/, "").trim(); return same || (txt[i + 1] || "").replace(/^\d+\.\s*/, "").trim() || null; };
+  // "Tujuan :" kosong boleh diisi baris berikutnya (format memo lama), tapi bukan judul bagian atau baris berlabel
+  const after = (re) => {
+    const i = txt.findIndex((t) => re.test(t)); if (i < 0) return null;
+    const same = txt[i].replace(re, "").replace(/^\s*:?\s*/, "").trim(); if (same) return same;
+    const nx = (txt[i + 1] || "").trim();
+    return nx && !/:/.test(nx) && !/^(daftar produk|pengiriman|mengajukan|produk|no\b|sku\b)/i.test(nx) ? nx.replace(/^\d+\.\s*/, "").trim() || null : null;
+  };
+  // label template ada tapi isinya kosong = memang kosong (ditandai wajib di preview), tidak ditebak dari bagian lain
+  const L = { brand: /^brand\s*(\/\s*divisi)?\s*:/i, kirim: /^cara\s*kirim\s*:/i, gudang: /^gudang\s*asal\s*:/i, alamat: /alamat\s*:/i, kategori: /^kategori\s*:/i };
   const memo = {
     memo_no: field(/^nomor\s*:\s*(.+)$/i) || field(/^no\.?\s*memo\s*:\s*(.+)$/i),
     memo_date: moDate(field(/^tanggal\s*:\s*(.+)$/i)),
@@ -2619,31 +2632,32 @@ function moExtract(lines, fileName) {
     postal_code: (field(/kode\s*pos\s*:\s*(.+)$/i) || "").replace(/\D/g, "").slice(0, 5) || null,
     delivery_note: field(/keterangan\s*:\s*(.+)$/i),
     notes: field(/^notes?\s*:\s*(.+)$/i) || field(/^catatan\s*:\s*(.+)$/i),
-    delivery_method: null, warehouse_hint: null, category: "brand_request", items: [],
+    delivery_method: null, warehouse_hint: null, category: null, items: [],
   };
   // alamat boleh menyambung ke baris berikutnya (sampai baris berlabel "x :")
-  const ai = txt.findIndex((t) => /alamat\s*:/i.test(t));
+  const ai = txt.findIndex((t) => L.alamat.test(t));
   if (ai >= 0) {
     const parts = [txt[ai].replace(/^.*?alamat\s*:\s*/i, "")];
     for (let k = ai + 1; k < txt.length && k <= ai + 3 && !/:/.test(txt[k]) && !/^[a-e]\.\s/i.test(txt[k]); k++) parts.push(txt[k]);
     memo.recipient_address = parts.join(" ").trim() || null;
   }
   const all = txt.join("\n");
-  const dm = all.match(/go\s*-?send|gosend|lalamove|grab\s*express|paxel|jne|j&t|sicepat|anteraja|diambil|ambil sendiri/i);
-  memo.delivery_method = field(/^cara\s*kirim\s*:\s*(.+)$/i) || (dm ? dm[0].replace(/\s+/g, " ") : null);
-  const wh = (memo.notes || all).match(/(?:pengambilan|ambil|diambil)\s+dari\s+gudang\s+([^,.\n]+)/i) || all.match(/\bgudang\s+([a-z][\w ]{2,30}?)(?:[,.\n]|$)/i);
-  memo.warehouse_hint = field(/^gudang\s*asal\s*:\s*(.+)$/i) || (wh ? wh[1].trim() : null);
-  // tujuan kirim tanpa alamat lengkap: "... ke Kantor WE" atau "Store Muhajir"
-  if (!memo.recipient_address) {
+  if (has(L.kirim)) memo.delivery_method = field(/^cara\s*kirim\s*:\s*(.+)$/i);
+  else { const dm = all.match(/go\s*-?send|gosend|lalamove|grab\s*express|paxel|jne|j&t|sicepat|anteraja|diambil|ambil sendiri/i); memo.delivery_method = dm ? dm[0].replace(/\s+/g, " ") : null; }
+  if (has(L.gudang)) memo.warehouse_hint = field(/^gudang\s*asal\s*:\s*(.+)$/i);
+  else { const wh = (memo.notes || all).match(/(?:pengambilan|ambil|diambil)\s+dari\s+gudang\s+([^,.\n]+)/i) || all.match(/\bgudang\s+([a-z][\w ]{2,30}?)(?:[,.\n]|$)/i); memo.warehouse_hint = wh ? wh[1].trim() : null; }
+  // tujuan kirim tanpa alamat lengkap (memo format lama): "... ke Kantor WE" atau "Store Muhajir"
+  if (!memo.recipient_address && ai < 0) {
     const to = (memo.notes || "").match(/\bke\s+([^,.\n]{3,60})$/i) || [memo.subject, memo.purpose].map((s) => String(s || "").match(/\b((?:store|toko|kantor)\s+[A-Za-z][\w ]{1,40})/i)).find(Boolean);
     if (to) memo.recipient_address = to[1].trim();
   }
-  if (!memo.brand) {
+  if (!memo.brand && !has(L.brand)) {
     const fb = String(fileName || "").match(/\(([^)]+)\)/) || String(fileName || "").match(/^([A-Za-z][A-Za-z ]{1,30}?)\s+-\s/);
     memo.brand = fb ? fb[1].trim() : memo.from_name;
   }
-  const kind = `${field(/^kategori\s*:\s*(.+)$/i) || ""} ${memo.subject || ""} ${memo.purpose || ""}`.toLowerCase();
-  memo.category = /give\s*away/.test(kind) ? "giveaway" : /photo\s*shoot|foto/.test(kind) ? "photoshoot" : /event|pr package/.test(kind) ? "event" : /store|toko/.test(kind) ? "store_need" : "brand_request";
+  const kat = field(/^kategori\s*:\s*(.+)$/i);
+  const kind = (has(L.kategori) ? kat || "" : `${memo.subject || ""} ${memo.purpose || ""}`).toLowerCase();
+  memo.category = !kind.trim() ? null : /give\s*away/.test(kind) ? "giveaway" : /photo\s*shoot|foto/.test(kind) ? "photoshoot" : /event|pr package/.test(kind) ? "event" : /store|toko/.test(kind) ? "store_need" : /brand/.test(kind) || !has(L.kategori) ? "brand_request" : "other";
   // tabel produk: baris yang punya token SKU; qty dari kolom berjudul QTY (bila ada) atau "Npcs"
   // SKU harus berdiri sendiri di satu sel (bukan bagian dari kalimat, mis. teks petunjuk)
   const MO_SKU_CELL = /^[A-Z]{2,6}\d{3,6}[A-Z]?$/;
@@ -2724,9 +2738,17 @@ function moCollect() {
   document.querySelectorAll("[data-mo-qty]").forEach((el) => { const r = MO.rows[+el.dataset.moQty]; if (r) r.qty = Math.max(0, parseInt(el.value, 10) || 0); });
 }
 function moRowsActive() { return MO.rows.filter((r) => !r.removed); }
+const moPickup = () => /ambil/i.test(String((MO.memo && MO.memo.delivery_method) || ""));
+const MO_REQ = [["memo_no", "Nomor memo"], ["brand", "Brand"], ["category", "Kategori"], ["purpose", "Tujuan"], ["delivery_method", "Pengiriman"], ["recipient_name", "Nama penerima"], ["recipient_phone", "No. HP"], ["recipient_address", "Alamat"]];
+function moIsReq(k) { return MO_REQ.some((r) => r[0] === k) && !(k === "recipient_address" && moPickup()); }
+function moMissing() {
+  const m = MO.memo || {};
+  return MO_REQ.filter(([k]) => moIsReq(k) && !String(k === "purpose" ? m.purpose || m.subject || "" : m[k] || "").trim() && !(k === "recipient_address" && /^-+$/.test(String(m[k] || "").trim()))).map((r) => r[1]);
+}
 function moProblems() {
   const p = [], act = moRowsActive();
-  if (!MO.memo || !String(MO.memo.memo_no || "").trim()) p.push("Nomor memo kosong.");
+  // kolom wajib (sama dengan tanda * di template memo): kosong = order tidak bisa dibuat
+  const miss = moMissing(); if (miss.length) p.push(`Kolom wajib kosong: ${miss.join(", ")}.`);
   if (MO.loc == null) p.push("Gudang belum dipilih.");
   if (!MO.cust) p.push("Customer Jubelio belum dipilih.");
   if (!act.length) p.push("Tidak ada produk.");
@@ -2754,7 +2776,8 @@ function moItemsHtml() {
     <tfoot><tr><td colspan="2"><b>Total</b></td><td class="num"><b>${fmtNum(tot)}</b></td><td colspan="3"></td></tr></tfoot></table></div>`;
 }
 function moField(k, label, val, wide) {
-  return `<label style="display:flex;flex-direction:column;gap:3px;${wide ? "grid-column:1/-1" : ""}"><span class="pk-lbl">${label}</span><input id="mo-${k}" class="ac-in" style="height:34px" value="${esc(val ?? "")}"></label>`;
+  const req = moIsReq(k), empty = req && !String(val ?? "").trim();
+  return `<label style="display:flex;flex-direction:column;gap:3px;${wide ? "grid-column:1/-1" : ""}"><span class="pk-lbl">${label}${req ? ' <b style="color:#dc2626">*</b>' : ""}</span><input id="mo-${k}" class="ac-in" style="height:34px${empty ? ";border-color:#dc2626" : ""}" value="${esc(val ?? "")}"${empty ? ' placeholder="wajib diisi"' : ""}></label>`;
 }
 function moHistHtml() {
   if (MO.hist == null) return `<div class="sub">Memuat…</div>`;
@@ -2793,7 +2816,7 @@ function moPaint() {
   <div class="pk-card"><div class="pk-row" style="justify-content:space-between"><div><b style="font-size:16px">${esc(MO.fileName)}</b> <span class="pk-tag wip">Preview, belum dibuat</span><div class="sub">Periksa hasil baca di bawah. Semua kolom bisa dikoreksi.</div></div><button class="pk-btn" data-mo="reset">← Ganti file</button></div>${dup}${err}</div>
   <div class="pk-card"><h3>Data memo</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 14px;margin-top:8px">
     ${moField("memo_no", "Nomor memo", m.memo_no)}${moField("brand", "Brand / divisi", m.brand)}
-    <label style="display:flex;flex-direction:column;gap:3px"><span class="pk-lbl">Kategori</span><select id="mo-category" class="ac-role" style="height:34px">${Object.entries(MO_CAT).map(([k, l]) => `<option value="${k}" ${m.category === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <label style="display:flex;flex-direction:column;gap:3px"><span class="pk-lbl">Kategori <b style="color:#dc2626">*</b></span><select id="mo-category" class="ac-role" style="height:34px${m.category ? "" : ";border-color:#dc2626"}"><option value="">— pilih kategori —</option>${Object.entries(MO_CAT).map(([k, l]) => `<option value="${k}" ${m.category === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
     ${moField("purpose", "Tujuan", m.purpose || m.subject, true)}
     ${moField("recipient_name", "Nama penerima", m.recipient_name)}${moField("recipient_phone", "No. HP penerima", m.recipient_phone)}${moField("delivery_method", "Pengiriman", m.delivery_method)}
     ${moField("recipient_address", "Alamat kirim", m.recipient_address, true)}${moField("postal_code", "Kode pos", m.postal_code)}${moField("delivery_note", "Keterangan kirim", [m.delivery_note, m.notes].filter(Boolean).join(" · "), true)}
@@ -2842,6 +2865,8 @@ document.addEventListener("change", (e) => {
     r.sel = all.find((c) => String(c.item_id) === t.value) || null; r.how = r.sel ? "manual" : ""; moCollect(); return moPaint();
   }
   if (t.dataset && t.dataset.moQty != null) { moCollect(); return moPaint(); }
+  // isian data memo diperiksa ulang (kolom wajib) setiap kali selesai diubah
+  if (/^mo-(memo_no|brand|purpose|recipient_|delivery_|postal_code|category)/.test(t.id || "")) { moCollect(); return moPaint(); }
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "mo-custq") { e.preventDefault(); document.querySelector('[data-mo="cust"]')?.click(); } });
 document.addEventListener("dragover", (e) => { if (e.target.closest && e.target.closest("#mo-drop")) e.preventDefault(); });
