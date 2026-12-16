@@ -1430,7 +1430,7 @@ function pkBeep(ok) {
 function pkRoute() {
   const h = (PK.doc && PK.doc.detail && PK.doc.detail.head) || {};
   const ik = h.invoice_no ? "invoice_no" : Object.keys(h).find((k) => /invoice.*(no|number)$/i.test(k) && h[k]);
-  return { from: h.location_name || PK.doc?.warehouse_name || "-", to: h.shipping_full_name || h.note || "-", addr: h.shipping_address || "", invoice: ik ? String(h[ik]) : "" };
+  return { from: h.location_name || PK.doc?.warehouse_name || "-", to: h.note || h.shipping_full_name || "-", addr: h.shipping_address || "", invoice: ik ? String(h[ik]) : "" };
 }
 // ---- hitung ringkasan dari item + scan ----
 function pkCalc() {
