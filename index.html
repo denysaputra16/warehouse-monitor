@@ -1817,7 +1817,9 @@ function pkSlipHtml() {
   const c = pkCalc(), now = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "long", timeStyle: "short" });
   const rt = pkRoute();
   const pnow = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "") + " WIB";
-  const boxHtml = c.boxes.map((b) => `<div class="bx${b.lines.length <= 14 ? " keep" : ""}"><table style="table-layout:fixed;width:100%"><colgroup><col style="width:26%"><col><col style="width:12%"></colgroup><thead><tr class="bh"><th colspan="3"><span>BOX #${b.no}</span><span>${fmtNum(b.total)} pcs</span></th></tr><tr><th>SKU</th><th>Produk</th><th class="n">Qty</th></tr></thead><tbody>${b.lines.map((l) => `<tr><td>${esc(l.it?.sku || "")}</td><td>${esc(l.it?.name || "")}</td><td class="n">${fmtNum(l.qty)}</td></tr>`).join("")}</tbody></table></div>`).join("");
+  // Halaman disusun oleh skrip di dalam dokumen cetak (mengukur tinggi baris) agar jumlah lembar pasti dan bisa diberi nomor "Lembar x dari y".
+  const data = { now: pnow, user: S.email || "-", no: PK.no, boxes: c.boxes.map((b) => ({ no: b.no, total: fmtNum(b.total), rows: b.lines.map((l) => [l.it?.sku || "", l.it?.name || "", fmtNum(l.qty)]) })) };
+  const json = JSON.stringify(data).replace(/</g, "\\u003c");
   return `<!doctype html><html><head><meta charset="utf-8"><title>Surat Jalan ${esc(PK.no)}</title><style>
   *{box-sizing:border-box}body{font:12px/1.45 Arial,Helvetica,sans-serif;color:#111;margin:0}
   .hd{display:flex;justify-content:space-between;align-items:stretch;gap:16px;border-bottom:3px solid #111;padding-bottom:12px}
@@ -1833,28 +1835,69 @@ function pkSlipHtml() {
   .stats{display:flex;gap:10px;margin-bottom:14px}.stats>div{flex:1;border:1px solid #999;border-radius:6px;padding:7px 12px}.stats b{display:block;font-size:20px;line-height:1.2}.stats .tx{font-size:13px;font-weight:700;line-height:1.5}
   table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:4px 7px;text-align:left}th{background:#f1f1f1;font-size:11px}.n{text-align:right}
   .bh th{font-size:13px;background:#222;color:#fff;border-color:#222}.bh th span{display:inline-block;width:50%}.bh th span+span{text-align:right}
-  thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}td{word-break:break-word;overflow-wrap:anywhere}
-  .bx{margin-bottom:12px}.bx.keep{break-inside:avoid;page-break-inside:avoid}
-  .sign{display:flex;gap:14px;margin-top:22px;break-inside:avoid}.sg{flex:1;border:1px solid #666;border-radius:6px;overflow:hidden;display:flex;flex-direction:column;height:46mm}
+  td{word-break:break-word;overflow-wrap:anywhere}.bx{margin-bottom:12px}
+  .sign{display:flex;gap:14px;margin-top:22px}.sg{flex:1;border:1px solid #666;border-radius:6px;overflow:hidden;display:flex;flex-direction:column;height:46mm}
   .sg .t{background:#f1f1f1;font-weight:700;text-align:center;padding:6px;border-bottom:1px solid #666;font-size:12px}.sg .sp{flex:1}
   .sg .ln{margin:0 14px 7px;border-bottom:1px dotted #555;font-size:10.5px;color:#555;padding-bottom:2px}
   @page{size:A4 portrait;margin:0}@media print{body{margin:0}}
-  table.pg{width:100%;border-collapse:collapse;border:0}table.pg>thead>tr>td,table.pg>tbody>tr>td,table.pg>tfoot>tr>td{border:0;padding:0 10mm}
-  table.pg>thead>tr>td>div{height:15mm}table.pg>tfoot>tr>td>div{height:10mm}table.pg>tbody>tr{break-inside:auto;page-break-inside:auto}
-  .ph{position:fixed;top:6mm;left:10mm;right:10mm;display:flex;justify-content:space-between;gap:12px;font-size:10px;color:#333;border-bottom:1px solid #bbb;padding-bottom:2px}
+  .page{position:relative;width:210mm;height:296mm;padding:15mm 10mm 0;overflow:hidden;break-after:page;page-break-after:always}
+  .page:last-child{break-after:auto;page-break-after:auto}.pc{display:flow-root}
+  .ph,.pf{position:absolute;left:10mm;right:10mm;display:flex;justify-content:space-between;gap:12px;font-size:10px;color:#333}
+  .ph{top:6mm;border-bottom:1px solid #bbb;padding-bottom:2px}.pf{bottom:6mm;border-top:1px solid #bbb;padding-top:2px}
   </style></head><body>
-  <div class="ph"><span>${esc(pnow)}</span><span>Dicetak oleh: <b>${esc(S.email || "-")}</b></span></div>
-  <table class="pg"><thead><tr><td><div></div></td></tr></thead><tfoot><tr><td><div></div></td></tr></tfoot><tbody><tr><td>
-  <div class="hd"><div><div class="ttl">SURAT JALAN</div><div class="sub">Transfer antar gudang / store</div></div>
+  <div id="pages"></div>
+  <div id="hdsrc" style="display:none"><div class="hd"><div><div class="ttl">SURAT JALAN</div><div class="sub">Transfer antar gudang / store</div></div>
     <div class="doc"><div class="lbl">No. STTB</div><div class="no">${esc(PK.no)}</div><div class="lbl" style="margin-top:6px">No. Invoice</div><div class="no">${esc(rt.invoice || "-")}</div><div class="dt">Dicetak ${esc(now)} WIB</div></div></div>
   <div class="route"><div class="pt"><div class="lbl">Gudang asal</div><div class="nm">${esc(rt.from)}</div>${slipFromHtml(rt.from)}</div><div class="arr">&rarr;</div>
     <div class="pt"><div class="lbl">Store tujuan</div><div class="nm">${esc(rt.to)}</div>${rt.addr ? `<div class="ad">${esc(rt.addr)}</div>` : ""}</div></div>
-  <div class="stats"><div><div class="lbl">Total box</div><b>${fmtNum(c.boxes.length)}</b></div><div><div class="lbl">Total pcs dikirim</div><b>${fmtNum(c.totScan)}</b></div><div style="flex:1.4"><div class="lbl">Dipacking oleh</div><div class="tx">${esc(PK.sess?.confirmed_by || PK.sess?.created_by || "-")}</div></div></div>
-  ${boxHtml}
-  <div class="sign">${["Pengirim", "Kurir", "Penerima"].map((r) => `<div class="sg"><div class="t">${r}</div><div class="sp"></div><div class="ln">Nama</div><div class="ln">Tanggal / jam</div></div>`).join("")}</div>
-  </td></tr></tbody></table></body></html>`;
-}
-// ---- Ekspor hasil scan (XLSX tanpa pustaka luar): No STTB, SKU, Nama SKU, Qty Req, Qty Scan ----
+  <div class="stats"><div><div class="lbl">Total box</div><b>${fmtNum(c.boxes.length)}</b></div><div><div class="lbl">Total pcs dikirim</div><b>${fmtNum(c.totScan)}</b></div><div style="flex:1.4"><div class="lbl">Dipacking oleh</div><div class="tx">${esc(PK.sess?.confirmed_by || PK.sess?.created_by || "-")}</div></div></div></div>
+  <div id="sgsrc" class="sign" style="display:none">${["Pengirim", "Kurir", "Penerima"].map((r) => `<div class="sg"><div class="t">${r}</div><div class="sp"></div><div class="ln">Nama</div><div class="ln">Tanggal / jam</div></div>`).join("")}</div>
+  <script type="application/json" id="d">${json}<\/script>
+  <script>
+  (function () {
+    var D = JSON.parse(document.getElementById("d").textContent);
+    function el(t, c, h) { var e = document.createElement(t); if (c) e.className = c; if (h != null) e.innerHTML = h; return e; }
+    function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+    var pr = el("div"); pr.style.cssText = "position:absolute;visibility:hidden;width:1px;height:266mm"; document.body.appendChild(pr);
+    var LIM = pr.getBoundingClientRect().height; document.body.removeChild(pr);
+    var root = document.getElementById("pages"), pages = [], c;
+    function newPage() { var p = el("div", "page"), x = el("div", "pc"); p.appendChild(x); root.appendChild(p); pages.push(p); c = x; }
+    function over() { return c.offsetHeight > LIM; }
+    newPage();
+    var hd = document.getElementById("hdsrc"); hd.style.display = "block"; c.appendChild(hd);
+    D.boxes.forEach(function (b) {
+      var cont = false, w, tb;
+      function start() {
+        w = el("div", "bx"); var t = el("table"); t.style.cssText = "table-layout:fixed;width:100%";
+        t.innerHTML = '<colgroup><col style="width:26%"><col><col style="width:12%"></colgroup><thead><tr class="bh"><th colspan="3"><span>BOX #' + b.no + (cont ? " (lanjutan)" : "") + "</span><span>" + b.total + ' pcs</span></th></tr><tr><th>SKU</th><th>Produk</th><th class="n">Qty</th></tr></thead>';
+        tb = el("tbody"); t.appendChild(tb); w.appendChild(t); c.appendChild(w);
+      }
+      function row(r) { var tr = el("tr", null, "<td>" + esc(r[0]) + "</td><td>" + esc(r[1]) + '</td><td class="n">' + esc(r[2]) + "</td>"); tb.appendChild(tr); return tr; }
+      start();
+      if (b.rows.length <= 14) {
+        b.rows.forEach(row);
+        if (over() && c.children.length > 1) { c.removeChild(w); newPage(); start(); b.rows.forEach(row); }
+        return;
+      }
+      b.rows.forEach(function (r) {
+        var tr = row(r);
+        if (over()) {
+          if (tb.children.length === 1 && c.children.length > 1) { c.removeChild(w); newPage(); start(); row(r); }
+          else { tb.removeChild(tr); newPage(); cont = true; start(); row(r); }
+        }
+      });
+    });
+    var sg = document.getElementById("sgsrc"); sg.style.display = "flex"; c.appendChild(sg);
+    if (over() && c.children.length > 1) { c.removeChild(sg); newPage(); c.appendChild(sg); }
+    var N = pages.length;
+    pages.forEach(function (p, i) {
+      p.appendChild(el("div", "ph", "<span>" + esc(D.now) + "</span><span>Dicetak oleh: <b>" + esc(D.user) + "</b></span>"));
+      p.appendChild(el("div", "pf", "<span>" + esc(D.no) + "</span><span>Lembar <b>" + (i + 1) + "</b> dari <b>" + N + "</b></span>"));
+    });
+    document.title = "Surat Jalan " + D.no;
+  })();
+  <\/script></body></html>`;
+}// ---- Ekspor hasil scan (XLSX tanpa pustaka luar): No STTB, SKU, Nama SKU, Qty Req, Qty Scan ----
 const PK_CRC = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 const pkCrc = (b) => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = PK_CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
 function pkZip(files) {
