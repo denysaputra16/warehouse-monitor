@@ -1338,17 +1338,19 @@ const SG_ISSUE = {
   sync_error: ["Gagal upload/sync", "Perbaiki sesuai pesan error, lalu ulangi upload/sync produk dari Jubelio. Setelah beres, klik Tandai selesai di Daftar masalah."],
   not_listed: ["Belum terhubung ke channel", "Hubungkan (mapping) produk ke toko channel tersebut di Jubelio bila produk memang dijual di sana."],
   oversell: ["Oversell (order stok kosong)", "Stok marketplace sempat lebih tinggi dari stok sebenarnya. Cek stok fisik dan setting sync SKU ini; setelah stok marketplace benar, klik Tandai selesai di Daftar masalah."],
+  cancel_stock_available: ["Batal \"Stok Habis\" padahal stok ada", "Stok Jubelio cukup saat order masuk, tapi order dibatalkan karena stok habis. Cek stok fisik di rak (cycle count), alasan batal yang dipakai, atau mapping varian di marketplace; lalu klik Tandai selesai."],
 };
-const SG_ORDER = ["no_location", "listing_error", "sync_error", "oversell", "store_pct", "item_pct", "unlimited", "priority", "store_inactive", "not_listed"];
+const SG_ORDER = ["no_location", "listing_error", "sync_error", "oversell", "cancel_stock_available", "store_pct", "item_pct", "unlimited", "priority", "store_inactive", "not_listed"];
 const SG = { tab: "sum", issue: "", ch: "", sev: "", q: "", pg: 1, msg: "" };
-const SG_RESOLVABLE = ["oversell", "sync_error"];
+const SG_RESOLVABLE = ["oversell", "cancel_stock_available", "sync_error"];
 GLOSS.sync = [
   ["Cara kerja", "Jubelio yang mengirim stok ke Shopee, TikTok/Tokopedia, dan Plugo setiap kali stok berubah. Menu ini memeriksa tiap jam apakah syarat sync-nya terpenuhi dan mencari tanda-tanda gagal. Menu ini hanya membaca, tidak mengubah apa pun di Jubelio; perbaikan dilakukan di Jubelio."],
   ["Kritis", "membuat stok marketplace tidak ter-update atau sudah terbukti oversell: toko tanpa gudang sumber stok, listing error pada SKU yang punya stok, gagal sync 7 hari terakhir, oversell."],
   ["Perlu dicek", "setting yang membuat stok marketplace sengaja berbeda dari Jubelio (sync di bawah 100%, unlimited stock, prioritas), listing error pada SKU yang stoknya 0, atau gagal sync 8–30 hari lalu."],
   ["Info", "toko nonaktif, atau produk yang tayang di sebagian channel saja (mungkin disengaja)."],
   ["Stok Jubelio", "stok available di gudang sumber stok toko tersebut (pcs)."],
-  ["Oversell", "order marketplace yang berstatus stok kosong atau dibatalkan karena stok habis, 30 hari terakhir, dirinci per SKU."],
+  ["Oversell", "order marketplace 30 hari terakhir yang dibatalkan karena stok habis, dan stok Jubelio SKU itu di gudang order memang kurang (atau tidak tercatat) saat order masuk. Dicek per SKU, jadi SKU lain di order yang sama yang stoknya cukup tidak ikut dianggap oversell."],
+  ["Batal \"Stok Habis\" padahal stok ada", "SKU di order yang dibatalkan karena stok habis, padahal stok Jubelio di gudang order cukup saat order masuk. Biasanya karena barang fisik tidak ada di rak (stok sistem selisih), alasan batal kurang tepat, atau varian marketplace salah mapping. Stok saat order diambil dari riwayat stok; untuk order sebelum 9 Des dipakai stok pertama yang tercatat (ditandai perkiraan)."],
   ["Tandai selesai", "oversell dan gagal sync adalah kejadian yang sudah terjadi, jadi tidak hilang sendiri. Setelah ditangani (mis. stok marketplace sudah diupdate), klik Tandai selesai di Daftar masalah: semua kejadian SKU itu di toko itu sampai saat diklik hilang dari alert, dan tercatat di Sudah ditangani. Bila kejadian terulang setelahnya, alert muncul lagi. Masalah lain hilang otomatis pada pemeriksaan berikutnya setelah diperbaiki di Jubelio."],
   ["Batasan", "API Jubelio tidak memberi angka stok yang sedang tampil di marketplace maupun catatan waktu kirim stok per toko, jadi selisih dideteksi dari setting, error, dan oversell."],
 ];
@@ -1410,6 +1412,7 @@ async function renderStockSync() {
     by("no_location") ? [`<b>${fmtNum(by("no_location"))}</b> toko tidak punya gudang sumber stok, jadi stoknya tidak ikut dikirim Jubelio. ${SG_ISSUE.no_location[1]}`, "bad"] : null,
     by("listing_error") ? [`<b>${fmtNum(by("listing_error"))}</b> listing SKU berstatus error di Jubelio, <b>${fmtNum(leCrit)}</b> di antaranya SKU yang masih punya stok (prioritas). ${SG_ISSUE.listing_error[1]}`, leCrit ? "bad" : "warn"] : null,
     by("oversell") ? [`<b>${fmtNum(by("oversell"))}</b> baris SKU oversell dalam 30 hari terakhir (order masuk saat stok sebenarnya kosong). Setelah stok marketplace dibenahi, klik <b>Tandai selesai</b> di Daftar masalah.`, "bad"] : null,
+    by("cancel_stock_available") ? [`<b>${fmtNum(by("cancel_stock_available"))}</b> SKU ikut di order yang dibatalkan "Stok Habis" padahal stok Jubelio cukup saat order masuk. Cek stok fisik di rak (cycle count) atau alasan batalnya.`, "warn"] : null,
     by("store_pct") ? [`<b>${fmtNum(by("store_pct"))}</b> toko diset sync stok di bawah 100%, sehingga stok marketplace sengaja lebih kecil dari Jubelio. Ubah ke 100% bila harus sama.`, "warn"] : null,
     up.length ? [`Bertambah sejak pemeriksaan sebelumnya: ${up.map(([k, d]) => `${esc(sgLbl(k))} <b>+${fmtNum(d)}</b>`).join(", ")}.`, "warn"] : null,
     [`Pemeriksaan terakhir ${sgAgo(last.synced_at)} (${sgDt(last.synced_at)}). Berjalan otomatis tiap jam.`, Date.now() - new Date(last.synced_at).getTime() > 3 * 3600000 ? "bad" : ""],
