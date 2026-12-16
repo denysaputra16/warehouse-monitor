@@ -2712,7 +2712,7 @@ async function moParse(file) {
     MO.rows = memo.items.map((it) => ({ src: it, qty: Math.max(1, Number(it.qty) || 1), sel: null, candidates: [], how: "", removed: false }));
     const hint = String(memo.warehouse_hint || "").toLowerCase().trim();
     const hw = hint ? MO.whs.find((w) => String(w.name || "").toLowerCase() === hint) || MO.whs.find((w) => String(w.name || "").toLowerCase().includes(hint)) : null;
-    MO.loc = hw ? hw.location_id : moDefaultLoc(); MO.cust = null; MO.custList = null; MO.custQ = memo.brand || ""; MO.step = "review";
+    MO.loc = hw ? hw.location_id : moDefaultLoc(); MO.cust = null; MO.custList = null; MO.custQ = memo.recipient_name || memo.brand || ""; MO.step = "review";
     await moMatchNow();
     if (MO.custQ) await moCustSearch(MO.custQ, true);
   });
@@ -2722,13 +2722,14 @@ async function moMatchNow() {
   const r = await moCall({ action: "match", location_id: MO.loc, items: MO.rows.map((x) => ({ sku: x.src.sku, name: x.src.name })) });
   r.items.forEach((m, i) => { const row = MO.rows[i]; if (!row) return; row.sel = m.match; row.candidates = m.candidates || []; row.how = m.how; });
 }
+// customer default = nama penerima: kontak Jubelio yang namanya persis sama, atau kontak baru (dibuat saat order dibuat)
+const moNorm = (s) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+function moNewCust() { const n = String((MO.memo && MO.memo.recipient_name) || "").trim().replace(/\s+/g, " ").slice(0, 100); return n ? { contact_id: 0, contact_name: n, isNew: true } : null; }
+function moExactCust() { const n = moNorm(MO.memo && MO.memo.recipient_name); return n ? (MO.custList || []).find((c) => moNorm(c.contact_name) === n) || null : null; }
 async function moCustSearch(q, auto) {
   const r = await moCall({ action: "customers", q: q || "" });
   MO.custList = r.customers || [];
-  if (auto && MO.custList.length) {
-    const want = String(q || "").toLowerCase();
-    MO.cust = MO.custList.find((c) => String(c.contact_name || "").toLowerCase() === want) || null;
-  }
+  if (auto) MO.cust = moExactCust() || moNewCust();
 }
 function moVal(id) { const el = document.getElementById(id); return el ? el.value.trim() : ""; }
 function moCollect() {
@@ -2750,7 +2751,7 @@ function moProblems() {
   // kolom wajib (sama dengan tanda * di template memo): kosong = order tidak bisa dibuat
   const miss = moMissing(); if (miss.length) p.push(`Kolom wajib kosong: ${miss.join(", ")}.`);
   if (MO.loc == null) p.push("Gudang belum dipilih.");
-  if (!MO.cust) p.push("Customer Jubelio belum dipilih.");
+  if (!MO.cust || !String(MO.cust.contact_name || "").trim()) p.push("Customer belum dipilih (isi Nama penerima atau pilih customer Jubelio).");
   if (!act.length) p.push("Tidak ada produk.");
   const unmatched = act.filter((r) => !r.sel).length; if (unmatched) p.push(`${unmatched} produk belum terhubung ke item Jubelio.`);
   if (act.some((r) => !(r.qty > 0))) p.push("Ada qty 0.");
@@ -2797,7 +2798,7 @@ function moPaint() {
   if (MO.step === "done" && MO.result) {
     root.innerHTML = `<div class="pk-card"><h3>&#10003; Order berhasil dibuat di Jubelio</h3>
       <div class="pk-big" style="margin:8px 0">${esc(MO.result.salesorder_no || "Sales Order #" + MO.result.salesorder_id)}</div>
-      <div class="sub">Memo <b>${esc(MO.memo.memo_no)}</b> · ${fmtNum(moRowsActive().reduce((n, r) => n + r.qty, 0))} pcs · customer <b>${esc(MO.cust.contact_name)}</b>. Order masuk antrean gudang seperti order biasa.</div>
+      <div class="sub">Memo <b>${esc(MO.memo.memo_no)}</b> · ${fmtNum(moRowsActive().reduce((n, r) => n + r.qty, 0))} pcs · customer <b>${esc(MO.result.customer_name || MO.cust.contact_name)}</b>${MO.result.customer_created ? " (kontak baru dibuat di Jubelio)" : ""}. Order masuk antrean gudang seperti order biasa.</div>
       <div class="pk-actions" style="margin-top:14px"><button class="pk-btn pri" data-mo="reset">Upload memo lain</button></div></div>
       <div class="pk-card"><h3>Riwayat order dari memo</h3><div id="mo-hist">${moHistHtml()}</div></div>`;
     moHist(); return;
@@ -2811,7 +2812,9 @@ function moPaint() {
   const m = MO.memo, probs = moProblems();
   const dup = MO.dup ? `<div class="pk-msg err">Memo ini sudah pernah dibuatkan order${MO.dup.salesorder_no ? ` (${esc(MO.dup.salesorder_no)})` : ""} oleh ${esc(MO.dup.created_by || "-")}. Order baru tidak bisa dibuat untuk nomor memo yang sama.</div>` : "";
   const whOpts = MO.whs.map((w) => `<option value="${w.location_id}" ${w.location_id === MO.loc ? "selected" : ""}>${esc(w.name)}</option>`).join("");
-  const custOpts = (MO.custList || []).map((c) => `<option value="${c.contact_id}" ${MO.cust && MO.cust.contact_id === c.contact_id ? "selected" : ""}>${esc(c.contact_name)}</option>`).join("");
+  const nc = moExactCust() ? null : moNewCust();
+  const custOpts = (nc ? `<option value="new" ${MO.cust && MO.cust.isNew ? "selected" : ""}>+ Buat baru: ${esc(nc.contact_name)}</option>` : "") +
+    (MO.custList || []).map((c) => `<option value="${c.contact_id}" ${MO.cust && !MO.cust.isNew && MO.cust.contact_id === c.contact_id ? "selected" : ""}>${esc(c.contact_name)}</option>`).join("");
   root.innerHTML = `
   <div class="pk-card"><div class="pk-row" style="justify-content:space-between"><div><b style="font-size:16px">${esc(MO.fileName)}</b> <span class="pk-tag wip">Preview, belum dibuat</span><div class="sub">Periksa hasil baca di bawah. Semua kolom bisa dikoreksi.</div></div><button class="pk-btn" data-mo="reset">← Ganti file</button></div>${dup}${err}</div>
   <div class="pk-card"><h3>Data memo</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 14px;margin-top:8px">
@@ -2823,9 +2826,9 @@ function moPaint() {
   </div><div class="sub" style="margin-top:8px">Dari: ${esc(m.from_name || "–")} · Tanggal memo: ${esc(m.memo_date || "–")}${m.warehouse_hint ? ` · <b>Memo menyebut gudang: ${esc(m.warehouse_hint)}</b>` : ""}</div></div>
   <div class="pk-card"><h3>Gudang &amp; customer Jubelio</h3><div class="pk-row" style="margin-top:8px;align-items:flex-end">
     <label style="display:flex;flex-direction:column;gap:3px"><span class="pk-lbl">Gudang pengirim</span><select id="mo-loc" class="ac-role" style="height:36px;min-width:240px">${whOpts}</select></label>
-    <label style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:200px"><span class="pk-lbl">Cari customer di Jubelio</span><div class="pk-row"><input id="mo-custq" class="ac-in" style="height:36px" value="${esc(MO.custQ)}" placeholder="mis. GIVEAWAY atau nama brand"><button class="pk-btn" data-mo="cust">Cari</button></div></label>
-    <label style="display:flex;flex-direction:column;gap:3px"><span class="pk-lbl">Customer</span><select id="mo-cust" class="ac-role" style="height:36px;min-width:220px"><option value="">${MO.custList == null ? "— cari dulu —" : MO.custList.length ? "— pilih customer —" : "tidak ditemukan"}</option>${custOpts}</select></label>
-  </div><div class="sub" style="margin-top:6px">Order dibuat dengan harga 0 dan status sudah dibayar, sumber Internal. Nomor memo, brand, dan total RSP dicatat di keterangan order.</div></div>
+    <label style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:200px"><span class="pk-lbl">Cari customer di Jubelio</span><div class="pk-row"><input id="mo-custq" class="ac-in" style="height:36px" value="${esc(MO.custQ)}" placeholder="nama penerima, GIVEAWAY, atau nama brand"><button class="pk-btn" data-mo="cust">Cari</button></div></label>
+    <label style="display:flex;flex-direction:column;gap:3px"><span class="pk-lbl">Customer <b style="color:#dc2626">*</b></span><select id="mo-cust" class="ac-role" style="height:36px;min-width:220px"><option value="">${MO.custList == null && !nc ? "— cari dulu —" : "— pilih customer —"}</option>${custOpts}</select></label>
+  </div><div class="sub" style="margin-top:6px">Customer otomatis = Nama penerima: dipakai kontak Jubelio yang namanya persis sama, atau dibuat kontak baru (nama, HP, alamat) saat order dibuat. Order dibuat dengan harga 0 dan status sudah dibayar, sumber Internal. Nomor memo, brand, dan total RSP dicatat di keterangan order.</div></div>
   <div class="pk-card"><h3>Produk</h3><div id="mo-items">${moItemsHtml()}</div></div>
   <div class="pk-card pk-actions" style="align-items:center"><button class="pk-btn ok" data-mo="create" ${probs.length || MO.dup ? "disabled" : ""}>Buat order di Jubelio</button>${probs.length ? `<span class="sub pk-left">${probs.map(esc).join(" · ")}</span>` : `<span class="sub">Siap dibuat: ${fmtNum(moRowsActive().length)} SKU, ${fmtNum(moRowsActive().reduce((n, r) => n + r.qty, 0))} pcs.</span>`}</div>`;
 }
@@ -2834,12 +2837,13 @@ async function moCreate() {
   const probs = moProblems(); if (probs.length) { MO.err = probs.join(" "); return moPaint(); }
   const m = MO.memo, act = moRowsActive(), wh = (MO.whs.find((w) => w.location_id === MO.loc) || {}).name;
   const shortRows = act.filter((r) => Number(r.sel.available) < r.qty);
-  if (!confirm(`Buat Sales Order di Jubelio?\n\nMemo: ${m.memo_no}\nGudang: ${wh}\nCustomer: ${MO.cust.contact_name}\nProduk: ${act.length} SKU, ${act.reduce((n, r) => n + r.qty, 0)} pcs (harga 0, sudah dibayar)` + (shortRows.length ? `\n\nPERINGATAN: stok kurang untuk ${shortRows.map((r) => r.sel.sku).join(", ")}.` : ""))) return;
+  if (!confirm(`Buat Sales Order di Jubelio?\n\nMemo: ${m.memo_no}\nGudang: ${wh}\nCustomer: ${MO.cust.contact_name}${MO.cust.isNew ? " (dibuat baru di Jubelio bila belum ada)" : ""}\nProduk: ${act.length} SKU, ${act.reduce((n, r) => n + r.qty, 0)} pcs (harga 0, sudah dibayar)` + (shortRows.length ? `\n\nPERINGATAN: stok kurang untuk ${shortRows.map((r) => r.sel.sku).join(", ")}.` : ""))) return;
   const rspTotal = act.reduce((n, r) => n + (Number(r.src.rsp) || 0) * r.qty, 0);
   await moRun("Membuat order di Jubelio…", async () => {
     MO.result = await moCall({
       action: "create", memo_no: m.memo_no, file_hash: MO.fileHash, brand: m.brand, category: m.category, purpose: m.purpose || m.subject,
-      location_id: MO.loc, contact_id: MO.cust.contact_id, customer_name: MO.cust.contact_name, rsp_total: rspTotal,
+      location_id: MO.loc, contact_id: MO.cust.isNew ? 0 : MO.cust.contact_id, customer_name: MO.cust.contact_name, rsp_total: rspTotal,
+      new_customer: MO.cust.isNew ? { name: MO.cust.contact_name, phone: m.recipient_phone, address: m.recipient_address, post_code: m.postal_code } : null,
       shipping_full_name: m.recipient_name, shipping_phone: m.recipient_phone, shipping_address: m.recipient_address, shipping_post_code: m.postal_code,
       shipper: m.delivery_method, note: m.delivery_note, extracted: m,
       items: act.map((r) => ({ item_id: r.sel.item_id, sku: r.sel.sku, description: r.sel.name, unit: r.sel.unit, tax_id: r.sel.tax_id, qty: r.qty })),
@@ -2859,7 +2863,9 @@ document.addEventListener("change", (e) => {
   const t = e.target; if (S.page !== "tools") return;
   if (t.id === "mo-file") return moParse(t.files && t.files[0]);
   if (t.id === "mo-loc") { moCollect(); MO.loc = Number(t.value); return moRun("Mencocokkan produk di gudang ini…", moMatchNow); }
-  if (t.id === "mo-cust") { MO.cust = (MO.custList || []).find((c) => String(c.contact_id) === t.value) || null; moCollect(); return moPaint(); }
+  if (t.id === "mo-cust") { moCollect(); MO.cust = t.value === "new" ? moNewCust() : (MO.custList || []).find((c) => String(c.contact_id) === t.value) || null; return moPaint(); }
+  // nama penerima berubah: customer "buat baru" ikut nama yang baru
+  if (t.id === "mo-recipient_name") { moCollect(); if (!MO.cust || MO.cust.isNew) MO.cust = moExactCust() || moNewCust(); return moPaint(); }
   if (t.dataset && t.dataset.moPick != null) {
     const r = MO.rows[+t.dataset.moPick]; const all = [r.sel, ...r.candidates].filter(Boolean);
     r.sel = all.find((c) => String(c.item_id) === t.value) || null; r.how = r.sel ? "manual" : ""; moCollect(); return moPaint();
