@@ -1328,6 +1328,8 @@ const SG_CHS = ["shopee", "tiktok", "plugo"];
 const SG_SEV = { crit: ["Kritis", "b-bad"], warn: ["Perlu dicek", "b-mid"], info: ["Info", "b-gray"] };
 // [label, saran perbaikan di Jubelio]
 const SG_ISSUE = {
+  store_disconnected: ["Koneksi toko terputus", "Hubungkan ulang / otorisasi ulang toko ini di Jubelio. Selama terputus, Jubelio tidak bisa mengirim stok ke marketplace."],
+  auth_expiring: ["Otorisasi toko segera habis", "Otorisasi ulang toko ini di Jubelio sebelum tanggal habis supaya sync stok tidak berhenti."],
   no_location: ["Toko tanpa gudang sumber stok", "Atur lokasi gudang untuk toko ini di Jubelio, supaya stoknya ikut dikirim ke marketplace."],
   store_inactive: ["Toko nonaktif", "Jubelio tidak mengirim stok ke toko nonaktif. Aktifkan lagi bila toko masih berjualan; bila tidak, abaikan."],
   store_pct: ["Sync stok toko di bawah 100%", "Ubah persentase sync stok toko menjadi 100% di Jubelio bila stok marketplace harus sama dengan Jubelio."],
@@ -1340,7 +1342,7 @@ const SG_ISSUE = {
   oversell: ["Oversell (order stok kosong)", "Stok marketplace sempat lebih tinggi dari stok sebenarnya. Cek stok fisik dan setting sync SKU ini; setelah stok marketplace benar, klik Tandai selesai di Daftar masalah."],
   cancel_stock_available: ["Batal \"Stok Habis\" padahal stok ada", "Stok Jubelio cukup saat order masuk, tapi order dibatalkan karena stok habis. Cek stok fisik di rak (cycle count), alasan batal yang dipakai, atau mapping varian di marketplace; lalu klik Tandai selesai."],
 };
-const SG_ORDER = ["no_location", "listing_error", "sync_error", "oversell", "cancel_stock_available", "store_pct", "item_pct", "unlimited", "priority", "store_inactive", "not_listed"];
+const SG_ORDER = ["store_disconnected", "no_location", "auth_expiring", "listing_error", "sync_error", "oversell", "cancel_stock_available", "store_pct", "item_pct", "unlimited", "priority", "store_inactive", "not_listed"];
 const SG = { tab: "sum", issue: "", ch: "", sev: "", q: "", pg: 1, msg: "" };
 const SG_RESOLVABLE = ["oversell", "cancel_stock_available", "sync_error"];
 GLOSS.sync = [
@@ -1351,6 +1353,8 @@ GLOSS.sync = [
   ["Stok Jubelio", "stok available di gudang sumber stok toko tersebut (pcs)."],
   ["Oversell", "order marketplace 30 hari terakhir yang dibatalkan karena stok habis, dan stok Jubelio SKU itu di gudang order memang kurang (atau tidak tercatat) saat order masuk. Dicek per SKU, jadi SKU lain di order yang sama yang stoknya cukup tidak ikut dianggap oversell."],
   ["Batal \"Stok Habis\" padahal stok ada", "SKU di order yang dibatalkan karena stok habis, padahal stok Jubelio di gudang order cukup saat order masuk. Biasanya karena barang fisik tidak ada di rak (stok sistem selisih), alasan batal kurang tepat, atau varian marketplace salah mapping. Stok saat order diambil dari riwayat stok; untuk order sebelum 9 Des dipakai stok pertama yang tercatat (ditandai perkiraan)."],
+  ["Koneksi toko", "status otorisasi toko di Jubelio: Aktif (beserta tanggal habis otorisasi bila marketplace memberikannya), Habis [tanggal] bila habis dalam 14 hari, Otorisasi habis, atau Terputus. Bila terputus/habis, Jubelio tidak bisa mengirim stok ke toko itu. Ini bukan waktu kirim stok terakhir; Jubelio tidak menyediakan data itu."],
+  ["Order terakhir", "waktu order terakhir yang masuk ke Jubelio dari toko itu dalam 3 hari terakhir, plus jumlah order 24 jam. Dipakai sebagai tanda koneksi toko masih hidup; '–' berarti tidak ada order dalam 3 hari terakhir."],
   ["Tandai selesai", "oversell dan gagal sync adalah kejadian yang sudah terjadi, jadi tidak hilang sendiri. Setelah ditangani (mis. stok marketplace sudah diupdate), klik Tandai selesai di Daftar masalah: semua kejadian SKU itu di toko itu sampai saat diklik hilang dari alert, dan tercatat di Sudah ditangani. Bila kejadian terulang setelahnya, alert muncul lagi. Masalah lain hilang otomatis pada pemeriksaan berikutnya setelah diperbaiki di Jubelio."],
   ["Batasan", "API Jubelio tidak memberi angka stok yang sedang tampil di marketplace maupun catatan waktu kirim stok per toko, jadi selisih dideteksi dari setting, error, dan oversell."],
 ];
@@ -1518,11 +1522,21 @@ async function sgStores(head) {
     q("sg:act", () => sb.from("v_sg_channel_activity").select("*")),
   ]);
   const stores = st.data.filter((s) => SG_CHS.includes(s.channel_group));
-  const stat = (s) => (s.is_active === false ? ["info", "Nonaktif"] : s.location_id == null ? ["crit", "Tanpa gudang"] : s.errors_7d || s.listing_errors ? ["crit", "Ada error"] : Number(s.sync_qty_percentage) < 100 ? ["warn", "Sync < 100%"] : ["ok", "OK"]);
+  const lost = (s) => s.conn_status === "expired" || s.conn_status === "disconnected";
+  const soon = (s) => s.auth_expires_at && new Date(s.auth_expires_at).getTime() - Date.now() < 14 * 86400000 && new Date(s.auth_expires_at).getTime() > Date.now();
+  const stat = (s) => (s.is_active === false ? ["info", "Nonaktif"] : lost(s) ? ["crit", "Terputus"] : s.location_id == null ? ["crit", "Tanpa gudang"] : s.errors_7d || s.listing_errors ? ["crit", "Ada error"] : soon(s) ? ["warn", "Otorisasi segera habis"] : Number(s.sync_qty_percentage) < 100 ? ["warn", "Sync < 100%"] : ["ok", "OK"]);
+  // Koneksi toko: status otorisasi di Jubelio (bukan waktu kirim stok; Jubelio tidak menyediakannya)
+  const dshort = (v) => new Date(v).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Jakarta" });
+  const conn = (s) => s.conn_status == null ? `<span class="sub">–</span>`
+    : s.conn_status === "disconnected" ? `<span class="badge b-bad" title="${esc(s.conn_note || "")}">Terputus</span>`
+    : s.conn_status === "expired" ? `<span class="badge b-bad" title="${esc(s.conn_note || "")}">Otorisasi habis</span>`
+    : soon(s) ? `<span class="badge b-mid" title="Otorisasi ulang di Jubelio sebelum tanggal ini">Habis ${dshort(s.auth_expires_at)}</span>`
+    : `<span class="badge b-ok" title="${esc(s.conn_note || "Terhubung")}">Aktif</span>${s.auth_expires_at ? ` <span class="sub">s/d ${dshort(s.auth_expires_at)}</span>` : ""}`;
+  const lastOrd = (s) => s.last_order_at ? `${sgDt(s.last_order_at)} <span class="sub">(${sgAgo(s.last_order_at)}${s.orders_24h ? ", " + fmtNum(s.orders_24h) + " order/24 jam" : ""})</span>` : `<span class="sub" title="Tidak ada order dari toko ini dalam 3 hari terakhir">–</span>`;
   const badge = ([k, l]) => `<span class="badge ${k === "ok" ? "b-ok" : (SG_SEV[k] || SG_SEV.info)[1]}">${l}</span>`;
   const rank = { crit: 0, warn: 1, info: 2, ok: 3 };
   stores.sort((a, b) => rank[stat(a)[0]] - rank[stat(b)[0]] || String(a.store_name).localeCompare(String(b.store_name)));
-  const body = stores.map((s) => `<tr><td>${badge(stat(s))}</td><td><b>${esc(s.store_name)}</b></td><td>${esc(SG_CH[s.channel_group])}</td><td>${esc(s.location_name || (s.location_id == null ? "– belum diatur –" : "Lokasi " + s.location_id))}</td><td class="num">${s.sync_qty_percentage == null ? "–" : fmtNum(s.sync_qty_percentage) + "%"}</td><td class="num">${fmtNum(s.listings)}</td><td class="num">${s.listing_errors ? `<a href="#stocksync" data-sgstore="${esc(s.store_name)}"><b>${fmtNum(s.listing_errors)}</b></a>` : "0"}</td><td class="num">${fmtNum(s.errors_7d)}</td><td>${sgDt(s.last_error_at)}</td></tr>`).join("");
+  const body = stores.map((s) => `<tr><td>${badge(stat(s))}</td><td><b>${esc(s.store_name)}</b></td><td>${esc(SG_CH[s.channel_group])}</td><td>${conn(s)}</td><td>${lastOrd(s)}</td><td>${esc(s.location_name || (s.location_id == null ? "– belum diatur –" : "Lokasi " + s.location_id))}</td><td class="num">${s.sync_qty_percentage == null ? "–" : fmtNum(s.sync_qty_percentage) + "%"}</td><td class="num">${fmtNum(s.listings)}</td><td class="num">${s.listing_errors ? `<a href="#stocksync" data-sgstore="${esc(s.store_name)}"><b>${fmtNum(s.listing_errors)}</b></a>` : "0"}</td><td class="num">${fmtNum(s.errors_7d)}</td><td>${sgDt(s.last_error_at)}</td></tr>`).join("");
   const isMp = (src) => /shopee|tokopedia|tiktok|plugo/i.test(src || "");
   const acts = act.data.filter((a) => isMp(a.source)).sort((a, b) => String(a.source).localeCompare(String(b.source)));
   const actBody = acts.map((a) => { const h = a.last_order_at ? (Date.now() - new Date(a.last_order_at).getTime()) / 3600000 : 1e9; return `<tr><td><b>${esc(a.source)}</b></td><td>${sgDt(a.last_order_at)} <span class="sub">(${sgAgo(a.last_order_at)})</span></td><td class="num">${fmtNum(a.orders_24h)}</td><td>${h > 24 ? '<span class="badge b-mid">Tidak ada order &gt;24 jam</span>' : '<span class="badge b-ok">Order masuk</span>'}</td></tr>`; }).join("");
@@ -1531,12 +1545,12 @@ async function sgStores(head) {
     <div class="pagehead"><p class="lede">Status setiap toko marketplace di Jubelio: gudang sumber stok, persentase sync, dan error. Toko kritis tidak menerima stok yang benar dari Jubelio.</p></div>
     <section class="grid kpis">
       ${kpi("acc", "pin", "Toko marketplace", fmtNum(stores.length), "Shopee, TikTok/Tokopedia, Plugo", "toko")}
-      ${kpi(nBad ? "bad" : "ok", "alert", "Toko kritis", fmtNum(nBad), "tanpa gudang atau ada error", "toko")}
+      ${kpi(nBad ? "bad" : "ok", "alert", "Toko kritis", fmtNum(nBad), "terputus, tanpa gudang, atau ada error", "toko")}
       ${kpi(nWarn ? "mid" : "ok", "check", "Sync di bawah 100%", fmtNum(nWarn), "stok marketplace sengaja lebih kecil", "toko")}
       ${kpi("acc", "box", "Produk tayang", fmtNum(stores.reduce((n, s) => n + (Number(s.listings) || 0), 0)), "total grup produk di semua toko")}
     </section>
     <section class="panel" style="margin-bottom:14px"><h3>Kesehatan per toko</h3><div class="sub">Urut dari yang paling bermasalah. Klik jumlah listing error untuk melihat rinciannya.</div>
-      ${table(["Status", "Toko", "Channel", "Gudang sumber stok", "Sync %", "Produk tayang", "Listing error", "Gagal sync 7 hari", "Error terakhir"], body).replace(/<th class="num">(Status|Toko|Channel|Gudang sumber stok|Error terakhir)<\/th>/g, "<th>$1</th>")}</section>
+      ${table(["Status", "Toko", "Channel", "Koneksi toko", "Order terakhir", "Gudang sumber stok", "Sync %", "Produk tayang", "Listing error", "Gagal sync 7 hari", "Error terakhir"], body).replace(/<th class="num">(Status|Toko|Channel|Koneksi toko|Order terakhir|Gudang sumber stok|Error terakhir)<\/th>/g, "<th>$1</th>")}</section>
     <section class="panel"><h3>Order masuk per channel</h3><div class="sub">Tanda koneksi order dari marketplace ke Jubelio masih berjalan. Jubelio tidak memberi catatan waktu kirim stok, jadi ini dipakai sebagai indikator koneksi toko.</div>
       ${table(["Channel", "Order terakhir", "Order 24 jam", "Status"], actBody).replace(/<th class="num">(Channel|Order terakhir|Status)<\/th>/g, "<th>$1</th>")}</section>${gloss("sync")}`;
   stampNow();
