@@ -1535,7 +1535,8 @@ async function sgStores(head) {
   const lastOrd = (s) => s.last_order_at ? `${sgDt(s.last_order_at)} <span class="sub">(${sgAgo(s.last_order_at)}${s.orders_24h ? ", " + fmtNum(s.orders_24h) + " order/24 jam" : ""})</span>` : `<span class="sub" title="Tidak ada order dari toko ini dalam 3 hari terakhir">–</span>`;
   const badge = ([k, l]) => `<span class="badge ${k === "ok" ? "b-ok" : (SG_SEV[k] || SG_SEV.info)[1]}">${l}</span>`;
   const rank = { crit: 0, warn: 1, info: 2, ok: 3 };
-  stores.sort((a, b) => rank[stat(a)[0]] - rank[stat(b)[0]] || String(a.store_name).localeCompare(String(b.store_name)));
+  // toko terputus / otorisasi habis selalu paling atas, lalu urut tingkat masalah
+  stores.sort((a, b) => (lost(b) && b.is_active !== false) - (lost(a) && a.is_active !== false) || rank[stat(a)[0]] - rank[stat(b)[0]] || String(a.store_name).localeCompare(String(b.store_name)));
   const body = stores.map((s) => `<tr><td>${badge(stat(s))}</td><td><b>${esc(s.store_name)}</b></td><td>${esc(SG_CH[s.channel_group])}</td><td>${conn(s)}</td><td>${lastOrd(s)}</td><td>${esc(s.location_name || (s.location_id == null ? "– belum diatur –" : "Lokasi " + s.location_id))}</td><td class="num">${s.sync_qty_percentage == null ? "–" : fmtNum(s.sync_qty_percentage) + "%"}</td><td class="num">${fmtNum(s.listings)}</td><td class="num">${s.listing_errors ? `<a href="#stocksync" data-sgstore="${esc(s.store_name)}"><b>${fmtNum(s.listing_errors)}</b></a>` : "0"}</td><td class="num">${fmtNum(s.errors_7d)}</td><td>${sgDt(s.last_error_at)}</td></tr>`).join("");
   const isMp = (src) => /shopee|tokopedia|tiktok|plugo/i.test(src || "");
   const acts = act.data.filter((a) => isMp(a.source)).sort((a, b) => String(a.source).localeCompare(String(b.source)));
