@@ -1777,7 +1777,7 @@ async function pkReopen() {
 const SLIP_MALATEK = { name: "Gudang Malatek", lines: ["Komplek Pergudangan Malatek Blok G07A.", "Jl. Raya Jakarta-Bogor No. 27,", "Cimanggis, Depok, Jawa Barat 16451"] };
 const SLIP_FROM_NOTE = { "OFFLINE ALLOCATION WAREHOUSE": SLIP_MALATEK, "GENERAL WAREHOUSE": SLIP_MALATEK };
 const slipNote = (n) => SLIP_FROM_NOTE[String(n || "").trim().toUpperCase()] || null;
-const slipFromHtml = (n) => { const i = slipNote(n); return i ? `<div class="mk">${esc(i.name)}</div><div class="fad">${i.lines.map(esc).join("<br>")}</div>` : ""; };
+const slipFromHtml = (n) => { const i = slipNote(n); return i ? `<div class="fad"><div class="fnm"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="#111" d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>${esc(i.name)}</div>${i.lines.map(esc).join("<br>")}</div>` : ""; };
 function pkSlipHtml() {
   const c = pkCalc(), now = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "long", timeStyle: "short" });
   const rt = pkRoute();
@@ -1792,7 +1792,7 @@ function pkSlipHtml() {
   .doc .no{font-size:15px;font-weight:800;margin:2px 0 3px;word-break:break-all}.doc .dt{font-size:10.5px;color:#444}
   .route{display:flex;align-items:stretch;gap:10px;margin:14px 0 10px}
   .pt{flex:1;border:1px solid #999;border-radius:6px;padding:9px 12px;background:#fafafa}.pt .nm{font-size:15px;font-weight:800;margin:3px 0 2px}.pt .ad{font-size:11px;color:#444}
-  .pt .fad{font-size:10.5px;line-height:1.4;color:#333;margin-top:4px;padding-top:4px;border-top:1px solid #ccc}
+  .pt .fad{font-size:10.5px;line-height:1.4;color:#333;margin-top:5px;padding-top:5px;border-top:1px solid #ccc}.pt .fnm{font-size:10.5px;font-weight:700;color:#111;display:flex;align-items:center;gap:4px;margin-bottom:1px}.pt .fnm svg{flex:none}
   .pt .mk{font-size:24px;font-weight:800;line-height:1.15;margin-top:4px;letter-spacing:.01em}
   .arr{align-self:center;font-size:24px;font-weight:700;color:#111}
   .stats{display:flex;gap:10px;margin-bottom:14px}.stats>div{flex:1;border:1px solid #999;border-radius:6px;padding:7px 12px}.stats b{display:block;font-size:20px;line-height:1.2}.stats .tx{font-size:13px;font-weight:700;line-height:1.5}
