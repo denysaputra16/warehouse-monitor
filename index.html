@@ -1728,15 +1728,32 @@ function pkRefresh() {
   const bt = document.getElementById("pk-boxtot"); if (bt) bt.textContent = `${fmtNum(c.boxTot.get(PK.box) || 0)} pcs${PK.cap ? ` / ${PK.cap}` : ""} di box ini`;
   const cb = document.getElementById("pk-confirm"); if (cb) cb.disabled = !c.totScan;
 }
+// ---- Riwayat packing: semua STTB, 20 per halaman, bisa dicari / difilter ----
+const PKH = { page: 0, size: 20, total: 0, q: "", st: "", err: "", tok: 0 };
 async function pkRecent() {
-  const { data } = await sb.from("pack_sessions").select("id,order_id,order_no,status,created_at,confirmed_at,created_by").order("id", { ascending: false }).limit(8);
+  const tok = ++PKH.tok;
+  let q = sb.from("pack_sessions").select("id,order_id,order_no,status,created_at,confirmed_at,created_by", { count: "exact" });
+  if (PKH.q) q = q.ilike("order_no", "%" + PKH.q.replace(/[%_\\,()]/g, "") + "%");
+  if (PKH.st) q = q.eq("status", PKH.st);
+  const from = PKH.page * PKH.size;
+  const { data, error, count } = await q.order("id", { ascending: false }).range(from, from + PKH.size - 1);
+  if (tok !== PKH.tok) return;
+  PKH.err = error ? error.message : "";
+  PKH.total = count == null ? (data || []).length : count;
+  if (!error && PKH.page > 0 && !(data || []).length) { PKH.page = Math.max(0, Math.ceil(PKH.total / PKH.size) - 1); return pkRecent(); }
   PK.recent = data || [];
   const e = document.getElementById("pk-recent"); if (e) e.innerHTML = pkRecentHtml();
 }
+function pkPagerHtml() {
+  const pages = Math.max(1, Math.ceil(PKH.total / PKH.size)), a = PKH.page * PKH.size;
+  return `<div class="pk-rrow pk-pager"><button class="pk-btn" data-pk="hpage" data-d="-1" ${PKH.page <= 0 ? "disabled" : ""}>← Sebelumnya</button><span class="sub" style="align-self:center;flex:1;text-align:center">${fmtNum(a + 1)}–${fmtNum(Math.min(a + PKH.size, PKH.total))} dari ${fmtNum(PKH.total)} STTB · Hal ${fmtNum(PKH.page + 1)}/${fmtNum(pages)}</span><button class="pk-btn" data-pk="hpage" data-d="1" ${PKH.page + 1 >= pages ? "disabled" : ""}>Berikutnya →</button></div>`;
+}
 function pkRecentHtml() {
   if (PK.recent == null) return `<div class="sub">Memuat riwayat…</div>`;
-  if (!PK.recent.length) return `<div class="sub">Belum ada sesi packing.</div>`;
-  return `<div class="pk-rrow" style="justify-content:flex-end"><button class="pk-btn pk-xls" data-pk="exportall" title="Export semua sesi di daftar ini">⬇ Export semua (Excel)</button></div>` + PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span><small>${esc((r.confirmed_at || r.created_at || "").slice(0, 10))} · ${esc((r.created_by || "").split("@")[0])}</small></button><button class="pk-btn pk-xls" data-pk="export" data-id="${r.id}" title="Export hasil scan (Excel)">⬇ Excel</button>${r.status !== "confirmed" && can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("");
+  if (PKH.err) return `<div class="pk-msg err">Gagal memuat riwayat: ${esc(PKH.err)}</div>`;
+  if (!PK.recent.length) return `<div class="sub">${PKH.q || PKH.st ? "Tidak ada STTB yang cocok." : "Belum ada sesi packing."}</div>`;
+  const canPrint = can("pack.print") && !isMob();
+  return `<div class="pk-rrow" style="justify-content:flex-end"><button class="pk-btn pk-xls" data-pk="exportall" title="Export semua STTB di halaman ini">⬇ Export halaman ini (Excel)</button></div>` + PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span><small>${esc((r.confirmed_at || r.created_at || "").slice(0, 10))} · ${esc((r.created_by || "").split("@")[0])}</small></button>${r.status === "confirmed" && canPrint ? `<button class="pk-btn pk-prt" data-pk="printrow" data-no="${esc(r.order_no)}" title="Cetak surat jalan">🖨 Cetak</button>` : ""}<button class="pk-btn pk-xls" data-pk="export" data-id="${r.id}" title="Export hasil scan (Excel)">⬇ Excel</button>${r.status !== "confirmed" && can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("") + pkPagerHtml();
 }
 function pkPaint() {
   const root = document.getElementById("pk-root"); if (!root) return;
@@ -1745,7 +1762,7 @@ function pkPaint() {
     root.innerHTML = `<div class="pk-card"><h3>Packing Transfer STTB</h3><div class="sub">Langkah 1: masukkan nomor STTB (atau ACB), lalu scan produk ke dalam box satu per satu.</div>
       <div class="pk-row" style="margin-top:12px"><input id="pk-no" class="pk-in" placeholder="STTB-HSC-…" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="pk-btn pri" data-pk="load">Mulai packing</button></div>
       ${PK.err ? `<div class="pk-msg err">${esc(PK.err)}</div>` : ""}</div>
-      <div class="pk-card"><h3>Sesi terakhir</h3><div id="pk-recent" class="pk-recents">${pkRecentHtml()}</div></div>`;
+      <div class="pk-card"><h3>Riwayat packing STTB</h3><div class="pk-row" style="margin:8px 0 10px"><input id="pk-hq" class="pk-in" style="flex:1;min-width:150px" placeholder="Cari nomor STTB…" autocomplete="off" value="${esc(PKH.q)}"><select id="pk-hst" class="pk-in" style="max-width:170px"><option value="">Semua status</option><option value="confirmed" ${PKH.st === "confirmed" ? "selected" : ""}>Selesai</option><option value="open" ${PKH.st === "open" ? "selected" : ""}>Sedang packing</option></select></div><div id="pk-recent" class="pk-recents">${pkRecentHtml()}</div></div>`;
     const i = document.getElementById("pk-no"); if (i) { i.value = PK.no || ""; i.focus(); }
     if (PK.recent == null) pkRecent();
     return;
@@ -2196,6 +2213,8 @@ document.addEventListener("click", (e) => {
   if (a === "cancel") return pkCancel(Number(b.dataset.id), b.dataset.no);
   if (a === "print") return pkPrint();
   if (a === "export") return pkExport(b.dataset.id, b);
+  if (a === "hpage") { PKH.page = Math.max(0, PKH.page + Number(b.dataset.d)); return pkRecent(); }
+  if (a === "printrow") { return (async () => { await pkLoad(b.dataset.no, false); if (PK.sess && PK.sess.status === "confirmed") pkPrint(); })(); }
   if (a === "exportall") return pkExport("all", b);
   if (a === "exportcur") return pkExport("cur", b);
   if (a === "camon") return pkCam(true);
@@ -2406,6 +2425,12 @@ boot();
     if (e.target.id === "txmodal") close();
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+})();
+// ---- riwayat packing: pencarian & filter ----
+(() => {
+  let tm = 0;
+  document.addEventListener("input", (e) => { if (e.target.id !== "pk-hq") return; clearTimeout(tm); tm = setTimeout(() => { PKH.q = e.target.value.trim(); PKH.page = 0; pkRecent(); }, 350); });
+  document.addEventListener("change", (e) => { if (e.target.id !== "pk-hst") return; PKH.st = e.target.value; PKH.page = 0; pkRecent(); });
 })();</script>
 </body>
 </html>
