@@ -1335,12 +1335,13 @@ const SG_ISSUE = {
   unlimited: ["Unlimited stock aktif", "Matikan unlimited stock untuk SKU ini supaya stok marketplace mengikuti Jubelio."],
   priority: ["Prioritas stok aktif", "Pastikan prioritas/alokasi stok untuk SKU ini memang disengaja."],
   listing_error: ["Listing error", "Perbaiki data produk sesuai pesan error, lalu upload ulang atau sinkronkan produk dari Jubelio."],
-  sync_error: ["Gagal upload/sync", "Perbaiki sesuai pesan error, lalu ulangi upload/sync produk dari Jubelio."],
+  sync_error: ["Gagal upload/sync", "Perbaiki sesuai pesan error, lalu ulangi upload/sync produk dari Jubelio. Setelah beres, klik Tandai selesai di Daftar masalah."],
   not_listed: ["Belum terhubung ke channel", "Hubungkan (mapping) produk ke toko channel tersebut di Jubelio bila produk memang dijual di sana."],
-  oversell: ["Oversell (order stok kosong)", "Stok marketplace sempat lebih tinggi dari stok sebenarnya. Cek stok fisik dan setting sync SKU ini."],
+  oversell: ["Oversell (order stok kosong)", "Stok marketplace sempat lebih tinggi dari stok sebenarnya. Cek stok fisik dan setting sync SKU ini; setelah stok marketplace benar, klik Tandai selesai di Daftar masalah."],
 };
 const SG_ORDER = ["no_location", "listing_error", "sync_error", "oversell", "store_pct", "item_pct", "unlimited", "priority", "store_inactive", "not_listed"];
-const SG = { tab: "sum", issue: "", ch: "", sev: "", q: "", pg: 1 };
+const SG = { tab: "sum", issue: "", ch: "", sev: "", q: "", pg: 1, msg: "" };
+const SG_RESOLVABLE = ["oversell", "sync_error"];
 GLOSS.sync = [
   ["Cara kerja", "Jubelio yang mengirim stok ke Shopee, TikTok/Tokopedia, dan Plugo setiap kali stok berubah. Menu ini memeriksa tiap jam apakah syarat sync-nya terpenuhi dan mencari tanda-tanda gagal. Menu ini hanya membaca, tidak mengubah apa pun di Jubelio; perbaikan dilakukan di Jubelio."],
   ["Kritis", "membuat stok marketplace tidak ter-update atau sudah terbukti oversell: toko tanpa gudang sumber stok, listing error pada SKU yang punya stok, gagal sync 7 hari terakhir, oversell."],
@@ -1348,6 +1349,7 @@ GLOSS.sync = [
   ["Info", "toko nonaktif, atau produk yang tayang di sebagian channel saja (mungkin disengaja)."],
   ["Stok Jubelio", "stok available di gudang sumber stok toko tersebut (pcs)."],
   ["Oversell", "order marketplace yang berstatus stok kosong atau dibatalkan karena stok habis, 30 hari terakhir, dirinci per SKU."],
+  ["Tandai selesai", "oversell dan gagal sync adalah kejadian yang sudah terjadi, jadi tidak hilang sendiri. Setelah ditangani (mis. stok marketplace sudah diupdate), klik Tandai selesai di Daftar masalah: semua kejadian SKU itu di toko itu sampai saat diklik hilang dari alert, dan tercatat di Sudah ditangani. Bila kejadian terulang setelahnya, alert muncul lagi. Masalah lain hilang otomatis pada pemeriksaan berikutnya setelah diperbaiki di Jubelio."],
   ["Batasan", "API Jubelio tidak memberi angka stok yang sedang tampil di marketplace maupun catatan waktu kirim stok per toko, jadi selisih dideteksi dari setting, error, dan oversell."],
 ];
 const sgDt = (v) => (v ? new Date(v).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }) : "–");
@@ -1407,7 +1409,7 @@ async function renderStockSync() {
     crit ? [`<b>${fmtNum(crit)}</b> masalah kritis yang membuat stok marketplace bisa tidak sama dengan Jubelio${worstCh[1] ? `, terbanyak di <b>${SG_CH[worstCh[0]]}</b> (${fmtNum(worstCh[1])})` : ""}.`, "bad"] : ["Tidak ada masalah kritis. Setting sync dan listing terpantau aman.", ""],
     by("no_location") ? [`<b>${fmtNum(by("no_location"))}</b> toko tidak punya gudang sumber stok, jadi stoknya tidak ikut dikirim Jubelio. ${SG_ISSUE.no_location[1]}`, "bad"] : null,
     by("listing_error") ? [`<b>${fmtNum(by("listing_error"))}</b> listing SKU berstatus error di Jubelio, <b>${fmtNum(leCrit)}</b> di antaranya SKU yang masih punya stok (prioritas). ${SG_ISSUE.listing_error[1]}`, leCrit ? "bad" : "warn"] : null,
-    by("oversell") ? [`<b>${fmtNum(by("oversell"))}</b> baris SKU oversell dalam 30 hari terakhir (order masuk saat stok sebenarnya kosong).`, "bad"] : null,
+    by("oversell") ? [`<b>${fmtNum(by("oversell"))}</b> baris SKU oversell dalam 30 hari terakhir (order masuk saat stok sebenarnya kosong). Setelah stok marketplace dibenahi, klik <b>Tandai selesai</b> di Daftar masalah.`, "bad"] : null,
     by("store_pct") ? [`<b>${fmtNum(by("store_pct"))}</b> toko diset sync stok di bawah 100%, sehingga stok marketplace sengaja lebih kecil dari Jubelio. Ubah ke 100% bila harus sama.`, "warn"] : null,
     up.length ? [`Bertambah sejak pemeriksaan sebelumnya: ${up.map(([k, d]) => `${esc(sgLbl(k))} <b>+${fmtNum(d)}</b>`).join(", ")}.`, "warn"] : null,
     [`Pemeriksaan terakhir ${sgAgo(last.synced_at)} (${sgDt(last.synced_at)}). Berjalan otomatis tiap jam.`, Date.now() - new Date(last.synced_at).getTime() > 3 * 3600000 ? "bad" : ""],
@@ -1445,7 +1447,8 @@ async function sgList(head) {
       <label class="field"><select id="sg-sev">${opt("", "Semua status", SG.sev)}${Object.entries(SG_SEV).map(([k, v]) => opt(k, v[0], SG.sev)).join("")}</select></label>
       <label class="field"><input id="sg-q" type="search" placeholder="Cari SKU / produk / toko…" value="${esc(SG.q)}"></label>
       <div class="grow"><button class="btn" id="sg-csv" title="Unduh hasil saringan sebagai CSV">Unduh CSV</button></div>
-    </div><div id="sglist">${loading()}</div></section>${gloss("sync")}`;
+    </div><div id="sglist">${loading()}</div></section>
+    <section class="panel" style="margin-top:14px"><h3>Sudah ditangani</h3><div class="sub">Oversell dan gagal sync yang ditandai selesai (50 terakhir). Bila kejadian yang sama terulang setelah ditandai, alert muncul lagi.</div><div id="sgres">${loading()}</div></section>${gloss("sync")}`;
   stampNow();
   return sgListBody();
 }
@@ -1454,10 +1457,40 @@ async function sgListBody() {
   const size = 25, from = (SG.pg - 1) * size;
   const { data, count, error } = await sgFilter(sb.from("sg_issues").select("*", { count: "exact" })).order("at", { ascending: false, nullsFirst: false }).range(from, from + size - 1);
   if (error) { box.innerHTML = `<div class="err">${esc(error.message)}</div>`; return; }
-  const body = (data || []).map((r) => `<tr><td>${sgSevBadge(r.severity)}</td><td><b>${esc(sgLbl(r.issue))}</b></td><td>${esc(SG_CH[r.channel_group] || r.channel_group || "–")}</td><td>${esc(r.store_name || "–")}</td><td>${esc(r.sku || "–")}</td><td>${esc(r.item_name || "–")}</td><td class="num">${r.jubelio_available == null ? "–" : fmtNum(r.jubelio_available)}</td><td title="${esc(r.detail)}">${esc((() => { const d = sgDetail(r.detail); return d.length > 70 ? d.slice(0, 70) + "…" : d; })())}</td><td>${sgDt(r.at)}</td></tr>`).join("");
+  // oversell & gagal sync = kejadian lampau: hilang setelah "Tandai selesai"; masalah lain hilang otomatis setelah diperbaiki di Jubelio
+  const act = (r) => SG_RESOLVABLE.includes(r.issue) && r.sku
+    ? `<button class="btn" data-sgres="1" data-issue="${esc(r.issue)}" data-sku="${esc(r.sku)}" data-ch="${esc(r.channel_group || "")}" data-store="${esc(r.store_name || "")}" title="Tandai semua kejadian ${esc(sgLbl(r.issue))} untuk SKU ini di toko ini sudah ditangani">Tandai selesai</button>`
+    : `<span class="sub" title="Hilang otomatis pada pemeriksaan berikutnya setelah diperbaiki di Jubelio">otomatis</span>`;
+  const body = (data || []).map((r) => `<tr><td>${sgSevBadge(r.severity)}</td><td><b>${esc(sgLbl(r.issue))}</b></td><td>${esc(SG_CH[r.channel_group] || r.channel_group || "–")}</td><td>${esc(r.store_name || "–")}</td><td>${esc(r.sku || "–")}</td><td>${esc(r.item_name || "–")}</td><td class="num">${r.jubelio_available == null ? "–" : fmtNum(r.jubelio_available)}</td><td title="${esc(r.detail)}">${esc((() => { const d = sgDetail(r.detail); return d.length > 70 ? d.slice(0, 70) + "…" : d; })())}</td><td>${sgDt(r.at)}</td><td>${act(r)}</td></tr>`).join("");
   const pages = Math.max(1, Math.ceil((count || 0) / size));
-  box.innerHTML = table(["Status", "Masalah", "Channel", "Toko", "SKU", "Produk", "Stok Jubelio", "Detail", "Waktu"], body).replace(/<th class="num">(Status|Masalah|Channel|Toko|SKU|Produk|Detail|Waktu)<\/th>/g, "<th>$1</th>") +
+  box.innerHTML = `<div id="sg-msg" class="ac-msg ${SG.msg.startsWith("!") ? "err" : ""}">${esc(SG.msg.replace(/^!/, ""))}</div>` +
+    table(["Status", "Masalah", "Channel", "Toko", "SKU", "Produk", "Stok Jubelio", "Detail", "Waktu", "Aksi"], body).replace(/<th class="num">(Status|Masalah|Channel|Toko|SKU|Produk|Detail|Waktu|Aksi)<\/th>/g, "<th>$1</th>") +
     `<div class="pager"><span>${fmtNum(count)} temuan</span><button id="sgprev" ${SG.pg <= 1 ? "disabled" : ""}>‹ Sebelumnya</button><span>Hal ${SG.pg} / ${pages}</span><button id="sgnext" ${SG.pg >= pages ? "disabled" : ""}>Berikutnya ›</button></div>`;
+  sgResolvedList();
+}
+// Riwayat "Tandai selesai" (bisa dibatalkan bila salah tandai)
+async function sgResolvedList() {
+  const box = $("sgres"); if (!box) return;
+  const { data, error } = await sb.from("sg_resolutions").select("*").order("resolved_at", { ascending: false }).limit(50);
+  if (error) { box.innerHTML = `<div class="err">${esc(error.message)}</div>`; return; }
+  const body = (data || []).map((r) => `<tr><td><b>${esc(sgLbl(r.issue))}</b></td><td>${esc(SG_CH[r.channel_group] || r.channel_group || "–")}</td><td>${esc(r.store_name || "–")}</td><td>${esc(r.sku)}</td><td>${esc(r.note || "–")}</td><td>${esc(r.resolved_by || "–")}</td><td>${sgDt(r.resolved_at)}</td><td><button class="btn" data-sgunres="${r.id}" title="Batalkan tanda selesai; alert muncul lagi pada pemeriksaan per jam berikutnya">Batalkan</button></td></tr>`).join("");
+  box.innerHTML = table(["Masalah", "Channel", "Toko", "SKU", "Catatan", "Oleh", "Waktu", "Aksi"], body).replace(/<th class="num">/g, "<th>");
+}
+async function sgResolve(b) {
+  const d = b.dataset;
+  const note = prompt(`Tandai selesai: ${sgLbl(d.issue)} untuk SKU ${d.sku}${d.store ? " (" + d.store + ")" : ""}.\nSemua kejadian sampai sekarang akan hilang dari alert; bila terjadi lagi, alert muncul kembali.\n\nCatatan penanganan (opsional), mis. "stok Plugo sudah diupdate":`, "");
+  if (note === null) return;
+  b.disabled = true; b.textContent = "Menyimpan…";
+  const { data, error } = await sb.rpc("sg_resolve", { p_issue: d.issue, p_sku: d.sku, p_channel: d.ch, p_store: d.store, p_note: note });
+  SG.msg = error ? "!Gagal menandai: " + error.message : `Ditandai selesai: ${sgLbl(d.issue)} ${d.sku} (${fmtNum(data)} alert hilang).`;
+  S.cache = {}; sgBadge(); sgListBody();
+}
+async function sgUnresolve(b) {
+  if (!confirm("Batalkan tanda selesai ini? Alert-nya muncul lagi pada pemeriksaan per jam berikutnya.")) return;
+  b.disabled = true;
+  const { error } = await sb.rpc("sg_unresolve", { p_id: Number(b.dataset.sgunres) });
+  SG.msg = error ? "!Gagal membatalkan: " + error.message : "Tanda selesai dibatalkan. Alert muncul lagi pada pemeriksaan berikutnya (tiap jam, menit ke-20).";
+  S.cache = {}; sgListBody();
 }
 async function sgCsv(btn) {
   const t0 = btn.textContent; btn.disabled = true; btn.textContent = "Menyiapkan…";
@@ -1513,10 +1546,12 @@ document.addEventListener("click", (e) => {
   if (e.target.closest("#sgprev")) { SG.pg--; return sgListBody(); }
   if (e.target.closest("#sgnext")) { SG.pg++; return sgListBody(); }
   const c = e.target.closest("#sg-csv"); if (c) return sgCsv(c);
+  const rs = e.target.closest("[data-sgres]"); if (rs) return sgResolve(rs);
+  const ur = e.target.closest("[data-sgunres]"); if (ur) return sgUnresolve(ur);
 });
 document.addEventListener("change", (e) => {
   const id = e.target.id; if (!["sg-issue", "sg-ch", "sg-sev"].includes(id)) return;
-  SG[{ "sg-issue": "issue", "sg-ch": "ch", "sg-sev": "sev" }[id]] = e.target.value; SG.pg = 1; sgListBody();
+  SG[{ "sg-issue": "issue", "sg-ch": "ch", "sg-sev": "sev" }[id]] = e.target.value; SG.pg = 1; SG.msg = ""; sgListBody();
 });
 let sgT;
 document.addEventListener("input", (e) => { if (e.target.id !== "sg-q") return; clearTimeout(sgT); sgT = setTimeout(() => { SG.q = e.target.value; SG.pg = 1; sgListBody(); }, 300); });
