@@ -2492,13 +2492,13 @@ document.addEventListener("keydown", (e) => {
 });
 
 async function renderTools() {
-  const subs = []; if (can("pack.scan")) subs.push(["pk", "Packing Transfer STTB"]); if (ccAny()) subs.push(["cc", "Cycle Count"]);
+  const subs = []; if (can("pack.scan")) subs.push(["pk", "Packing Transfer STTB"]); if (ccAny()) subs.push(["cc", "Cycle Count"]); if (can("memo.order")) subs.push(["mo", "Order dari Memo"]);
   if (!subs.length) { $("view").innerHTML = `<div class="err">Akun Anda belum diberi izin fitur apa pun di menu Tools. Hubungi admin.</div>`; return; }
   const sub = subs.some((s) => s[0] === S.tsub) ? S.tsub : subs[0][0];
   if (sub !== "pk") pkCam(false);
   ccStopPoll();
-  $("view").innerHTML = (subs.length > 1 ? `<div class="subtabs">${subs.map(([k, l]) => `<button class="${sub === k ? "on" : ""}" data-tsub="${k}">${l}</button>`).join("")}</div>` : "") + (sub === "pk" ? `<div id="pk-root"></div>` : `<div id="cc-root"></div>`);
-  if (sub === "pk") pkPaint(); else ccPaint();
+  $("view").innerHTML = (subs.length > 1 ? `<div class="subtabs">${subs.map(([k, l]) => `<button class="${sub === k ? "on" : ""}" data-tsub="${k}">${l}</button>`).join("")}</div>` : "") + `<div id="${sub}-root"></div>`;
+  if (sub === "pk") pkPaint(); else if (sub === "cc") ccPaint(); else moPaint();
 }
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-tsub]"); if (!b || S.page !== "tools") return; S.tsub = b.dataset.tsub; renderTools(); });
 
@@ -2542,12 +2542,318 @@ document.addEventListener("change", (e) => {
   if (t.id === "pk-cap") { PK.cap = Math.max(0, parseInt(t.value, 10) || 0); pkRefresh(); }
 });
 
+// ===== Tools > Order dari Memo =====
+// Alur: upload PDF memo -> dibaca di browser (pdf.js + aturan pola, tanpa AI) -> item dicocokkan ke Jubelio lewat edge function memo-order
+// -> user cek & koreksi di preview -> Buat order (Sales Order Jubelio, harga 0, sudah dibayar) -> tercatat di memo_orders.
+const MO = { step: "upload", loading: "", err: "", memo: null, fileHash: "", fileName: "", dup: null, whs: [], loc: null,
+  rows: [], cust: null, custQ: "", custList: null, result: null, hist: null };
+const MO_CAT = { giveaway: "Giveaway", brand_request: "Request brand", store_need: "Kebutuhan store", event: "Event", photoshoot: "Photoshoot", other: "Lainnya" };
+async function moCall(body) {
+  const { data, error } = await sb.functions.invoke("memo-order", { body });
+  if (error) {
+    let msg = error.message;
+    try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (_) { /* pakai pesan bawaan */ }
+    throw new Error(msg);
+  }
+  return data;
+}
+async function moRun(label, fn) {
+  MO.loading = label; MO.err = ""; moPaint();
+  try { await fn(); } catch (e) { MO.err = e.message || String(e); }
+  MO.loading = ""; moPaint();
+}
+// ---- baca PDF memo tanpa AI: pdf.js -> baris teks -> aturan pola (SKU, qty, nomor memo, penerima) ----
+const MO_PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/";
+let _moPdfjs = null;
+async function moPdfjs() {
+  if (!_moPdfjs) { _moPdfjs = await import(MO_PDFJS + "pdf.min.mjs"); _moPdfjs.GlobalWorkerOptions.workerSrc = MO_PDFJS + "pdf.worker.min.mjs"; }
+  return _moPdfjs;
+}
+async function moPdfLines(pdfjs, buf) {
+  const doc = await pdfjs.getDocument({ data: buf }).promise, lines = [];
+  for (let p = 1; p <= Math.min(doc.numPages, 10); p++) {
+    const tc = await (await doc.getPage(p)).getTextContent();
+    const its = tc.items.filter((i) => i.str && i.str.trim()).map((i) => ({ s: i.str.trim(), x: i.transform[4], y: i.transform[5], w: i.width || 0, h: Math.abs(i.transform[3]) || i.height || 10 }));
+    its.sort((a, b) => b.y - a.y || a.x - b.x);
+    for (const it of its) {
+      const ln = lines.find((l) => l.p === p && Math.abs(l.y - it.y) <= 3);
+      if (ln) ln.items.push(it); else lines.push({ p, y: it.y, items: [it] });
+    }
+  }
+  lines.sort((a, b) => a.p - b.p || b.y - a.y);
+  lines.forEach((l) => {
+    l.items.sort((a, b) => a.x - b.x);
+    // potongan kata yang terpisah (kerning PDF, mis. "SH" "AE" "09") digabung bila jaraknya rapat
+    const m = [];
+    for (const it of l.items) {
+      const c = m[m.length - 1];
+      if (c && it.x - (c.x + c.w) < Math.min(c.h, it.h) * 0.15) { c.s += it.s; c.w = it.x + it.w - c.x; } else m.push({ ...it });
+    }
+    l.items = m;
+    l.text = l.items.map((i) => i.s).join(" ").replace(/\s+/g, " ").trim();
+  });
+  return lines;
+}
+const MO_BULAN = { januari: 1, februari: 2, maret: 3, april: 4, mei: 5, juni: 6, juli: 7, agustus: 8, september: 9, oktober: 10, november: 11, desember: 12 };
+function moDate(s) {
+  const m = String(s || "").match(/(\d{1,2})\s+([a-z]+)\s+(\d{4})/i);
+  if (m && MO_BULAN[m[2].toLowerCase()]) return `${m[3]}-${String(MO_BULAN[m[2].toLowerCase()]).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  const n = String(s || "").match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})/);
+  return n ? `${n[3]}-${n[2].padStart(2, "0")}-${n[1].padStart(2, "0")}` : null;
+}
+const MO_SKU = /\b[A-Z]{2,6}\d{3,6}[A-Z]?\b/;
+function moExtract(lines, fileName) {
+  const txt = lines.map((l) => l.text);
+  const field = (re) => { for (const t of txt) { const m = t.match(re); if (m && m[1].trim()) return m[1].trim(); } return null; };
+  const after = (re) => { const i = txt.findIndex((t) => re.test(t)); if (i < 0) return null; const same = txt[i].replace(re, "").replace(/^\s*:?\s*/, "").trim(); return same || (txt[i + 1] || "").replace(/^\d+\.\s*/, "").trim() || null; };
+  const memo = {
+    memo_no: field(/^nomor\s*:\s*(.+)$/i) || field(/^no\.?\s*memo\s*:\s*(.+)$/i),
+    memo_date: moDate(field(/^tanggal\s*:\s*(.+)$/i)),
+    from_name: field(/^dari\s*:\s*(.+)$/i),
+    brand: field(/^brand\s*\/?\s*divisi\s*:\s*(.+)$/i) || field(/^brand\s*:\s*(.+)$/i),
+    subject: field(/^perihal\s*:\s*(.+)$/i),
+    purpose: after(/^tujuan\s*:?/i),
+    recipient_name: field(/(?:^|\s)(?:[a-e]\.\s*)?nama(?:\s+penerima)?\s*:\s*(.+)$/i),
+    recipient_phone: (field(/no\.?\s*(?:hp|telp|telepon|wa|handphone)\s*:\s*(.+)$/i) || "").replace(/[^\d+]/g, "") || null,
+    recipient_address: null,
+    postal_code: (field(/kode\s*pos\s*:\s*(.+)$/i) || "").replace(/\D/g, "").slice(0, 5) || null,
+    delivery_note: field(/keterangan\s*:\s*(.+)$/i),
+    notes: field(/^notes?\s*:\s*(.+)$/i) || field(/^catatan\s*:\s*(.+)$/i),
+    delivery_method: null, warehouse_hint: null, category: "brand_request", items: [],
+  };
+  // alamat boleh menyambung ke baris berikutnya (sampai baris berlabel "x :")
+  const ai = txt.findIndex((t) => /alamat\s*:/i.test(t));
+  if (ai >= 0) {
+    const parts = [txt[ai].replace(/^.*?alamat\s*:\s*/i, "")];
+    for (let k = ai + 1; k < txt.length && k <= ai + 3 && !/:/.test(txt[k]) && !/^[a-e]\.\s/i.test(txt[k]); k++) parts.push(txt[k]);
+    memo.recipient_address = parts.join(" ").trim() || null;
+  }
+  const all = txt.join("\n");
+  const dm = all.match(/go\s*-?send|gosend|lalamove|grab\s*express|paxel|jne|j&t|sicepat|anteraja|diambil|ambil sendiri/i);
+  memo.delivery_method = field(/^cara\s*kirim\s*:\s*(.+)$/i) || (dm ? dm[0].replace(/\s+/g, " ") : null);
+  const wh = (memo.notes || all).match(/(?:pengambilan|ambil|diambil)\s+dari\s+gudang\s+([^,.\n]+)/i) || all.match(/\bgudang\s+([a-z][\w ]{2,30}?)(?:[,.\n]|$)/i);
+  memo.warehouse_hint = field(/^gudang\s*asal\s*:\s*(.+)$/i) || (wh ? wh[1].trim() : null);
+  // tujuan kirim tanpa alamat lengkap: "... ke Kantor WE" atau "Store Muhajir"
+  if (!memo.recipient_address) {
+    const to = (memo.notes || "").match(/\bke\s+([^,.\n]{3,60})$/i) || [memo.subject, memo.purpose].map((s) => String(s || "").match(/\b((?:store|toko|kantor)\s+[A-Za-z][\w ]{1,40})/i)).find(Boolean);
+    if (to) memo.recipient_address = to[1].trim();
+  }
+  if (!memo.brand) {
+    const fb = String(fileName || "").match(/\(([^)]+)\)/) || String(fileName || "").match(/^([A-Za-z][A-Za-z ]{1,30}?)\s+-\s/);
+    memo.brand = fb ? fb[1].trim() : memo.from_name;
+  }
+  const kind = `${field(/^kategori\s*:\s*(.+)$/i) || ""} ${memo.subject || ""} ${memo.purpose || ""}`.toLowerCase();
+  memo.category = /give\s*away/.test(kind) ? "giveaway" : /photo\s*shoot|foto/.test(kind) ? "photoshoot" : /event|pr package/.test(kind) ? "event" : /store|toko/.test(kind) ? "store_need" : "brand_request";
+  // tabel produk: baris yang punya token SKU; qty dari kolom berjudul QTY (bila ada) atau "Npcs"
+  // SKU harus berdiri sendiri di satu sel (bukan bagian dari kalimat, mis. teks petunjuk)
+  const MO_SKU_CELL = /^[A-Z]{2,6}\d{3,6}[A-Z]?$/;
+  let qtyX = null, rspX = null;
+  for (const l of lines) {
+    if (l.items.some((i) => MO_SKU_CELL.test(i.s))) continue;
+    const h = l.items.find((i) => /^(qty|jumlah|quantity)$/i.test(i.s)), r = l.items.find((i) => /^(rsp|harga)\b/i.test(i.s));
+    if (h) { qtyX = h.x + h.w / 2; if (r) rspX = r.x + r.w / 2; break; }
+  }
+  for (const l of lines) {
+    const skuIt = l.items.find((i) => MO_SKU_CELL.test(i.s));
+    if (!skuIt) continue;
+    const sku = skuIt.s.match(MO_SKU)[0];
+    const nums = l.items.filter((i) => i !== skuIt && /^\d{1,4}\s*(pcs|pc|pcs\.)?$/i.test(i.s));
+    let qIt = l.items.find((i) => i !== skuIt && /^\d{1,4}\s*pcs?\.?$/i.test(i.s)) || null;
+    if (!qIt && qtyX != null && nums.length) qIt = nums.reduce((b, i) => (Math.abs(i.x + i.w / 2 - qtyX) < Math.abs(b.x + b.w / 2 - qtyX) ? i : b));
+    else if (!qIt && nums.length) qIt = nums[nums.length - 1];
+    let rspM = l.text.match(/rp\.?\s*([\d.,]+)/i); const first = l.items[0];
+    if (!rspM && rspX != null) { const c = l.items.filter((i) => i !== qIt && /^[\d.,]{4,}$/.test(i.s)).sort((a, b) => Math.abs(a.x + a.w / 2 - rspX) - Math.abs(b.x + b.w / 2 - rspX))[0]; if (c && Math.abs(c.x + c.w / 2 - rspX) < 60) rspM = [c.s, c.s]; }
+    const name = l.items.filter((i) => i !== skuIt && i !== qIt && !/^rp/i.test(i.s) && !(i === first && /^\d{1,3}\.?$/.test(i.s)) && !/^[\d.,]+$/.test(i.s))
+      .map((i) => i.s).join(" ").replace(/\s+/g, " ").trim();
+    memo.items.push({ sku, name: name || sku, variant: null, qty: qIt ? parseInt(qIt.s, 10) : 1, qty_guess: !qIt, rsp: rspM ? Number(rspM[1].replace(/[.,]/g, "")) : null });
+  }
+  return memo;
+}
+async function moWhs() {
+  if (MO.whs.length) return;
+  const { data } = await sb.from("warehouses").select("location_id,name").order("name");
+  MO.whs = data || [];
+}
+function moDefaultLoc() {
+  const g = MO.whs.find((w) => /general\s*warehouse/i.test(w.name || ""));
+  return g ? g.location_id : (MO.whs[0] ? MO.whs[0].location_id : null);
+}
+async function moParse(file) {
+  if (!file) return;
+  if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") { MO.err = "File harus PDF."; return moPaint(); }
+  if (file.size > 10 * 1024 * 1024) { MO.err = "File lebih dari 10 MB."; return moPaint(); }
+  await moRun("Membaca memo…", async () => {
+    await moWhs();
+    const buf = await file.arrayBuffer();
+    const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    let memo;
+    try { memo = moExtract(await moPdfLines(await moPdfjs(), buf.slice(0)), file.name); }
+    catch (e) { throw new Error("PDF tidak bisa dibaca: " + (e.message || e)); }
+    if (!memo.items.length) throw new Error("Tidak ada SKU yang terbaca di PDF ini. Pastikan PDF berisi teks (bukan hasil scan/foto) dan tabel produknya memuat kolom SKU.");
+    // memo yang sama (file atau nomor memo) sudah pernah dibuatkan order?
+    let dq = sb.from("memo_orders").select("memo_no,salesorder_no,created_by,created_at").in("status", ["created", "processing"]).limit(1);
+    dq = memo.memo_no ? dq.or(`file_hash.eq.${hash},memo_no.eq."${String(memo.memo_no).replace(/"/g, "")}"`) : dq.eq("file_hash", hash);
+    const { data: dup } = await dq;
+    MO.memo = memo; MO.fileHash = hash; MO.dup = (dup && dup[0]) || null; MO.fileName = file.name;
+    MO.rows = memo.items.map((it) => ({ src: it, qty: Math.max(1, Number(it.qty) || 1), sel: null, candidates: [], how: "", removed: false }));
+    const hint = String(memo.warehouse_hint || "").toLowerCase().trim();
+    const hw = hint ? MO.whs.find((w) => String(w.name || "").toLowerCase() === hint) || MO.whs.find((w) => String(w.name || "").toLowerCase().includes(hint)) : null;
+    MO.loc = hw ? hw.location_id : moDefaultLoc(); MO.cust = null; MO.custList = null; MO.custQ = memo.brand || ""; MO.step = "review";
+    await moMatchNow();
+    if (MO.custQ) await moCustSearch(MO.custQ, true);
+  });
+}
+async function moMatchNow() {
+  if (MO.loc == null || !MO.rows.length) return;
+  const r = await moCall({ action: "match", location_id: MO.loc, items: MO.rows.map((x) => ({ sku: x.src.sku, name: x.src.name })) });
+  r.items.forEach((m, i) => { const row = MO.rows[i]; if (!row) return; row.sel = m.match; row.candidates = m.candidates || []; row.how = m.how; });
+}
+async function moCustSearch(q, auto) {
+  const r = await moCall({ action: "customers", q: q || "" });
+  MO.custList = r.customers || [];
+  if (auto && MO.custList.length) {
+    const want = String(q || "").toLowerCase();
+    MO.cust = MO.custList.find((c) => String(c.contact_name || "").toLowerCase() === want) || null;
+  }
+}
+function moVal(id) { const el = document.getElementById(id); return el ? el.value.trim() : ""; }
+function moCollect() {
+  const m = MO.memo; if (!m) return;
+  ["memo_no", "brand", "purpose", "recipient_name", "recipient_phone", "recipient_address", "postal_code", "delivery_note", "delivery_method"].forEach((k) => { const el = document.getElementById("mo-" + k); if (el) m[k] = el.value.trim(); });
+  const cat = document.getElementById("mo-category"); if (cat) m.category = cat.value;
+  document.querySelectorAll("[data-mo-qty]").forEach((el) => { const r = MO.rows[+el.dataset.moQty]; if (r) r.qty = Math.max(0, parseInt(el.value, 10) || 0); });
+}
+function moRowsActive() { return MO.rows.filter((r) => !r.removed); }
+function moProblems() {
+  const p = [], act = moRowsActive();
+  if (!MO.memo || !String(MO.memo.memo_no || "").trim()) p.push("Nomor memo kosong.");
+  if (MO.loc == null) p.push("Gudang belum dipilih.");
+  if (!MO.cust) p.push("Customer Jubelio belum dipilih.");
+  if (!act.length) p.push("Tidak ada produk.");
+  const unmatched = act.filter((r) => !r.sel).length; if (unmatched) p.push(`${unmatched} produk belum terhubung ke item Jubelio.`);
+  if (act.some((r) => !(r.qty > 0))) p.push("Ada qty 0.");
+  return p;
+}
+function moItemsHtml() {
+  const whName = (MO.whs.find((w) => w.location_id === MO.loc) || {}).name || "gudang ini";
+  const body = MO.rows.map((r, i) => {
+    if (r.removed) return "";
+    const s = r.src, sel = r.sel, short = sel && Number(sel.available) < r.qty;
+    const opts = [sel, ...r.candidates.filter((c) => !sel || c.item_id !== sel.item_id)].filter(Boolean);
+    const pickHtml = opts.length
+      ? `<select class="ac-role" data-mo-pick="${i}" style="max-width:320px"><option value="">— pilih item Jubelio —</option>${opts.map((c) => `<option value="${c.item_id}" ${sel && sel.item_id === c.item_id ? "selected" : ""}>${esc(c.sku)} · ${esc(c.name)} (stok ${fmtNum(c.available)})</option>`).join("")}</select>`
+      : `<span class="pk-left">Tidak ditemukan di ${esc(whName)}</span>`;
+    const tag = sel ? (r.how === "sku" && String(sel.sku).toUpperCase() === String(s.sku || "").toUpperCase() ? `<span class="pk-tag ok">SKU cocok</span>` : `<span class="pk-tag wip">cek lagi</span>`) : `<span class="pk-tag wip" style="color:#dc2626;background:#dc262622">belum cocok</span>`;
+    return `<tr><td><b>${esc(s.sku || "–")}</b></td><td>${esc(s.name)}${s.variant ? `<div class="sub">${esc(s.variant)}</div>` : ""}</td>
+      <td class="num"><input class="pk-in pk-num" style="font-size:14px;padding:6px" type="number" min="1" inputmode="numeric" data-mo-qty="${i}" value="${r.qty}">${s.qty_guess ? `<div class="sub pk-left" title="Qty tidak terbaca di memo">cek qty</div>` : ""}</td>
+      <td>${pickHtml} ${tag}</td><td class="num ${short ? "pk-left" : ""}">${sel ? fmtNum(sel.available) : "–"}${short ? `<div class="sub">kurang</div>` : ""}</td>
+      <td><button class="pk-x" data-mo="rm" data-i="${i}" title="Hapus baris">✕</button></td></tr>`;
+  }).join("");
+  const tot = moRowsActive().reduce((n, r) => n + (r.qty || 0), 0);
+  return `<div class="tablewrap scroll"><table><thead><tr><th>SKU memo</th><th>Produk di memo</th><th class="num">Qty</th><th>Item Jubelio</th><th class="num">Stok tersedia</th><th></th></tr></thead><tbody>${body}</tbody>
+    <tfoot><tr><td colspan="2"><b>Total</b></td><td class="num"><b>${fmtNum(tot)}</b></td><td colspan="3"></td></tr></tfoot></table></div>`;
+}
+function moField(k, label, val, wide) {
+  return `<label style="display:flex;flex-direction:column;gap:3px;${wide ? "grid-column:1/-1" : ""}"><span class="pk-lbl">${label}</span><input id="mo-${k}" class="ac-in" style="height:34px" value="${esc(val ?? "")}"></label>`;
+}
+function moHistHtml() {
+  if (MO.hist == null) return `<div class="sub">Memuat…</div>`;
+  if (!MO.hist.length) return `<div class="sub">Belum ada order dari memo.</div>`;
+  const st = { created: `<span class="pk-tag ok">Dibuat</span>`, processing: `<span class="pk-tag wip">Diproses</span>`, failed: `<span class="pk-tag wip" style="color:#dc2626;background:#dc262622">Gagal</span>` };
+  return `<div class="tablewrap scroll"><table><thead><tr><th>Waktu</th><th>No. memo</th><th>Brand</th><th>Sales Order</th><th>Customer</th><th class="num">Pcs</th><th>Status</th><th>Oleh</th></tr></thead><tbody>${MO.hist.map((h) => `<tr><td>${esc(new Date(h.created_at).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" }))}</td><td>${esc(h.memo_no)}</td><td>${esc(h.brand || "")}</td><td><b>${esc(h.salesorder_no || (h.salesorder_id ? "#" + h.salesorder_id : "–"))}</b></td><td>${esc(h.customer_name || "")}</td><td class="num">${fmtNum((h.items || []).reduce((n, i) => n + (Number(i.qty) || 0), 0))}</td><td>${st[h.status] || esc(h.status)}${h.error ? `<div class="sub" title="${esc(h.error)}">${esc(h.error.slice(0, 60))}</div>` : ""}</td><td>${esc((h.created_by || "").split("@")[0])}</td></tr>`).join("")}</tbody></table></div>`;
+}
+async function moHist() {
+  const { data, error } = await sb.from("memo_orders").select("created_at,memo_no,brand,salesorder_id,salesorder_no,customer_name,items,status,error,created_by").order("created_at", { ascending: false }).limit(30);
+  MO.hist = error ? [] : (data || []);
+  const el = document.getElementById("mo-hist"); if (el) el.innerHTML = moHistHtml();
+}
+function moPaint() {
+  const root = document.getElementById("mo-root"); if (!root) return;
+  if (MO.loading) { root.innerHTML = `<div class="pk-card"><div class="pk-loading"><span class="pk-spin"></span>${esc(MO.loading)}</div></div>`; return; }
+  const err = MO.err ? `<div class="pk-msg err">${esc(MO.err)}</div>` : "";
+  if (MO.step === "done" && MO.result) {
+    root.innerHTML = `<div class="pk-card"><h3>&#10003; Order berhasil dibuat di Jubelio</h3>
+      <div class="pk-big" style="margin:8px 0">${esc(MO.result.salesorder_no || "Sales Order #" + MO.result.salesorder_id)}</div>
+      <div class="sub">Memo <b>${esc(MO.memo.memo_no)}</b> · ${fmtNum(moRowsActive().reduce((n, r) => n + r.qty, 0))} pcs · customer <b>${esc(MO.cust.contact_name)}</b>. Order masuk antrean gudang seperti order biasa.</div>
+      <div class="pk-actions" style="margin-top:14px"><button class="pk-btn pri" data-mo="reset">Upload memo lain</button></div></div>
+      <div class="pk-card"><h3>Riwayat order dari memo</h3><div id="mo-hist">${moHistHtml()}</div></div>`;
+    moHist(); return;
+  }
+  if (MO.step === "upload" || !MO.memo) {
+    root.innerHTML = `<div class="pk-card"><h3>Order dari Memo</h3><div class="sub">Upload PDF memo internal (giveaway, kebutuhan marketing, request brand/store). Isi memo dibaca otomatis, lalu Anda cek dulu sebelum order dibuat di Jubelio.</div>
+      <label class="pk-recent" style="margin-top:12px;justify-content:center;padding:28px;border-style:dashed;cursor:pointer" id="mo-drop"><input id="mo-file" type="file" accept="application/pdf,.pdf" hidden><span style="font-weight:700">📄 Pilih atau seret file PDF memo ke sini</span></label>${err}</div>
+      <div class="pk-card"><h3>Riwayat order dari memo</h3><div id="mo-hist">${moHistHtml()}</div></div>`;
+    moHist(); return;
+  }
+  const m = MO.memo, probs = moProblems();
+  const dup = MO.dup ? `<div class="pk-msg err">Memo ini sudah pernah dibuatkan order${MO.dup.salesorder_no ? ` (${esc(MO.dup.salesorder_no)})` : ""} oleh ${esc(MO.dup.created_by || "-")}. Order baru tidak bisa dibuat untuk nomor memo yang sama.</div>` : "";
+  const whOpts = MO.whs.map((w) => `<option value="${w.location_id}" ${w.location_id === MO.loc ? "selected" : ""}>${esc(w.name)}</option>`).join("");
+  const custOpts = (MO.custList || []).map((c) => `<option value="${c.contact_id}" ${MO.cust && MO.cust.contact_id === c.contact_id ? "selected" : ""}>${esc(c.contact_name)}</option>`).join("");
+  root.innerHTML = `
+  <div class="pk-card"><div class="pk-row" style="justify-content:space-between"><div><b style="font-size:16px">${esc(MO.fileName)}</b> <span class="pk-tag wip">Preview, belum dibuat</span><div class="sub">Periksa hasil baca di bawah. Semua kolom bisa dikoreksi.</div></div><button class="pk-btn" data-mo="reset">← Ganti file</button></div>${dup}${err}</div>
+  <div class="pk-card"><h3>Data memo</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 14px;margin-top:8px">
+    ${moField("memo_no", "Nomor memo", m.memo_no)}${moField("brand", "Brand / divisi", m.brand)}
+    <label style="display:flex;flex-direction:column;gap:3px"><span class="pk-lbl">Kategori</span><select id="mo-category" class="ac-role" style="height:34px">${Object.entries(MO_CAT).map(([k, l]) => `<option value="${k}" ${m.category === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    ${moField("purpose", "Tujuan", m.purpose || m.subject, true)}
+    ${moField("recipient_name", "Nama penerima", m.recipient_name)}${moField("recipient_phone", "No. HP penerima", m.recipient_phone)}${moField("delivery_method", "Pengiriman", m.delivery_method)}
+    ${moField("recipient_address", "Alamat kirim", m.recipient_address, true)}${moField("postal_code", "Kode pos", m.postal_code)}${moField("delivery_note", "Keterangan kirim", [m.delivery_note, m.notes].filter(Boolean).join(" · "), true)}
+  </div><div class="sub" style="margin-top:8px">Dari: ${esc(m.from_name || "–")} · Tanggal memo: ${esc(m.memo_date || "–")}${m.warehouse_hint ? ` · <b>Memo menyebut gudang: ${esc(m.warehouse_hint)}</b>` : ""}</div></div>
+  <div class="pk-card"><h3>Gudang &amp; customer Jubelio</h3><div class="pk-row" style="margin-top:8px;align-items:flex-end">
+    <label style="display:flex;flex-direction:column;gap:3px"><span class="pk-lbl">Gudang pengirim</span><select id="mo-loc" class="ac-role" style="height:36px;min-width:240px">${whOpts}</select></label>
+    <label style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:200px"><span class="pk-lbl">Cari customer di Jubelio</span><div class="pk-row"><input id="mo-custq" class="ac-in" style="height:36px" value="${esc(MO.custQ)}" placeholder="mis. GIVEAWAY atau nama brand"><button class="pk-btn" data-mo="cust">Cari</button></div></label>
+    <label style="display:flex;flex-direction:column;gap:3px"><span class="pk-lbl">Customer</span><select id="mo-cust" class="ac-role" style="height:36px;min-width:220px"><option value="">${MO.custList == null ? "— cari dulu —" : MO.custList.length ? "— pilih customer —" : "tidak ditemukan"}</option>${custOpts}</select></label>
+  </div><div class="sub" style="margin-top:6px">Order dibuat dengan harga 0 dan status sudah dibayar, sumber Internal. Nomor memo, brand, dan total RSP dicatat di keterangan order.</div></div>
+  <div class="pk-card"><h3>Produk</h3><div id="mo-items">${moItemsHtml()}</div></div>
+  <div class="pk-card pk-actions" style="align-items:center"><button class="pk-btn ok" data-mo="create" ${probs.length || MO.dup ? "disabled" : ""}>Buat order di Jubelio</button>${probs.length ? `<span class="sub pk-left">${probs.map(esc).join(" · ")}</span>` : `<span class="sub">Siap dibuat: ${fmtNum(moRowsActive().length)} SKU, ${fmtNum(moRowsActive().reduce((n, r) => n + r.qty, 0))} pcs.</span>`}</div>`;
+}
+async function moCreate() {
+  moCollect();
+  const probs = moProblems(); if (probs.length) { MO.err = probs.join(" "); return moPaint(); }
+  const m = MO.memo, act = moRowsActive(), wh = (MO.whs.find((w) => w.location_id === MO.loc) || {}).name;
+  const shortRows = act.filter((r) => Number(r.sel.available) < r.qty);
+  if (!confirm(`Buat Sales Order di Jubelio?\n\nMemo: ${m.memo_no}\nGudang: ${wh}\nCustomer: ${MO.cust.contact_name}\nProduk: ${act.length} SKU, ${act.reduce((n, r) => n + r.qty, 0)} pcs (harga 0, sudah dibayar)` + (shortRows.length ? `\n\nPERINGATAN: stok kurang untuk ${shortRows.map((r) => r.sel.sku).join(", ")}.` : ""))) return;
+  const rspTotal = act.reduce((n, r) => n + (Number(r.src.rsp) || 0) * r.qty, 0);
+  await moRun("Membuat order di Jubelio…", async () => {
+    MO.result = await moCall({
+      action: "create", memo_no: m.memo_no, file_hash: MO.fileHash, brand: m.brand, category: m.category, purpose: m.purpose || m.subject,
+      location_id: MO.loc, contact_id: MO.cust.contact_id, customer_name: MO.cust.contact_name, rsp_total: rspTotal,
+      shipping_full_name: m.recipient_name, shipping_phone: m.recipient_phone, shipping_address: m.recipient_address, shipping_post_code: m.postal_code,
+      shipper: m.delivery_method, note: m.delivery_note, extracted: m,
+      items: act.map((r) => ({ item_id: r.sel.item_id, sku: r.sel.sku, description: r.sel.name, unit: r.sel.unit, tax_id: r.sel.tax_id, qty: r.qty })),
+    });
+    MO.step = "done";
+  });
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-mo]"); if (!b || S.page !== "tools") return;
+  const a = b.dataset.mo;
+  if (a === "reset") { Object.assign(MO, { step: "upload", err: "", memo: null, dup: null, rows: [], cust: null, custList: null, result: null, hist: null }); return moPaint(); }
+  if (a === "rm") { moCollect(); MO.rows[+b.dataset.i].removed = true; return moPaint(); }
+  if (a === "cust") { moCollect(); MO.custQ = moVal("mo-custq"); return moRun("Mencari customer di Jubelio…", () => moCustSearch(MO.custQ, false)); }
+  if (a === "create") return moCreate();
+});
+document.addEventListener("change", (e) => {
+  const t = e.target; if (S.page !== "tools") return;
+  if (t.id === "mo-file") return moParse(t.files && t.files[0]);
+  if (t.id === "mo-loc") { moCollect(); MO.loc = Number(t.value); return moRun("Mencocokkan produk di gudang ini…", moMatchNow); }
+  if (t.id === "mo-cust") { MO.cust = (MO.custList || []).find((c) => String(c.contact_id) === t.value) || null; moCollect(); return moPaint(); }
+  if (t.dataset && t.dataset.moPick != null) {
+    const r = MO.rows[+t.dataset.moPick]; const all = [r.sel, ...r.candidates].filter(Boolean);
+    r.sel = all.find((c) => String(c.item_id) === t.value) || null; r.how = r.sel ? "manual" : ""; moCollect(); return moPaint();
+  }
+  if (t.dataset && t.dataset.moQty != null) { moCollect(); return moPaint(); }
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "mo-custq") { e.preventDefault(); document.querySelector('[data-mo="cust"]')?.click(); } });
+document.addEventListener("dragover", (e) => { if (e.target.closest && e.target.closest("#mo-drop")) e.preventDefault(); });
+document.addEventListener("drop", (e) => { const d = e.target.closest && e.target.closest("#mo-drop"); if (!d) return; e.preventDefault(); moParse(e.dataTransfer.files[0]); });
+
 // ---------- manajemen akses (izin per fitur) ----------
 const MENU_LABEL = Object.fromEntries(NAV.map((n) => [n[0], n[1]]));
 const PERM_GROUPS = [
-  ["Menu", [["menu.outbound", "Outbound", "Buka menu Analisa Outbound"], ["menu.inbound", "Inbound", "Buka menu Analisa Inbound"], ["menu.bin", "Bin", "Buka menu Bin Location & Kapasitas"], ["menu.productivity", "Produktivitas", "Buka menu Productivity"], ["menu.userperf", "User Perf", "Buka menu User Performance"], ["menu.stocksync", "Sync Stock", "Buka menu Sync Stock (pemantauan sync stok Jubelio ke marketplace)"], ["menu.tools", "Tools", "Buka menu Tools (wajib untuk fitur Packing dan Cycle Count)"]]],
+  ["Menu", [["menu.outbound", "Outbound", "Buka menu Analisa Outbound"], ["menu.inbound", "Inbound", "Buka menu Analisa Inbound"], ["menu.bin", "Bin", "Buka menu Bin Location & Kapasitas"], ["menu.productivity", "Produktivitas", "Buka menu Productivity"], ["menu.userperf", "User Perf", "Buka menu User Performance"], ["menu.stocksync", "Sync Stock", "Buka menu Sync Stock (pemantauan sync stok Jubelio ke marketplace)"], ["menu.tools", "Tools", "Buka menu Tools (wajib untuk fitur Packing, Cycle Count, dan Order dari Memo)"]]],
   ["Packing STTB", [["pack.scan", "Scan", "Scan packing Transfer STTB"], ["pack.print", "Cetak", "Cetak surat jalan (hanya di versi web)"], ["pack.cancel", "Batalkan", "Batalkan / hapus sesi packing yang berjalan"]]],
   ["Cycle Count", [["cc.count", "Hitung", "Mengerjakan tugas hitung (scan dan isi qty)"], ["cc.sessions", "Lihat sesi", "Melihat daftar dan detail sesi, unduh CSV, cetak"], ["cc.create", "Buat lembar", "Membuat lembar hitung dari stok bin"], ["cc.assign", "Penugasan", "Membagi area ke petugas dan menunjuk checker"], ["cc.review", "Verifikasi", "Recount, verifikasi, dan kirim ke review"], ["cc.approve", "Setujui", "Setujui / buka lagi / batalkan sesi, lihat log aktivitas"], ["cc.delete", "Hapus sesi", "Hapus sesi secara permanen"]]],
+  ["Order Memo", [["memo.order", "Buat order", "Upload PDF memo (giveaway / request brand) dan buat Sales Order di Jubelio"]]],
   ["Admin", [["access.manage", "Kelola akses", "Tambah/hapus pengguna dan atur izin di halaman ini"]]]
 ];
 const ALL_PERMS = PERM_GROUPS.flatMap((g) => g[1].map((i) => i[0]));
@@ -2573,7 +2879,7 @@ function accessHtml() {
   return `<div class="ac-add"><input id="ac-email" class="ac-in" type="email" placeholder="email@perusahaan.com"><select id="ac-preset" class="ac-role" title="Template izin awal, bisa diubah setelah ditambahkan">${PRESETS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select><button class="pk-btn pri ac-addbtn" id="ac-add">+ Tambah</button></div>
     <div id="ac-msg" class="ac-msg ${AC.msg.startsWith("!") ? "err" : ""}">${esc(AC.msg.replace(/^!/, ""))}</div>
     <div class="tablewrap ac-wrap"><table class="ac-t ac-m"><thead><tr><th rowspan="2" class="ac-em">Email (${rows.length})</th>${head1}<th rowspan="2"></th></tr><tr>${head2}</tr></thead><tbody>${body}</tbody></table></div>
-    <div class="sub" style="margin:6px 2px">Centang langsung tersimpan otomatis. Mengaktifkan izin Packing atau Cycle Count otomatis mengaktifkan menu Tools. Arahkan kursor ke judul kolom untuk melihat artinya.</div>`;
+    <div class="sub" style="margin:6px 2px">Centang langsung tersimpan otomatis. Mengaktifkan izin Packing, Cycle Count, atau Order Memo otomatis mengaktifkan menu Tools. Arahkan kursor ke judul kolom untuk melihat artinya.</div>`;
 }
 async function accessLoad() {
   const { data, error } = await sb.from("app_users").select("email,role,perms").order("email");
@@ -2606,7 +2912,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", async (e) => {
   const c = e.target.closest("[data-ac-perm]"); if (!c || !can("access.manage")) return;
   const u = AC.rows[+c.dataset.uid], row = c.closest("tr");
-  if (c.checked && /^(pack|cc)\./.test(c.dataset.acPerm)) { const t = row.querySelector('[data-ac-perm="menu.tools"]'); if (t && !t.checked) t.checked = true; }
+  if (c.checked && /^(pack|cc|memo)\./.test(c.dataset.acPerm)) { const t = row.querySelector('[data-ac-perm="menu.tools"]'); if (t && !t.checked) t.checked = true; }
   const arr = ALL_PERMS.filter((k) => { const x = row.querySelector(`[data-ac-perm="${k}"]`); return x && x.checked; });
   const r = await sb.from("app_users").update({ perms: arr }).eq("email", u.email);
   if (r.error) { AC.msg = "!Gagal menyimpan: " + r.error.message; await accessLoad(); $("ac-root").innerHTML = accessHtml(); return; }
