@@ -2724,8 +2724,9 @@ async function moMatchNow() {
 }
 // customer default = nama penerima: kontak Jubelio yang namanya persis sama, atau kontak baru (dibuat saat order dibuat)
 const moNorm = (s) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
-function moNewCust() { const n = String((MO.memo && MO.memo.recipient_name) || "").trim().replace(/\s+/g, " ").slice(0, 100); return n ? { contact_id: 0, contact_name: n, isNew: true } : null; }
-function moExactCust() { const n = moNorm(MO.memo && MO.memo.recipient_name); return n ? (MO.custList || []).find((c) => moNorm(c.contact_name) === n) || null : null; }
+// auto: true = dipilih otomatis dari nama penerima (ikut berubah bila nama penerima diubah); pilihan manual dari dropdown tidak ikut berubah
+function moNewCust() { const n = String((MO.memo && MO.memo.recipient_name) || "").trim().replace(/\s+/g, " ").slice(0, 100); return n ? { contact_id: 0, contact_name: n, isNew: true, auto: true } : null; }
+function moExactCust() { const n = moNorm(MO.memo && MO.memo.recipient_name), c = n ? (MO.custList || []).find((x) => moNorm(x.contact_name) === n) : null; return c ? { ...c, auto: true } : null; }
 async function moCustSearch(q, auto) {
   const r = await moCall({ action: "customers", q: q || "" });
   MO.custList = r.customers || [];
@@ -2865,7 +2866,7 @@ document.addEventListener("change", (e) => {
   if (t.id === "mo-loc") { moCollect(); MO.loc = Number(t.value); return moRun("Mencocokkan produk di gudang ini…", moMatchNow); }
   if (t.id === "mo-cust") { moCollect(); MO.cust = t.value === "new" ? moNewCust() : (MO.custList || []).find((c) => String(c.contact_id) === t.value) || null; return moPaint(); }
   // nama penerima berubah: customer "buat baru" ikut nama yang baru
-  if (t.id === "mo-recipient_name") { moCollect(); if (!MO.cust || MO.cust.isNew) MO.cust = moExactCust() || moNewCust(); return moPaint(); }
+  if (t.id === "mo-recipient_name") { moCollect(); if (!MO.cust || MO.cust.auto) MO.cust = moExactCust() || moNewCust(); return moPaint(); }
   if (t.dataset && t.dataset.moPick != null) {
     const r = MO.rows[+t.dataset.moPick]; const all = [r.sel, ...r.candidates].filter(Boolean);
     r.sel = all.find((c) => String(c.item_id) === t.value) || null; r.how = r.sel ? "manual" : ""; moCollect(); return moPaint();
