@@ -1577,7 +1577,7 @@ const slipNote = (n) => SLIP_FROM_NOTE[String(n || "").trim().toUpperCase()] || 
 function pkSlipHtml() {
   const c = pkCalc(), now = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "long", timeStyle: "short" });
   const rt = pkRoute();
-  const boxHtml = c.boxes.map((b) => `<div class="bx"><h4>BOX #${b.no} <span>${fmtNum(b.total)} pcs</span></h4><table style="table-layout:fixed;width:100%"><colgroup><col style="width:26%"><col><col style="width:12%"></colgroup><thead><tr><th>SKU</th><th>Produk</th><th class="n">Qty</th></tr></thead><tbody>${b.lines.map((l) => `<tr><td>${esc(l.it?.sku || "")}</td><td>${esc(l.it?.name || "")}</td><td class="n">${fmtNum(l.qty)}</td></tr>`).join("")}</tbody></table></div>`).join("");
+  const boxHtml = c.boxes.map((b) => `<div class="bx${b.lines.length <= 14 ? " keep" : ""}"><table style="table-layout:fixed;width:100%"><colgroup><col style="width:26%"><col><col style="width:12%"></colgroup><thead><tr class="bh"><th colspan="3"><span>BOX #${b.no}</span><span>${fmtNum(b.total)} pcs</span></th></tr><tr><th>SKU</th><th>Produk</th><th class="n">Qty</th></tr></thead><tbody>${b.lines.map((l) => `<tr><td>${esc(l.it?.sku || "")}</td><td>${esc(l.it?.name || "")}</td><td class="n">${fmtNum(l.qty)}</td></tr>`).join("")}</tbody></table></div>`).join("");
   return `<!doctype html><html><head><meta charset="utf-8"><title>Surat Jalan ${esc(PK.no)}</title><style>
   *{box-sizing:border-box}body{font:12px/1.45 Arial,Helvetica,sans-serif;color:#111;margin:0}
   .hd{display:flex;justify-content:space-between;align-items:stretch;gap:16px;border-bottom:3px solid #111;padding-bottom:12px}
@@ -1591,8 +1591,9 @@ function pkSlipHtml() {
   .arr{align-self:center;font-size:24px;font-weight:700;color:#111}
   .stats{display:flex;gap:10px;margin-bottom:14px}.stats>div{flex:1;border:1px solid #999;border-radius:6px;padding:7px 12px}.stats b{display:block;font-size:20px;line-height:1.2}.stats .tx{font-size:13px;font-weight:700;line-height:1.5}
   table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:4px 7px;text-align:left}th{background:#f1f1f1;font-size:11px}.n{text-align:right}
-  h4{font-size:13px;margin:0;display:flex;justify-content:space-between;background:#222;color:#fff;padding:5px 9px;border-radius:4px 4px 0 0}
-  .bx{break-inside:avoid;margin-bottom:12px}
+  .bh th{font-size:13px;background:#222;color:#fff;border-color:#222}.bh th span{display:inline-block;width:50%}.bh th span+span{text-align:right}
+  thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}td{word-break:break-word;overflow-wrap:anywhere}
+  .bx{margin-bottom:12px}.bx.keep{break-inside:avoid;page-break-inside:avoid}
   .sign{display:flex;gap:14px;margin-top:22px;break-inside:avoid}.sg{flex:1;border:1px solid #666;border-radius:6px;overflow:hidden;display:flex;flex-direction:column;height:46mm}
   .sg .t{background:#f1f1f1;font-weight:700;text-align:center;padding:6px;border-bottom:1px solid #666;font-size:12px}.sg .sp{flex:1}
   .sg .ln{margin:0 14px 7px;border-bottom:1px dotted #555;font-size:10.5px;color:#555;padding-bottom:2px}
@@ -1604,6 +1605,68 @@ function pkSlipHtml() {
   <div class="stats"><div><div class="lbl">Total box</div><b>${fmtNum(c.boxes.length)}</b></div><div><div class="lbl">Total pcs dikirim</div><b>${fmtNum(c.totScan)}</b></div><div style="flex:1.4"><div class="lbl">Dipacking oleh</div><div class="tx">${esc(PK.sess?.confirmed_by || PK.sess?.created_by || "-")}</div></div></div>
   ${boxHtml}
   <div class="sign">${["Pengirim", "Kurir", "Penerima"].map((r) => `<div class="sg"><div class="t">${r}</div><div class="sp"></div><div class="ln">Nama</div><div class="ln">Tanggal / jam</div></div>`).join("")}</div></body></html>`;
+}
+// ---- Ekspor hasil scan (XLSX tanpa pustaka luar): No STTB, SKU, Nama SKU, Qty Req, Qty Scan ----
+const PK_CRC = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const pkCrc = (b) => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = PK_CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function pkZip(files) {
+  const enc = new TextEncoder(), parts = [], cen = [], u16 = (v) => [v & 255, (v >>> 8) & 255], u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  let off = 0;
+  for (const f of files) {
+    const nm = enc.encode(f.name), data = enc.encode(f.data), crc = pkCrc(data), sz = data.length;
+    const lh = new Uint8Array([0x50, 0x4b, 3, 4, ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(sz), ...u32(sz), ...u16(nm.length), ...u16(0)]);
+    parts.push(lh, nm, data); cen.push({ nm, crc, sz, off }); off += lh.length + nm.length + sz;
+  }
+  const cd = []; let cdSize = 0;
+  for (const e of cen) {
+    const h = new Uint8Array([0x50, 0x4b, 1, 2, ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(e.crc), ...u32(e.sz), ...u32(e.sz), ...u16(e.nm.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(e.off)]);
+    cd.push(h, e.nm); cdSize += h.length + e.nm.length;
+  }
+  const end = new Uint8Array([0x50, 0x4b, 5, 6, 0, 0, 0, 0, ...u16(cen.length), ...u16(cen.length), ...u32(cdSize), ...u32(off), 0, 0]);
+  return new Blob([...parts, ...cd, end], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+function pkXlsx(headers, rows, sheet) {
+  const L = (i) => String.fromCharCode(65 + i), X = (s) => String(s ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const cell = (v, r, c, st) => typeof v === "number" ? `<c r="${L(c)}${r}" s="${st}"><v>${v}</v></c>` : `<c r="${L(c)}${r}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${X(v)}</t></is></c>`;
+  const w = headers.map((h, i) => Math.min(60, Math.max(String(h).length + 3, ...rows.map((r) => String(r[i] ?? "").length + 2))));
+  const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+  const sh = `${xml}<worksheet ${ns}><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${w.map((x, i) => `<col min="${i + 1}" max="${i + 1}" width="${x}" customWidth="1"/>`).join("")}</cols><sheetData><row r="1">${headers.map((h, i) => cell(h, 1, i, 1)).join("")}</row>${rows.map((r, ri) => `<row r="${ri + 2}">${r.map((v, ci) => cell(v, ri + 2, ci, 0)).join("")}</row>`).join("")}</sheetData></worksheet>`;
+  return pkZip([
+    { name: "[Content_Types].xml", data: `${xml}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>` },
+    { name: "_rels/.rels", data: `${xml}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { name: "xl/workbook.xml", data: `${xml}<workbook ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${X(sheet)}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
+    { name: "xl/_rels/workbook.xml.rels", data: `${xml}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    { name: "xl/styles.xml", data: `${xml}<styleSheet ${ns}><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>` },
+    { name: "xl/worksheets/sheet1.xml", data: sh },
+  ]);
+}
+function pkDownload(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); }
+// baris ekspor satu STTB: semua produk STTB (Qty Req) + hasil scan (Qty Scan)
+function pkExportBuild(no, items, scans) {
+  const req = new Map(), name = new Map(), sk = new Map(), order = [];
+  for (const r of items) { const k = String(r.sku).toUpperCase(); if (!req.has(k)) { req.set(k, 0); sk.set(k, r.sku); name.set(k, r.item_name || r.name || ""); order.push(k); } req.set(k, req.get(k) + (Number(r.qty) || 0)); }
+  const got = new Map();
+  for (const s of scans) { const k = String(s.sku).toUpperCase(); got.set(k, (got.get(k) || 0) + (Number(s.qty) || 0)); if (!req.has(k)) { req.set(k, 0); sk.set(k, s.sku); name.set(k, ""); order.push(k); } }
+  return order.map((k) => [no, sk.get(k), name.get(k), req.get(k), got.get(k) || 0]);
+}
+async function pkExportFetch(sess) {
+  const items = [], scans = [];
+  for (let o = 0; ; o += 1000) { const { data, error } = await sb.from("sttb_items").select("sku,item_name,qty,line_no").eq("order_id", sess.order_id).order("line_no").range(o, o + 999); if (error) throw new Error(error.message); items.push(...(data || [])); if (!data || data.length < 1000) break; }
+  for (let o = 0; ; o += 1000) { const { data, error } = await sb.from("pack_scans").select("sku,qty").eq("session_id", sess.id).order("id").range(o, o + 999); if (error) throw new Error(error.message); scans.push(...(data || [])); if (!data || data.length < 1000) break; }
+  return pkExportBuild(sess.order_no, items, scans);
+}
+const PK_XH = ["No Sttb", "SKU number", "SKU name", "Qty Req", "Qty Scan"];
+async function pkExport(which, btn) {
+  const old = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = "Menyiapkan…"; }
+  try {
+    let rows, fname;
+    if (which === "cur") { rows = pkExportBuild(PK.no, PK.items.map((i) => ({ sku: i.sku, item_name: i.name, qty: i.qty })), PK.scans); fname = `Hasil-Scan-${PK.no}.xlsx`; }
+    else if (which === "all") { rows = []; for (const s of (PK.recent || []).filter((r) => r.order_id)) rows.push(...(await pkExportFetch(s))); fname = `Hasil-Scan-STTB-${new Date().toISOString().slice(0, 10)}.xlsx`; }
+    else { const s = (PK.recent || []).find((r) => String(r.id) === String(which)); if (!s) throw new Error("Sesi tidak ditemukan."); rows = await pkExportFetch(s); fname = `Hasil-Scan-${s.order_no}.xlsx`; }
+    if (!rows.length) throw new Error("Belum ada data untuk diekspor.");
+    pkDownload(pkXlsx(PK_XH, rows, "Hasil Scan"), fname);
+  } catch (e) { alert("Gagal ekspor: " + e.message); }
+  if (btn) { btn.disabled = false; btn.textContent = old; }
 }
 async function pkPrint() {
   if (isMob() || !can("pack.print")) return;
@@ -1666,14 +1729,14 @@ function pkRefresh() {
   const cb = document.getElementById("pk-confirm"); if (cb) cb.disabled = !c.totScan;
 }
 async function pkRecent() {
-  const { data } = await sb.from("pack_sessions").select("id,order_no,status,created_at,confirmed_at,created_by").order("id", { ascending: false }).limit(8);
+  const { data } = await sb.from("pack_sessions").select("id,order_id,order_no,status,created_at,confirmed_at,created_by").order("id", { ascending: false }).limit(8);
   PK.recent = data || [];
   const e = document.getElementById("pk-recent"); if (e) e.innerHTML = pkRecentHtml();
 }
 function pkRecentHtml() {
   if (PK.recent == null) return `<div class="sub">Memuat riwayat…</div>`;
   if (!PK.recent.length) return `<div class="sub">Belum ada sesi packing.</div>`;
-  return PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span><small>${esc((r.confirmed_at || r.created_at || "").slice(0, 10))} · ${esc((r.created_by || "").split("@")[0])}</small></button>${r.status !== "confirmed" && can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("");
+  return `<div class="pk-rrow" style="justify-content:flex-end"><button class="pk-btn pk-xls" data-pk="exportall" title="Export semua sesi di daftar ini">⬇ Export semua (Excel)</button></div>` + PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span><small>${esc((r.confirmed_at || r.created_at || "").slice(0, 10))} · ${esc((r.created_by || "").split("@")[0])}</small></button><button class="pk-btn pk-xls" data-pk="export" data-id="${r.id}" title="Export hasil scan (Excel)">⬇ Excel</button>${r.status !== "confirmed" && can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("");
 }
 function pkPaint() {
   const root = document.getElementById("pk-root"); if (!root) return;
@@ -1698,7 +1761,7 @@ function pkPaint() {
   <div class="pk-card"><h3>Daftar produk STTB</h3><div id="pk-items">${pkItemsHtml(c)}</div></div>
   <div class="pk-card"><h3>Isi box</h3><div id="pk-boxes">${pkBoxesHtml(c)}</div></div>
   ${!open && PK.short.length ? `<div class="pk-card pk-warn"><h3>&#9888; Stok kosong tercatat</h3><div class="sub">Produk ini tidak ikut dikirim dan tersimpan permanen di sistem dan tetap bisa dilihat di halaman ini.</div><div class="tablewrap scroll" style="margin-top:8px"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Kurang</th></tr></thead><tbody>${PK.short.map((s) => { const it = PK.items.find((i) => i.key === String(s.sku).toUpperCase()); return `<tr><td>${esc(s.sku)}</td><td>${esc(it?.name || "")}</td><td class="num"><b class="pk-badge-bad">${fmtNum(s.qty_short)}</b></td></tr>`; }).join("")}</tbody></table></div></div>` : ""}
-  <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button>${can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${PK.sess.id}" data-no="${esc(PK.no)}">Batalkan packing</button>` : ""}` : `${can("pack.print") ? `<button class="pk-btn pri pk-printbtn" data-pk="print">🖨 Cetak surat jalan</button>` : ""}<button class="pk-btn" data-pk="reopen">Buka kembali packing</button>${can("pack.print") ? `<div class="sub pk-webnote">Packing selesai. Cetak surat jalan dilakukan dari versi web (komputer).</div>` : ""}`}</div>
+  <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button><button class="pk-btn pk-xls" data-pk="exportcur">⬇ Export (Excel)</button>${can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${PK.sess.id}" data-no="${esc(PK.no)}">Batalkan packing</button>` : ""}` : `${can("pack.print") ? `<button class="pk-btn pri pk-printbtn" data-pk="print">🖨 Cetak surat jalan</button>` : ""}<button class="pk-btn pk-xls" data-pk="exportcur">⬇ Export hasil scan (Excel)</button><button class="pk-btn" data-pk="reopen">Buka kembali packing</button>${can("pack.print") ? `<div class="sub pk-webnote">Packing selesai. Cetak surat jalan dilakukan dari versi web (komputer).</div>` : ""}`}</div>
   ${PK.confirming ? pkConfirmModal(c) : ""}`;
   pkRefresh();
   if (open) { const s = document.getElementById("pk-scan"); if (s && !PK.confirming) s.focus(); }
@@ -2132,6 +2195,9 @@ document.addEventListener("click", (e) => {
   if (a === "reopen") return pkReopen();
   if (a === "cancel") return pkCancel(Number(b.dataset.id), b.dataset.no);
   if (a === "print") return pkPrint();
+  if (a === "export") return pkExport(b.dataset.id, b);
+  if (a === "exportall") return pkExport("all", b);
+  if (a === "exportcur") return pkExport("cur", b);
   if (a === "camon") return pkCam(true);
   if (a === "camoff") return pkCam(false);
 });
