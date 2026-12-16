@@ -1452,7 +1452,7 @@ async function sgList(head) {
 async function sgListBody() {
   const box = $("sglist"); if (!box) return;
   const size = 25, from = (SG.pg - 1) * size;
-  const { data, count, error } = await sgFilter(sb.from("v_sg_issues").select("*", { count: "exact" })).order("at", { ascending: false, nullsFirst: false }).range(from, from + size - 1);
+  const { data, count, error } = await sgFilter(sb.from("sg_issues").select("*", { count: "exact" })).order("at", { ascending: false, nullsFirst: false }).range(from, from + size - 1);
   if (error) { box.innerHTML = `<div class="err">${esc(error.message)}</div>`; return; }
   const body = (data || []).map((r) => `<tr><td>${sgSevBadge(r.severity)}</td><td><b>${esc(sgLbl(r.issue))}</b></td><td>${esc(SG_CH[r.channel_group] || r.channel_group || "–")}</td><td>${esc(r.store_name || "–")}</td><td>${esc(r.sku || "–")}</td><td>${esc(r.item_name || "–")}</td><td class="num">${r.jubelio_available == null ? "–" : fmtNum(r.jubelio_available)}</td><td title="${esc(r.detail)}">${esc((() => { const d = sgDetail(r.detail); return d.length > 70 ? d.slice(0, 70) + "…" : d; })())}</td><td>${sgDt(r.at)}</td></tr>`).join("");
   const pages = Math.max(1, Math.ceil((count || 0) / size));
@@ -1464,7 +1464,7 @@ async function sgCsv(btn) {
   try {
     let out = [];
     for (let i = 0; i < 20000; i += 1000) {
-      const { data, error } = await sgFilter(sb.from("v_sg_issues").select("*")).order("at", { ascending: false, nullsFirst: false }).range(i, i + 999);
+      const { data, error } = await sgFilter(sb.from("sg_issues").select("*")).order("at", { ascending: false, nullsFirst: false }).range(i, i + 999);
       if (error) throw new Error(error.message);
       out = out.concat(data || []); if (!data || data.length < 1000) break;
     }
