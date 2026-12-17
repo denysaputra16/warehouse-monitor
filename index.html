@@ -603,6 +603,7 @@
   :root:not([data-theme="dark"]) .c-over, :root:not([data-theme="dark"]) .cc-pend { color:#b45309; }
   :root:not([data-theme="dark"]) .c-short, :root:not([data-theme="dark"]) .cc-err { color:#dc2626; }
   :root:not([data-theme="dark"]) .pager button:disabled { opacity:1; color:var(--mute); }
+  .pk-inv { white-space:nowrap; } .pk-inv-warn { background:#dc262622; color:var(--t-bad,#b91c1c); border:1px solid #dc262655; }
   /* ===== warna status mengikuti tema (terang/gelap) ===== */
   :root { --t-ok:#15803d; --t-warn:#b45309; --t-warn2:#92400e; --t-bad:#b91c1c; }
   :root[data-theme="dark"] { --t-ok:#4ade80; --t-warn:#fbbf24; --t-warn2:#fde68a; --t-bad:#f87171; }
@@ -2038,7 +2039,7 @@ function pkRefresh() {
   const cb = document.getElementById("pk-confirm"); if (cb) cb.disabled = !c.totScan;
 }
 // ---- Riwayat packing: semua STTB, 20 per halaman, bisa dicari / difilter ----
-const PKH = { page: 0, size: 20, total: 0, q: "", st: "", err: "", tok: 0 };
+const PKH = { page: 0, size: 20, total: 0, q: "", st: "", err: "", tok: 0, inv: new Map(), chk: {} };
 async function pkRecent() {
   const tok = ++PKH.tok;
   let q = sb.from("pack_sessions").select("id,order_id,order_no,status,created_at,confirmed_at,created_by", { count: "exact" });
@@ -2051,7 +2052,34 @@ async function pkRecent() {
   PKH.total = count == null ? (data || []).length : count;
   if (!error && PKH.page > 0 && !(data || []).length) { PKH.page = Math.max(0, Math.ceil(PKH.total / PKH.size) - 1); return pkRecent(); }
   PK.recent = data || [];
+  // nomor invoice per STTB (dari dokumen STTB yang tersimpan)
+  try {
+    const nos = PK.recent.map((r) => r.order_no).filter(Boolean);
+    if (nos.length) {
+      const { data: docs } = await sb.from("sttb_docs").select("order_no,inv:detail->head->>invoice_no").in("order_no", nos);
+      if (tok !== PKH.tok) return;
+      PKH.inv = new Map(); for (const d of docs || []) if (d.inv) PKH.inv.set(d.order_no, String(d.inv));
+    }
+  } catch (_) { /* penanda invoice opsional */ }
   const e = document.getElementById("pk-recent"); if (e) e.innerHTML = pkRecentHtml();
+  pkInvCheck(tok);
+}
+// STTB (sedang packing maupun sudah selesai) yang belum punya invoice: cek ulang ke Jubelio di latar belakang (maks. 1x per 2 menit per STTB)
+async function pkInvCheck(tok) {
+  const todo = (PK.recent || []).filter((r) => !PKH.inv.has(r.order_no) && Date.now() - (PKH.chk[r.order_no] || 0) > 120000);
+  for (const r of todo) {
+    if (tok !== PKH.tok) return;
+    PKH.chk[r.order_no] = Date.now();
+    try {
+      const d = await pkFetchDoc(r.order_no, true, true), inv = d && d.detail && d.detail.head && d.detail.head.invoice_no;
+      if (inv) { PKH.inv.set(r.order_no, String(inv)); const e = document.getElementById("pk-recent"); if (e && tok === PKH.tok) e.innerHTML = pkRecentHtml(); }
+    } catch (_) { /* diam; coba lagi nanti */ }
+  }
+}
+function pkInvBadge(r) {
+  const inv = PKH.inv.get(r.order_no);
+  if (inv) return `<span class="pk-tag ok pk-inv" title="No. invoice: ${esc(inv)}">✓ ${esc(inv)}</span>`;
+  return `<span class="pk-tag pk-inv pk-inv-warn" title="STTB ini belum memiliki nomor invoice di Jubelio">⚠ Belum ada invoice</span>`;
 }
 // tanggal + jam (WIB) untuk riwayat packing, mis. "2026-12-10 14:35"
 function pkWhen(v) { if (!v) return ""; const d = new Date(v); if (isNaN(d)) return String(v).slice(0, 10); const o = {}; new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).forEach((p) => { o[p.type] = p.value; }); return o.year + "-" + o.month + "-" + o.day + " " + o.hour + ":" + o.minute; }
@@ -2064,7 +2092,7 @@ function pkRecentHtml() {
   if (PKH.err) return `<div class="pk-msg err">Gagal memuat riwayat: ${esc(PKH.err)}</div>`;
   if (!PK.recent.length) return `<div class="sub">${PKH.q || PKH.st ? "Tidak ada STTB yang cocok." : "Belum ada sesi packing."}</div>`;
   const canPrint = can("pack.print") && !isMob();
-  return `<div class="pk-rrow" style="justify-content:flex-end"><button class="pk-btn pk-xls" data-pk="exportall" title="Export semua STTB di halaman ini">⬇ Export halaman ini (Excel)</button></div>` + PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span><small>${esc(pkWhen(r.confirmed_at || r.created_at))} · ${esc((r.created_by || "").split("@")[0])}</small></button>${r.status === "confirmed" && canPrint ? `<button class="pk-btn pk-prt" data-pk="printrow" data-no="${esc(r.order_no)}" title="Cetak surat jalan">🖨 Cetak</button>` : ""}<button class="pk-btn pk-xls" data-pk="export" data-id="${r.id}" title="Export hasil scan (Excel)">⬇ Excel</button>${r.status !== "confirmed" && can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("") + pkPagerHtml();
+  return `<div class="pk-rrow" style="justify-content:flex-end"><button class="pk-btn pk-xls" data-pk="exportall" title="Export semua STTB di halaman ini">⬇ Export halaman ini (Excel)</button></div>` + PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span>${pkInvBadge(r)}<small>${esc(pkWhen(r.confirmed_at || r.created_at))} · ${esc((r.created_by || "").split("@")[0])}</small></button>${r.status === "confirmed" && canPrint ? `<button class="pk-btn pk-prt" data-pk="printrow" data-no="${esc(r.order_no)}" title="Cetak surat jalan">🖨 Cetak</button>` : ""}<button class="pk-btn pk-xls" data-pk="export" data-id="${r.id}" title="Export hasil scan (Excel)">⬇ Excel</button>${r.status !== "confirmed" && can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("") + pkPagerHtml();
 }
 function pkPaint() {
   const root = document.getElementById("pk-root"); if (!root) return;
