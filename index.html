@@ -604,6 +604,8 @@
   :root:not([data-theme="dark"]) .c-short, :root:not([data-theme="dark"]) .cc-err { color:#dc2626; }
   :root:not([data-theme="dark"]) .pager button:disabled { opacity:1; color:var(--mute); }
   .pk-inv { white-space:nowrap; } .pk-inv-warn { background:#dc262622; color:var(--t-bad,#b91c1c); border:1px solid #dc262655; }
+  /* daftar STTB (Store Transfer): 20 baris per halaman tampil penuh, tinggi mengikuti jumlah baris; geser samping tetap ada */
+  #trlist .tablewrap.scroll { max-height:none; overflow-y:visible; overflow-x:auto; }
   .ac-whc { min-width:170px; vertical-align:top; } .ac-t td.ac-whc { white-space:normal; }
   .ac-whd summary { cursor:pointer; list-style:none; border:1px solid var(--line); border-radius:8px; padding:4px 26px 4px 8px; font-size:12.5px; position:relative; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .ac-whd summary::-webkit-details-marker { display:none; } .ac-whd summary::after { content:"▾"; position:absolute; right:8px; top:4px; opacity:.7; }
@@ -1669,7 +1671,13 @@ async function trLoad() {
     ranged ? [] : trAll(() => base().eq("stage", "done").gte("stage_changed_at", since).order("stage_changed_at", { ascending: false })),
     trFull() ? trHolidays() : null,
   ]);
-  const all = act.concat(done), nos = all.map((o) => o.order_no);
+  // Nomor STTB yang sama bisa tercatat dua kali (order lama dihapus / dibuat ulang di Jubelio tetapi barisnya tidak ikut
+  // terhapus di sinkron). Yang dipakai hanya order_id terbaru per nomor, termasuk bila order terbaru di luar rentang tampilan.
+  const raw = act.concat(done), newest = new Map();
+  for (const r of await trIn("orders", "order_id,order_no", [...new Set(raw.map((o) => o.order_no))])) if (!newest.has(r.order_no) || r.order_id > newest.get(r.order_no)) newest.set(r.order_no, r.order_id);
+  const all = raw.filter((o) => !newest.has(o.order_no) || o.order_id === newest.get(o.order_no));
+  TR.ghosts = raw.length - all.length;
+  const nos = all.map((o) => o.order_no);
   const [ps, docs, mine] = await Promise.all([
     trIn("pack_sessions", "id,order_no,status,created_at,created_by,confirmed_at,confirmed_by", nos),
     trIn("sttb_docs", "order_no,store:detail->head->>shipping_full_name", nos),
@@ -1842,7 +1850,7 @@ const trAge = (t) => { if (!t) return "–"; const m = Math.max(0, (Date.now() -
 const trDt = (v) => (v ? new Date(v).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }) : "–");
 const TR_TAG = { new: "", picking: "wip", packing: "wip", packed: "ok", ready: "ok", shipped: "ok" };
 function trListHtml() {
-  const rows = trFiltered(), size = 50, pages = Math.max(1, Math.ceil(rows.length / size)), full = trFull();
+  const rows = trFiltered(), size = 20, pages = Math.max(1, Math.ceil(rows.length / size)), full = trFull();
   TR.pg = Math.min(TR.pg, pages);
   const body = rows.slice((TR.pg - 1) * size, TR.pg * size).map((r) => {
     const late = full && r.sla.k === "over" && !r.sla.done;
