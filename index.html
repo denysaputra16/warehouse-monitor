@@ -1745,13 +1745,16 @@ async function trLoad() {
     for (const h of data || []) { const c = rm.get(h.order_id); if (!c || h.changed_at < c) rm.set(h.order_id, h.changed_at); }
   }
   const pm = new Map(); for (const p of ps) { const c = pm.get(p.order_no); if (!c || p.id > c.id) pm.set(p.order_no, p); }
+  // total box dari sesi Packing STTB terakhir tiap nomor
+  let bx = new Map(); try { bx = await packBoxes([...pm.values()].map((p) => p.id)); } catch (_) { /* jumlah box opsional */ }
   const sm = new Map(); for (const m of mine) if (m.store_name) sm.set(m.order_no, m.store_name); for (const d of docs) if (d.store) sm.set(d.order_no, d.store);
   TR.rows = all.map((o) => {
     const p = pm.get(o.order_no) || null, st = trStatus(o, p), pt = trParts(o.order_no);
     const since = st === "packed" ? (p.confirmed_at || o.stage_changed_at) : st === "packing" && p && o.stage !== "packing" ? p.created_at : (o.stage_changed_at || o.ordered_at);
     let readyAt = rm.get(o.order_id) || null;
     if (o.stage === "ready_to_ship" && (!readyAt || (o.stage_changed_at && o.stage_changed_at < readyAt))) readyAt = o.stage_changed_at;
-    return { ...o, p, st, since, brand: pt.brand, store: sm.get(o.order_no) || TR_STORES[pt.store] || "", code: pt.store, readyAt, sla: trSla(o, st, readyAt) };
+    const b = p ? bx.get(p.id) : null;
+    return { ...o, p, st, since, brand: pt.brand, store: sm.get(o.order_no) || TR_STORES[pt.store] || "", code: pt.store, readyAt, sla: trSla(o, st, readyAt), boxes: b ? b.boxes : null };
   });
 }
 // ---- SLA proses STTB: dari order dibuat sampai siap kirim (FINISH_PACK) maksimal 48 jam kerja ----
@@ -1927,16 +1930,17 @@ function trListHtml() {
     return `<tr${late ? ' style="background:#dc262612"' : ""}><td><b>${esc(r.order_no)}</b>${full && r.prio ? `<div class="sub" title="Urutan prioritas pengerjaan">prioritas #${r.prio}</div>` : ""}</td>
       <td><span class="pk-tag ${TR_TAG[r.st]}" style="margin-left:0">${TR_LBL[r.st]}</span><div class="sub">${esc(r.jubelio_status || "")}</div></td>${full ? `<td>${trSlaHtml(r.sla)}</td>` : ""}
       <td>${esc(r.store || r.code)}${r.store ? "" : `<div class="sub">kode store</div>`}</td><td>${esc(r.warehouse_name || "")}</td><td class="num">${fmtNum(r.qty)}</td>
+      <td class="num">${r.boxes != null ? (r.st === "ready" ? `<b>${fmtNum(r.boxes)}</b>` : fmtNum(r.boxes)) : "–"}</td>
       <td title="${esc(trDt(r.since))}">${trAge(r.since)}</td><td>${trDt(r.ordered_at)}</td><td>${pk}</td><td>${act}</td></tr>`;
   }).join("");
-  return `<div class="tablewrap scroll"><table><thead><tr><th>No. STTB</th><th>Status</th>${full ? "<th>SLA 48 jam</th>" : ""}<th>Store tujuan</th><th>Gudang</th><th class="num">Qty</th><th>Lama di status</th><th>Dibuat</th><th>Packing di app</th><th></th></tr></thead>
-    <tbody>${body || `<tr><td colspan="${full ? 10 : 9}" class="empty">Tidak ada STTB untuk filter ini.</td></tr>`}</tbody></table></div>
+  return `<div class="tablewrap scroll"><table><thead><tr><th>No. STTB</th><th>Status</th>${full ? "<th>SLA 48 jam</th>" : ""}<th>Store tujuan</th><th>Gudang</th><th class="num">Qty</th><th class="num" title="Jumlah box dari Packing STTB">Box</th><th>Lama di status</th><th>Dibuat</th><th>Packing di app</th><th></th></tr></thead>
+    <tbody>${body || `<tr><td colspan="${full ? 11 : 10}" class="empty">Tidak ada STTB untuk filter ini.</td></tr>`}</tbody></table></div>
     <div class="pager"><span>${fmtNum(rows.length)} STTB · ${fmtNum(rows.reduce((n, r) => n + (Number(r.qty) || 0), 0))} pcs</span><button data-tr-pg="-1" ${TR.pg <= 1 ? "disabled" : ""}>‹ Sebelumnya</button><span>Hal ${TR.pg} / ${pages}</span><button data-tr-pg="1" ${TR.pg >= pages ? "disabled" : ""}>Berikutnya ›</button></div>`;
 }
 function trKpis() {
-  const c = Object.fromEntries(TR_ST.map((s) => [s[0], { n: 0, q: 0 }]));
-  for (const r of TR.rows) if (!TR.brand || r.brand === TR.brand) { c[r.st].n++; c[r.st].q += Number(r.qty) || 0; }
-  return TR_ST.map(([k, l, note, tone, ic]) => `<button class="kpi t-${tone}" data-trst="${k}" style="${TR.st === k ? "outline:2px solid var(--acc);outline-offset:1px" : ""}"><div class="top"><span class="ico">${icon(ic)}</span>${esc(l)}</div><b>${fmtNum(c[k].n)} <u>STTB</u></b><small>${fmtNum(c[k].q)} pcs · ${esc(k === "shipped" && !(TR.from && TR.to) ? (TR.days === "1" ? "hari ini" : TR.days + " hari terakhir") : note)}</small></button>`).join("");
+  const c = Object.fromEntries(TR_ST.map((s) => [s[0], { n: 0, q: 0, b: 0 }]));
+  for (const r of TR.rows) if (!TR.brand || r.brand === TR.brand) { c[r.st].n++; c[r.st].q += Number(r.qty) || 0; c[r.st].b += Number(r.boxes) || 0; }
+  return TR_ST.map(([k, l, note, tone, ic]) => `<button class="kpi t-${tone}" data-trst="${k}" style="${TR.st === k ? "outline:2px solid var(--acc);outline-offset:1px" : ""}"><div class="top"><span class="ico">${icon(ic)}</span>${esc(l)}</div><b>${fmtNum(c[k].n)} <u>STTB</u></b><small>${fmtNum(c[k].q)} pcs${k === "ready" ? ` · <b style="display:inline;font-size:inherit;margin:0">${fmtNum(c[k].b)} box</b>` : ""} · ${esc(k === "shipped" && !(TR.from && TR.to) ? (TR.days === "1" ? "hari ini" : TR.days + " hari terakhir") : note)}</small></button>`).join("");
 }
 function trPaintBody() {
   const k = $("tr-kpis"), l = $("trlist"); if (k) k.innerHTML = trKpis(); if (l) l.innerHTML = trListHtml();
@@ -2006,11 +2010,11 @@ async function trXlsx(btn) {
     const X = await soLib();
     const xDt = (v) => (v ? new Date(v).toLocaleString("id-ID", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).replace(",", "") : "");
     const slaTxt = (s) => (s.k === "na" ? "tidak terekam" : s.k === "over" ? "Lewat SLA" : s.k === "warn" ? "Mendekati SLA" : s.done ? "Sesuai SLA" : "Dalam SLA");
-    const head = ["Prioritas", "No. STTB", "Brand", "Store tujuan", "Kode store", "Gudang", "Qty (pcs)", "Status", "Status Jubelio", "Masuk status", "Dibuat", "Batas SLA", "Siap kirim", "Jam kerja proses", "SLA 48 jam", "Packing oleh"];
-    const lines = trFiltered().map((r) => [r.prio || "", r.order_no, TR_BRANDS[r.brand] ? `${TR_BRANDS[r.brand]} (${r.brand})` : r.brand, r.store, r.code, r.warehouse_name || "", Number(r.qty) || 0,
+    const head = ["Prioritas", "No. STTB", "Brand", "Store tujuan", "Kode store", "Gudang", "Qty (pcs)", "Total box", "Status", "Status Jubelio", "Masuk status", "Dibuat", "Batas SLA", "Siap kirim", "Jam kerja proses", "SLA 48 jam", "Packing oleh"];
+    const lines = trFiltered().map((r) => [r.prio || "", r.order_no, TR_BRANDS[r.brand] ? `${TR_BRANDS[r.brand]} (${r.brand})` : r.brand, r.store, r.code, r.warehouse_name || "", Number(r.qty) || 0, r.boxes != null ? r.boxes : "",
       TR_LBL[r.st], r.jubelio_status || "", xDt(r.since), xDt(r.ordered_at), r.sla.deadline ? xDt(r.sla.deadline - 60000) : "", xDt(r.readyAt),
       r.sla.h == null ? "" : Math.round(r.sla.h * 10) / 10, r.sla.k ? slaTxt(r.sla) : "", r.p ? uName(r.p.confirmed_by || r.p.created_by) : ""]);
-    const keep = (a) => (trFull() ? a : a.filter((_, i) => ![0, 11, 12, 13, 14].includes(i)));
+    const keep = (a) => (trFull() ? a : a.filter((_, i) => ![0, 12, 13, 14, 15].includes(i)));   // akses terbatas: tanpa prioritas & SLA
     const aoa = [head, ...lines].map(keep);
     const ws = X.utils.aoa_to_sheet(aoa);
     ws["!cols"] = aoa[0].map((_, c) => ({ wch: Math.min(45, Math.max(8, ...aoa.map((row) => String(row[c] ?? "").length)) + 2) }));
@@ -2574,7 +2578,30 @@ function pkRefresh() {
   const cb = document.getElementById("pk-confirm"); if (cb) cb.disabled = !c.totScan;
 }
 // ---- Riwayat packing: semua STTB, 20 per halaman, bisa dicari / difilter ----
-const PKH = { page: 0, size: 20, total: 0, q: "", st: "", err: "", tok: 0, inv: new Map(), chk: {} };
+const PKH = { page: 0, size: 20, total: 0, q: "", st: "", err: "", tok: 0, inv: new Map(), chk: {}, box: new Map() };
+// Jumlah box & pcs per sesi packing. Dihitung di database lewat view v_pack_boxes; bila view belum ada,
+// dihitung dari baris pack_scans (lebih lambat).
+const PKB = { viewOk: true };
+async function packBoxes(ids) {
+  const out = new Map(); ids = [...new Set(ids.filter((x) => x != null))];
+  for (let i = 0; i < ids.length; i += 100) {
+    const part = ids.slice(i, i + 100);
+    if (PKB.viewOk) {
+      const { data, error } = await sb.from("v_pack_boxes").select("session_id,boxes,pcs").in("session_id", part);
+      if (!error) { for (const r of data || []) out.set(r.session_id, { boxes: Number(r.boxes) || 0, pcs: Number(r.pcs) || 0 }); continue; }
+      PKB.viewOk = false;
+    }
+    const agg = new Map();
+    for (let o = 0; ; o += 1000) {
+      const { data, error } = await sb.from("pack_scans").select("session_id,box_no,qty").in("session_id", part).range(o, o + 999);
+      if (error) break;
+      for (const r of data || []) { const a = agg.get(r.session_id) || { b: new Set(), pcs: 0 }; a.b.add(r.box_no); a.pcs += Number(r.qty) || 0; agg.set(r.session_id, a); }
+      if (!data || data.length < 1000) break;
+    }
+    for (const [k, a] of agg) out.set(k, { boxes: a.b.size, pcs: a.pcs });
+  }
+  return out;
+}
 async function pkRecent() {
   const tok = ++PKH.tok;
   let q = sb.from("pack_sessions").select("id,order_id,order_no,status,created_at,confirmed_at,created_by", { count: "exact" });
@@ -2596,6 +2623,8 @@ async function pkRecent() {
       PKH.inv = new Map(); for (const d of docs || []) if (d.inv) PKH.inv.set(d.order_no, String(d.inv));
     }
   } catch (_) { /* penanda invoice opsional */ }
+  // total box per STTB
+  try { const bx = await packBoxes(PK.recent.map((r) => r.id)); if (tok !== PKH.tok) return; PKH.box = bx; } catch (_) { /* jumlah box opsional */ }
   const e = document.getElementById("pk-recent"); if (e) e.innerHTML = pkRecentHtml();
   pkInvCheck(tok);
 }
@@ -2610,6 +2639,10 @@ async function pkInvCheck(tok) {
       if (inv) { PKH.inv.set(r.order_no, String(inv)); const e = document.getElementById("pk-recent"); if (e && tok === PKH.tok) e.innerHTML = pkRecentHtml(); }
     } catch (_) { /* diam; coba lagi nanti */ }
   }
+}
+function pkBoxBadge(r) {
+  const b = PKH.box.get(r.id);
+  return b ? `<span class="pk-tag pk-boxn" title="${fmtNum(b.pcs)} pcs ter-scan">📦 ${fmtNum(b.boxes)} box · ${fmtNum(b.pcs)} pcs</span>` : "";
 }
 function pkInvBadge(r) {
   const inv = PKH.inv.get(r.order_no);
@@ -2627,7 +2660,7 @@ function pkRecentHtml() {
   if (PKH.err) return `<div class="pk-msg err">Gagal memuat riwayat: ${esc(PKH.err)}</div>`;
   if (!PK.recent.length) return `<div class="sub">${PKH.q || PKH.st ? "Tidak ada STTB yang cocok." : "Belum ada sesi packing."}</div>`;
   const canPrint = can("pack.print") && !isMob();
-  return `<div class="pk-rrow" style="justify-content:flex-end"><button class="pk-btn pk-xls" data-pk="exportall" title="Export semua STTB di halaman ini">⬇ Export halaman ini (Excel)</button></div>` + PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span>${pkInvBadge(r)}<small>${esc(pkWhen(r.confirmed_at || r.created_at))} · ${esc(r.created_by ? uName(r.created_by) : "")}</small></button>${r.status === "confirmed" && canPrint ? `<button class="pk-btn pk-prt" data-pk="printrow" data-no="${esc(r.order_no)}" title="Cetak surat jalan">🖨 Cetak</button>` : ""}${r.status === "confirmed" && can("pack.print") ? `<button class="pk-btn" data-pk="pdfrow" data-no="${esc(r.order_no)}" title="Unduh PDF surat jalan">⬇ PDF</button>` : ""}<button class="pk-btn pk-xls" data-pk="export" data-id="${r.id}" title="Export hasil scan (Excel)">⬇ Excel</button>${r.status !== "confirmed" && can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("") + pkPagerHtml();
+  return `<div class="pk-rrow" style="justify-content:flex-end"><button class="pk-btn pk-xls" data-pk="exportall" title="Export semua STTB di halaman ini">⬇ Export halaman ini (Excel)</button></div>` + PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span>${pkBoxBadge(r)}${pkInvBadge(r)}<small>${esc(pkWhen(r.confirmed_at || r.created_at))} · ${esc(r.created_by ? uName(r.created_by) : "")}</small></button>${r.status === "confirmed" && canPrint ? `<button class="pk-btn pk-prt" data-pk="printrow" data-no="${esc(r.order_no)}" title="Cetak surat jalan">🖨 Cetak</button>` : ""}${r.status === "confirmed" && can("pack.print") ? `<button class="pk-btn" data-pk="pdfrow" data-no="${esc(r.order_no)}" title="Unduh PDF surat jalan">⬇ PDF</button>` : ""}<button class="pk-btn pk-xls" data-pk="export" data-id="${r.id}" title="Export hasil scan (Excel)">⬇ Excel</button>${r.status !== "confirmed" && can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("") + pkPagerHtml();
 }
 function pkPaint() {
   const root = document.getElementById("pk-root"); if (!root) return;
