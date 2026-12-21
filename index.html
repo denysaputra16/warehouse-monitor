@@ -2739,7 +2739,7 @@ async function moParse(file) {
     let dq = sb.from("memo_orders").select("memo_no,salesorder_no,created_by,created_at").in("status", ["created", "processing"]).limit(1);
     dq = memo.memo_no ? dq.or(`file_hash.eq.${hash},memo_no.eq."${String(memo.memo_no).replace(/"/g, "")}"`) : dq.eq("file_hash", hash);
     const { data: dup } = await dq;
-    MO.memo = memo; MO.fileHash = hash; MO.dup = (dup && dup[0]) || null; MO.fileName = file.name;
+    MO.memo = memo; MO.fileHash = hash; MO.dup = (dup && dup[0]) || null; MO.fileName = file.name; MO.file = file;
     MO.rows = memo.items.map((it) => ({ src: it, qty: Math.max(1, Number(it.qty) || 1), sel: null, candidates: [], how: "", removed: false }));
     const hint = String(memo.warehouse_hint || "").toLowerCase().trim();
     const hw = hint ? MO.whs.find((w) => String(w.name || "").toLowerCase() === hint) || MO.whs.find((w) => String(w.name || "").toLowerCase().includes(hint)) : null;
@@ -2816,10 +2816,10 @@ function moHistHtml() {
   if (MO.hist == null) return `<div class="sub">Memuat…</div>`;
   if (!MO.hist.length) return `<div class="sub">Belum ada order dari memo.</div>`;
   const st = { created: `<span class="pk-tag ok">Dibuat</span>`, processing: `<span class="pk-tag wip">Diproses</span>`, failed: `<span class="pk-tag wip" style="color:#dc2626;background:#dc262622">Gagal</span>` };
-  return `<div class="tablewrap scroll"><table><thead><tr><th>Waktu</th><th>No. memo</th><th>Brand</th><th>Sales Order</th><th>Customer</th><th class="num">Pcs</th><th>Status</th><th>Oleh</th></tr></thead><tbody>${MO.hist.map((h) => `<tr><td>${esc(new Date(h.created_at).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" }))}</td><td>${esc(h.memo_no)}</td><td>${esc(h.brand || "")}</td><td><b>${esc(h.salesorder_no || (h.salesorder_id ? "#" + h.salesorder_id : "–"))}</b></td><td>${esc(h.customer_name || "")}</td><td class="num">${fmtNum((h.items || []).reduce((n, i) => n + (Number(i.qty) || 0), 0))}</td><td>${st[h.status] || esc(h.status)}${h.error ? `<div class="sub" title="${esc(h.error)}">${esc(h.error.slice(0, 60))}</div>` : ""}</td><td>${esc(h.created_by ? uName(h.created_by) : "")}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<div class="tablewrap scroll"><table><thead><tr><th>Waktu</th><th>No. memo</th><th>Brand</th><th>Sales Order</th><th>Customer</th><th class="num">Pcs</th><th>Status</th><th>Oleh</th><th>Memo</th></tr></thead><tbody>${MO.hist.map((h) => `<tr><td>${esc(new Date(h.created_at).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" }))}</td><td>${esc(h.memo_no)}</td><td>${esc(h.brand || "")}</td><td><b>${esc(h.salesorder_no || (h.salesorder_id ? "#" + h.salesorder_id : "–"))}</b></td><td>${esc(h.customer_name || "")}</td><td class="num">${fmtNum((h.items || []).reduce((n, i) => n + (Number(i.qty) || 0), 0))}</td><td>${st[h.status] || esc(h.status)}${h.error ? `<div class="sub" title="${esc(h.error)}">${esc(h.error.slice(0, 60))}</div>` : ""}</td><td>${esc(h.created_by ? uName(h.created_by) : "")}</td><td>${h.pdf_path ? `<button class="pk-btn" style="padding:4px 10px;font-size:12px;white-space:nowrap" data-mo="pdf" data-id="${h.id}" title="${esc(h.file_name || "memo.pdf")}">⬇ PDF</button>` : `<span class="sub">–</span>`}</td></tr>`).join("")}</tbody></table></div>`;
 }
 async function moHist() {
-  const { data, error } = await sb.from("memo_orders").select("created_at,memo_no,brand,salesorder_id,salesorder_no,customer_name,items,status,error,created_by").order("created_at", { ascending: false }).limit(30);
+  const { data, error } = await sb.from("memo_orders").select("id,created_at,memo_no,brand,salesorder_id,salesorder_no,customer_name,items,status,error,created_by,pdf_path,file_name").order("created_at", { ascending: false }).limit(30);
   MO.hist = error ? [] : (data || []);
   const el = document.getElementById("mo-hist"); if (el) el.innerHTML = moHistHtml();
 }
@@ -2872,7 +2872,10 @@ async function moCreate() {
   if (!confirm(`Buat Sales Order di Jubelio?\n\nMemo: ${m.memo_no}\nGudang: ${wh}\nCustomer: ${MO.cust.contact_name}${MO.cust.isNew ? " (dibuat baru di Jubelio bila belum ada)" : ""}\nProduk: ${act.length} SKU, ${act.reduce((n, r) => n + r.qty, 0)} pcs (harga 0, sudah dibayar)` + (shortRows.length ? `\n\nPERINGATAN: stok kurang untuk ${shortRows.map((r) => r.sel.sku).join(", ")}.` : ""))) return;
   const rspTotal = act.reduce((n, r) => n + (Number(r.src.rsp) || 0) * r.qty, 0);
   await moRun("Membuat order di Jubelio…", async () => {
+    // PDF memo ikut dikirim untuk disimpan (bisa diunduh lagi dari riwayat)
+    const pdf = MO.file ? await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => ok(""); r.readAsDataURL(MO.file); }) : "";
     MO.result = await moCall({
+      pdf_base64: pdf, file_name: MO.fileName,
       action: "create", memo_no: m.memo_no, file_hash: MO.fileHash, brand: m.brand, category: m.category, purpose: m.purpose || m.subject,
       location_id: MO.loc, contact_id: MO.cust.isNew ? 0 : MO.cust.contact_id, customer_name: MO.cust.contact_name, rsp_total: rspTotal,
       new_customer: MO.cust.isNew ? { name: MO.cust.contact_name, phone: m.recipient_phone, address: m.recipient_address, post_code: m.postal_code } : null,
@@ -2886,10 +2889,16 @@ async function moCreate() {
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-mo]"); if (!b || S.page !== "tools") return;
   const a = b.dataset.mo;
-  if (a === "reset") { Object.assign(MO, { step: "upload", err: "", memo: null, dup: null, rows: [], cust: null, custList: null, result: null, hist: null }); return moPaint(); }
+  if (a === "reset") { Object.assign(MO, { step: "upload", err: "", memo: null, dup: null, rows: [], cust: null, custList: null, result: null, hist: null, file: null }); return moPaint(); }
   if (a === "rm") { moCollect(); MO.rows[+b.dataset.i].removed = true; return moPaint(); }
   if (a === "cust") { moCollect(); MO.custQ = moVal("mo-custq"); return moRun("Mencari customer di Jubelio…", () => moCustSearch(MO.custQ, false)); }
   if (a === "create") return moCreate();
+  if (a === "pdf") return (async () => {
+    const t0 = b.textContent; b.disabled = true; b.textContent = "…";
+    try { const r = await moCall({ action: "pdf", id: Number(b.dataset.id) }); const l = document.createElement("a"); l.href = r.url; l.download = r.file_name || "memo.pdf"; document.body.appendChild(l); l.click(); l.remove(); }
+    catch (e) { alert("Gagal mengunduh PDF memo: " + (e.message || e)); }
+    b.disabled = false; b.textContent = t0;
+  })();
 });
 document.addEventListener("change", (e) => {
   const t = e.target; if (S.page !== "tools") return;
