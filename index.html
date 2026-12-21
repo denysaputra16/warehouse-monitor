@@ -612,6 +612,7 @@
   .trp tr.trp-r.today td { background:#16a34a10; } .trp tr.trp-r.today td:first-child { box-shadow:inset 4px 0 #16a34a; }
   .trp tr.trp-day td { background:rgba(127,127,127,.14); font-weight:800; font-size:12.5px; padding:6px 8px; } .trp tr.trp-day.today td { background:#16a34a26; }
   .trp-far { color:#ea580c !important; font-weight:700; } .trp-c-late { color:#dc2626; font-weight:700; } .trp-c-risk { color:#d97706; font-weight:700; }
+  .trp-tools { display:flex; gap:8px; flex-wrap:wrap; margin:2px 0 6px; }
   .trp-legend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12px; margin:4px 2px 8px; color:var(--mute); }
   .trp-legend i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-2px; }
   .trp-legend i.late { background:#dc2626; } .trp-legend i.risk { background:#f59e0b; } .trp-legend i.today { background:#16a34a; }
@@ -1900,8 +1901,75 @@ function trPlanHtml(plans) {
     }).join("");
     const legend = `<div class="trp-legend"><span><i class="late"></i>Sudah lewat SLA (${fmtNum(late.length)})</span><span><i class="risk"></i>Akan lewat SLA (${fmtNum(risk.length)})</span><span><i class="today"></i>Dikerjakan hari ini (${fmtNum(todayList.length)})</span><span class="trp-far">Oranye = toko jauh (kirim 7-10 hari)</span></div>`;
     return `<section class="panel" style="margin-top:14px"><h3>Prioritas pengerjaan · ${esc(p.name)} (kapasitas ${fmtNum(p.cap)} pcs/hari)</h3>${TR.from && TR.to ? `<div class="sub" style="margin-bottom:6px">Hanya STTB yang dibuat ${esc(longDay(TR.from))} – ${esc(longDay(TR.to))}. Kosongkan tanggal untuk melihat seluruh antrean.</div>` : ""}${head}${p.over && unk.length ? `<div class="sub" style="margin-top:4px">Store belum ada di daftar prioritas toko (diurutkan setelah Jabodetabek &amp; Bandung): <b>${unk.slice(0, 12).map(esc).join(", ")}</b>${unk.length > 12 ? ` dan ${unk.length - 12} lainnya` : ""}.</div>` : ""}
-      ${p.over ? `<details ${(TR.planOpen ?? (late.length + risk.length > 0)) ? "open" : ""} data-tr-plan><summary style="cursor:pointer;font-weight:700;margin:6px 0">Urutan lengkap ${fmtNum(p.items.length)} STTB${late.length + risk.length ? ` · <span class="trp-c-late">${fmtNum(late.length + risk.length)} perlu perhatian</span>` : ""}</summary>${legend}<div class="tablewrap scroll" style="max-height:520px;overflow:auto"><table class="trp"><thead><tr><th class="num">#</th><th>No. STTB</th><th>Store</th><th>Prioritas toko</th><th>Status</th><th class="num">Pcs</th><th class="num">Kumulatif</th><th>Batas SLA</th><th>Rencana selesai</th><th>Prediksi</th></tr></thead><tbody>${body}</tbody></table></div></details>` : ""}</section>`;
+      ${p.over ? `<details ${(TR.planOpen ?? (late.length + risk.length > 0)) ? "open" : ""} data-tr-plan><summary style="cursor:pointer;font-weight:700;margin:6px 0">Urutan lengkap ${fmtNum(p.items.length)} STTB${late.length + risk.length ? ` · <span class="trp-c-late">${fmtNum(late.length + risk.length)} perlu perhatian</span>` : ""}</summary><div class="trp-tools"><button class="chipbtn" data-tr-plan-xlsx="${esc(p.loc)}">⬇ Unduh Excel</button><button class="chipbtn" data-tr-plan-print="${esc(p.loc)}">🖨 Cetak A4</button></div>${legend}<div class="tablewrap scroll" style="max-height:520px;overflow:auto"><table class="trp"><thead><tr><th class="num">#</th><th>No. STTB</th><th>Store</th><th>Prioritas toko</th><th>Status</th><th class="num">Pcs</th><th class="num">Kumulatif</th><th>Batas SLA</th><th>Rencana selesai</th><th>Prediksi</th></tr></thead><tbody>${body}</tbody></table></div></details>` : ""}</section>`;
   }).join("");
+}
+// ---- urutan prioritas: unduh Excel & cetak A4 (isi sama dengan tabel "Urutan lengkap") ----
+const TR_PRED = { safe: "Aman", risk: "Akan lewat SLA", late: "Sudah lewat SLA" };
+function trPlanRows(p) {
+  return p.items.map((i) => ({ prio: i.prio, no: i.r.order_no, store: i.r.store || i.r.code, toko: i.r.sp.unknown ? "Belum ada di daftar" : i.r.sp.label,
+    lead: i.r.sp.unknown ? "" : i.r.sp.lead, far: !i.r.sp.unknown && i.r.sp.rank <= 2, status: TR_LBL[i.r.st], pcs: Number(i.r.qty) || 0, box: i.r.boxes,
+    cum: i.cum, batas: trDl(i.r.sla.deadline), finish: i.finish, selesai: trDayLbl(i.finish), risk: i.risk, pred: TR_PRED[i.risk] }));
+}
+async function trPlanXlsx(btn, loc) {
+  const p = (TR.plans || []).find((x) => String(x.loc) === String(loc)); if (!p) return;
+  const t0 = btn.textContent; btn.disabled = true; btn.textContent = "Menyiapkan…";
+  try {
+    const X = await soLib();
+    const aoa = [["Prioritas", "No. STTB", "Store tujuan", "Prioritas toko", "Lama kirim", "Status", "Pcs", "Box", "Kumulatif pcs", "Batas SLA", "Rencana selesai", "Tanggal rencana", "Prediksi"],
+      ...trPlanRows(p).map((r) => [r.prio, r.no, r.store, r.toko, r.lead, r.status, r.pcs, r.box != null ? r.box : "", r.cum, r.batas, r.selesai, r.finish, r.pred])];
+    const ws = X.utils.aoa_to_sheet(aoa);
+    ws["!cols"] = aoa[0].map((_, c) => ({ wch: Math.min(40, Math.max(8, ...aoa.map((row) => String(row[c] ?? "").length)) + 2) }));
+    ws["!autofilter"] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: aoa[0].length - 1 } }) };
+    const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "Prioritas");
+    X.writeFile(wb, `prioritas-sttb-${String(p.name).replace(/[^\w-]+/g, "-")}-${wibToday()}.xlsx`);
+  } catch (e) { alert("Gagal membuat file Excel: " + (e.message || e)); }
+  btn.disabled = false; btn.textContent = t0;
+}
+function trPlanPrintHtml(p) {
+  const rows = trPlanRows(p), today = wibToday(), now = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "long", timeStyle: "short" });
+  const late = rows.filter((r) => r.risk === "late").length, risk = rows.filter((r) => r.risk === "risk").length, tod = rows.filter((r) => r.finish === today);
+  const days = new Set(rows.map((r) => r.finish)).size;
+  const shortDay = (ymd) => (ymd === today ? "Hari ini" : new Date(ymd + "T00:00:00+07:00").toLocaleDateString("id-ID", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Jakarta" }).replace(",", ""));
+  let cur = null, body = "";
+  for (const r of rows) {
+    if (r.finish !== cur) {
+      cur = r.finish; const d = rows.filter((x) => x.finish === cur), dl = d.filter((x) => x.risk === "late").length, dr = d.filter((x) => x.risk === "risk").length;
+      body += `<tr class="day${cur === today ? " today" : ""}"><td colspan="12">${esc(r.selesai)} · ${fmtNum(d.length)} STTB · ${fmtNum(d.reduce((n, x) => n + x.pcs, 0))} pcs${dl ? ` · ${fmtNum(dl)} sudah lewat SLA` : ""}${dr ? ` · ${fmtNum(dr)} akan lewat SLA` : ""}</td></tr>`;
+    }
+    const cls = r.risk !== "safe" ? r.risk : r.finish === today ? "tod" : "";
+    body += `<tr class="${cls}"><td class="n">${r.prio}</td><td class="nw"><b>${esc(r.no)}</b></td><td>${esc(r.store)}</td><td${r.far ? ' class="far"' : ""}>${esc(r.toko)}${r.lead ? ` <small>· ${esc(r.lead)}</small>` : ""}</td><td>${esc(r.status)}</td><td class="n">${fmtNum(r.pcs)}</td><td class="n">${r.box != null ? fmtNum(r.box) : "–"}</td><td class="n">${fmtNum(r.cum)}</td><td class="nw">${esc(r.batas)}</td><td class="nw">${esc(shortDay(r.finish))}</td><td class="nw"><b>${esc(r.pred)}</b></td><td class="ck"></td></tr>`;
+  }
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Prioritas STTB ${esc(p.name)} ${today}</title><style>
+  @page{size:A4 landscape;margin:9mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body{font:10.5px/1.35 Arial,Helvetica,sans-serif;color:#111;margin:0}
+  .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2.5px solid #111;padding-bottom:6px;margin-bottom:6px}
+  .ttl{font-size:19px;font-weight:800;letter-spacing:.03em}.sub{font-size:10.5px;color:#444;margin-top:2px}.meta{text-align:right;font-size:10px;color:#444}
+  .sum{display:flex;gap:8px;margin:6px 0 8px}.sum div{flex:1;border:1px solid #999;border-radius:5px;padding:4px 8px}.sum b{display:block;font-size:14px}
+  .lg{font-size:9.5px;color:#333;margin-bottom:5px}.lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px -1px 10px}
+  table{width:100%;border-collapse:collapse}thead{display:table-header-group}tr{page-break-inside:avoid;break-inside:avoid}
+  th,td{border:1px solid #aaa;padding:3px 5px;text-align:left;vertical-align:top}th{background:#222;color:#fff;font-size:10px}.n{text-align:right}
+  td small{color:#555}.far{color:#c2410c;font-weight:700}.ck{width:22px}.nw{white-space:nowrap}
+  tr.day td{background:#e5e7eb;font-weight:800;font-size:10.5px}tr.day.today td{background:#bbf7d0}
+  tr.late td{background:#fee2e2}tr.late td:first-child{border-left:4px solid #dc2626}
+  tr.risk td{background:#fef3c7}tr.risk td:first-child{border-left:4px solid #f59e0b}
+  tr.tod td:first-child{border-left:4px solid #16a34a}
+  </style></head><body>
+  <div class="hd"><div><div class="ttl">PRIORITAS PENGERJAAN STTB</div><div class="sub">${esc(p.name)} · kapasitas ${fmtNum(p.cap)} pcs/hari${TR.from && TR.to ? ` · hanya STTB dibuat ${esc(longDay(TR.from))} – ${esc(longDay(TR.to))}` : ""}</div></div>
+    <div class="meta">Dicetak ${esc(now)} WIB<br>oleh ${esc(uName(S.email))}</div></div>
+  <div class="sum"><div>Antrean<b>${fmtNum(p.total)} pcs</b>${fmtNum(rows.length)} STTB · ±${fmtNum(days)} hari kerja</div><div>Hari ini<b>${fmtNum(tod.length)} STTB</b>${fmtNum(tod.reduce((n, x) => n + x.pcs, 0))} pcs · sisa kapasitas ${fmtNum(Math.max(0, p.cap - p.doneToday))} pcs</div><div>Sudah lewat SLA<b>${fmtNum(late)} STTB</b>dikerjakan setelah yang masih bisa tepat waktu</div><div>Akan lewat SLA<b>${fmtNum(risk)} STTB</b>kapasitas tidak cukup</div></div>
+  <div class="lg">Urutan: batas SLA terdekat, lalu prioritas toko, lalu yang dibuat lebih awal; STTB yang sudah lewat SLA di akhir.<i style="background:#dc2626"></i>Sudah lewat SLA<i style="background:#f59e0b"></i>Akan lewat SLA<i style="background:#16a34a"></i>Dikerjakan hari ini<span class="far" style="margin-left:10px">Oranye = toko jauh</span></div>
+  <table><thead><tr><th class="n">#</th><th>No. STTB</th><th>Store</th><th>Prioritas toko</th><th>Status</th><th class="n">Pcs</th><th class="n">Box</th><th class="n">Kumulatif</th><th>Batas SLA</th><th>Rencana selesai</th><th>Prediksi</th><th>✓</th></tr></thead><tbody>${body}</tbody></table>
+  </body></html>`;
+}
+function trPlanPrint(loc) {
+  const p = (TR.plans || []).find((x) => String(x.loc) === String(loc)); if (!p) return;
+  const html = trPlanPrintHtml(p);
+  let f = document.getElementById("trp-frame"); if (f) f.remove();
+  f = document.createElement("iframe"); f.id = "trp-frame"; f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  document.body.appendChild(f);
+  f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (_) { const w = window.open(); if (w) { w.document.write(html); w.document.close(); w.print(); } } };
+  f.srcdoc = html;
 }
 function trHolHtml() {
   if (!can("access.manage")) return "";
@@ -1956,6 +2024,7 @@ async function renderTransfer() {
   const fin = TR.rows.filter((r) => inB(r) && r.sla.done && r.sla.k !== "na"), finOver = fin.filter((r) => r.sla.k === "over").length;
   const oldest = over.reduce((m, r) => (!m || r.sla.late > m.sla.late ? r : m), null);
   const full = trFull(), plans = full ? trPlan() : [];
+  TR.plans = plans;
   if (!full) { TR.sla = ""; for (const r of TR.rows) r.prio = 0; }
   const slaTips = [
     over.length ? [`<b>${fmtNum(over.length)} STTB melewati SLA 48 jam</b> dan belum siap kirim${oldest ? ` · paling lama <b>${esc(oldest.order_no)}</b> (${esc(oldest.store || oldest.code)}, lewat ${trHrs(oldest.sla.late)} kerja, status ${esc(TR_LBL[oldest.st])})` : ""}. <a href="#" data-tr-sla="late">Tampilkan</a>`, "bad"] : [`Tidak ada STTB aktif yang melewati SLA 48 jam.`],
@@ -1987,6 +2056,8 @@ GLOSS.transferLite = GLOSS.transfer.filter(([k]) => !["SLA 48 jam", "Prioritas p
 document.addEventListener("click", (e) => {
   if (S.page !== "transfer") return;
   const k = e.target.closest("[data-trst]"); if (k) { TR.st = TR.st === k.dataset.trst ? "" : k.dataset.trst; TR.pg = 1; const h = $("tr-title"); if (h) h.textContent = TR.st ? "STTB: " + TR_LBL[TR.st] : "Semua STTB"; return trPaintBody(); }
+  const px = e.target.closest("[data-tr-plan-xlsx]"); if (px) { e.preventDefault(); return trPlanXlsx(px, px.dataset.trPlanXlsx); }
+  const pp = e.target.closest("[data-tr-plan-print]"); if (pp) { e.preventDefault(); return trPlanPrint(pp.dataset.trPlanPrint); }
   const pr = e.target.closest("[data-tr-pre]"); if (pr) {
     const k = pr.dataset.trPre, t = wibToday();
     TR.pre = k; TR.to = k ? t : ""; TR.from = !k ? "" : k === "mtd" ? t.slice(0, 8) + "01" : addDays(t, -(Number(k) - 1));
