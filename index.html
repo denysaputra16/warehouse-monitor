@@ -606,6 +606,15 @@
   :root:not([data-theme="dark"]) .c-short, :root:not([data-theme="dark"]) .cc-err { color:#dc2626; }
   :root:not([data-theme="dark"]) .pager button:disabled { opacity:1; color:var(--mute); }
   .pk-inv { white-space:nowrap; } .pk-inv-warn { background:#dc262622; color:var(--t-bad,#b91c1c); border:1px solid #dc262655; }
+  /* urutan prioritas (Store Transfer): highlight baris penting */
+  .trp tr.trp-r.late td { background:#dc262617; } .trp tr.trp-r.late td:first-child { box-shadow:inset 4px 0 #dc2626; }
+  .trp tr.trp-r.risk td { background:#f59e0b17; } .trp tr.trp-r.risk td:first-child { box-shadow:inset 4px 0 #f59e0b; }
+  .trp tr.trp-r.today td { background:#16a34a10; } .trp tr.trp-r.today td:first-child { box-shadow:inset 4px 0 #16a34a; }
+  .trp tr.trp-day td { background:rgba(127,127,127,.14); font-weight:800; font-size:12.5px; padding:6px 8px; } .trp tr.trp-day.today td { background:#16a34a26; }
+  .trp-far { color:#ea580c !important; font-weight:700; } .trp-c-late { color:#dc2626; font-weight:700; } .trp-c-risk { color:#d97706; font-weight:700; }
+  .trp-legend { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:12px; margin:4px 2px 8px; color:var(--mute); }
+  .trp-legend i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-2px; }
+  .trp-legend i.late { background:#dc2626; } .trp-legend i.risk { background:#f59e0b; } .trp-legend i.today { background:#16a34a; }
   /* daftar STTB (Store Transfer): 20 baris per halaman tampil penuh, tinggi mengikuti jumlah baris; geser samping tetap ada */
   #trlist .tablewrap.scroll { max-height:none; overflow-y:visible; overflow-x:auto; }
   .ac-whc { min-width:170px; vertical-align:top; } .ac-t td.ac-whc { white-space:normal; }
@@ -1173,7 +1182,50 @@ const UCFG = {
     : "Performa picker dan packer pada order marketplace: jumlah manpower, pcs per hari / jam / bulan, dan peringkat tiap user. Nama dicatat otomatis dari Jubelio sejak 10 Des 2026.";
   el.innerHTML = controls() + `<div class="pagehead"><p class="lede">${lede}</p></div>` + manpowerHtml(srows, inb ? { range: blRange, all: blAll } : null) + gloss(UCFG[inb ? "in" : "out"].gl);
   stampNow();
-}async function renderProd() {
+}
+// ---- Productivity (tab Transfer): pcs STTB/ACB yang dibuat per hari, dipisah sebelum / sesudah 12.00 WIB ----
+// Batas 12.00 sama dengan aturan mulai hitung SLA (dibuat sebelum 12.00 = dihitung hari itu).
+async function sttbCreated() {
+  const key = `sttbc:${S.from}:${S.to}:${S.wh}`;
+  if (S.cache[key]) return S.cache[key];
+  const rows = await trAll(() => whQ(sb.from("orders").select("order_id,order_no,ordered_at,qty").or("order_no.like.STTB-*,order_no.like.ACB-*")
+    .neq("stage", "cancelled").gte("ordered_at", S.from + "T00:00:00+07:00").lte("ordered_at", S.to + "T23:59:59.999+07:00")).order("ordered_at"));
+  // nomor STTB dobel (order lama dihapus / dibuat ulang di Jubelio): pakai order_id terbaru
+  const newest = new Map(); for (const r of rows) if (!newest.has(r.order_no) || r.order_id > newest.get(r.order_no)) newest.set(r.order_no, r.order_id);
+  const by = new Map(); let noQty = 0;
+  for (const r of rows) {
+    if (newest.get(r.order_no) !== r.order_id || !r.ordered_at) continue;
+    const t = new Date(r.ordered_at).getTime(), day = trYmd(t), am = new Date(t + 7 * HOUR).getUTCHours() < TR_CUTOFF_HOUR;
+    const a = by.get(day) || { day, n: 0, am: 0, pm: 0, nam: 0, npm: 0 }, q = Number(r.qty) || 0;
+    if (r.qty == null) noQty++;
+    a.n++; if (am) { a.am += q; a.nam++; } else { a.pm += q; a.npm++; }
+    by.set(day, a);
+  }
+  return (S.cache[key] = { days: [...by.values()], noQty });
+}
+function sttbCreatedHtml(d) {
+  const b = buckets(d.days, S.from, S.to, S.per, ["n", "am", "pm", "nam", "npm"]);
+  const tot = (f) => d.days.reduce((s, r) => s + (r[f] || 0), 0), am = tot("am"), pm = tot("pm"), all = am + pm, n = tot("n");
+  const active = d.days.filter((r) => r.n).length, peak = d.days.reduce((m, r) => (!m || r.am + r.pm > m.am + m.pm ? r : m), null);
+  const cap = S.wh && TR_CAP[S.wh] ? TR_CAP[S.wh] : null, over = cap ? d.days.filter((r) => r.am + r.pm > cap) : [];
+  const pctTxt = (a, t) => (t ? Math.round((a / t) * 100) + "%" : "–");
+  const tips = [
+    n ? [`<b>${fmtNum(n)} STTB</b> dibuat (${fmtNum(all)} pcs) dalam ${fmtNum(active)} hari ada STTB, rata-rata <b>${fmtNum(Math.round(all / Math.max(1, active)))} pcs per hari</b>.`] : ["Belum ada STTB yang dibuat pada rentang ini.", "warn"],
+    n ? [`Sebelum 12.00: <b>${fmtNum(am)} pcs</b> (${pctTxt(am, all)}, ${fmtNum(tot("nam"))} STTB) · 12.00 ke atas: <b>${fmtNum(pm)} pcs</b> (${pctTxt(pm, all)}, ${fmtNum(tot("npm"))} STTB). STTB yang dibuat 12.00 ke atas baru dihitung SLA-nya mulai hari kerja berikutnya.`] : null,
+    peak && peak.n ? [`Hari terbanyak: <b>${esc(longDay(peak.day))}</b> dengan ${fmtNum(peak.am + peak.pm)} pcs (${fmtNum(peak.am)} sebelum 12.00, ${fmtNum(peak.pm)} sesudahnya).`] : null,
+    cap ? (over.length ? [`<b>${fmtNum(over.length)} hari</b> STTB yang dibuat melebihi kapasitas ${fmtNum(cap)} pcs/hari: ${over.slice(-5).map((r) => `${esc(lblDay(r.day))} (${fmtNum(r.am + r.pm)} pcs)`).join(", ")}${over.length > 5 ? ", …" : ""}.`, "bad"] : [`Tidak ada hari dengan STTB dibuat melebihi kapasitas ${fmtNum(cap)} pcs/hari.`]) : null,
+    d.noQty ? [`Qty ${fmtNum(d.noQty)} STTB belum terisi dari Jubelio, jadi angka pcs bisa sedikit lebih kecil.`, "warn"] : null,
+  ];
+  const body = b.keys.map((k, i) => ({ k, r: b.rows[i] })).reverse().map(({ k, r }) => {
+    const t = (r.am || 0) + (r.pm || 0), hot = cap && S.per === "day" && t > cap;
+    return `<tr${hot ? ' style="background:#dc262612"' : ""}><td>${esc(b.long(k))}</td><td class="num">${fmtNum(r.n || 0)}</td><td class="num"><b>${fmtNum(t)}</b></td><td class="num">${fmtNum(r.am || 0)} <small style="opacity:.6">(${pctTxt(r.am || 0, t)})</small></td><td class="num">${fmtNum(r.pm || 0)} <small style="opacity:.6">(${pctTxt(r.pm || 0, t)})</small></td></tr>`;
+  }).join("");
+  return `<section class="grid cols2" style="margin-bottom:14px">
+      <div class="panel"><h3>STTB dibuat ${bucketName()} (pcs)</h3><div class="sub">Pcs STTB/ACB menurut jam dibuat: sebelum 12.00 dan 12.00 ke atas (WIB) · ${rangeText()} · ${esc(whName())}. STTB batal tidak dihitung.</div>${vbars(b, [{ f: "am", l: "Sebelum 12.00 (pcs)", c: "c2" }, { f: "pm", l: "12.00 ke atas (pcs)", c: "c3" }])}${insights(tips)}</div>
+      <div class="panel"><h3>Rincian STTB dibuat ${bucketName()}</h3><div class="sub">Jumlah STTB dan pcs${cap && S.per === "day" ? `; merah = melebihi kapasitas ${fmtNum(cap)} pcs/hari` : ""}.</div>${table([firstCol(), "STTB", "Pcs total", "Sebelum 12.00", "12.00 ke atas"], body)}</div>
+    </section>`;
+}
+async function renderProd() {
   S.whs = await warehouses();
   const el = $("view"); if (!S.silent) el.innerHTML = controls() + loading();
   const [p0, p1] = prevRange();
@@ -1208,10 +1260,11 @@ const UCFG = {
   const pcsBody = b.keys.map((k, i) => ({ k, r: b.rows[i] })).reverse().map(({ k, r }) =>
     `<tr><td>${esc(b.long(k))}</td>${psteps().map((s) => `<td class="num">${r["n" + s.k] ? `<b>${fmtNum(r["p" + s.k])}</b> <small style="opacity:.6">(${fmtNum(r["n" + s.k])} order)</small>` : "–"}</td>`).join("")}</tr>`).join("");
   S.prows = rows;
+  const created = S.pkind === "transfer" ? sttbCreatedHtml(await sttbCreated()) : "";
   el.innerHTML = controls() + `
     <section class="grid kpis">
       ${st.map((s) => kpi(s.tone, s.ic, `${s.k}. ${s.name}`, fmtDur(s.avg), s.cnt ? `median ${fmtDur(s.med)} · ${fmtNum(s.cnt)} order${cmp(s.avg, s.pavg) ? " · " + cmp(s.avg, s.pavg) : ""}` : "belum ada data", "")).join("")}
-    </section>
+    </section>${created}
     <section class="grid cols2" style="margin-bottom:14px">
       ${st.map((s) => `<div class="panel"><h3>${s.k}. ${esc(s.name)}</h3><div class="sub">Rata-rata waktu proses ${bucketName()} (menit) · ${rangeText()} · ${esc(whName())} · ${kindName}.</div>${vbars(b, [{ f: "s" + s.k, l: "Rata-rata (menit)", c: s.c }])}</div>`).join("")}
     </section>
@@ -1829,9 +1882,22 @@ function trPlanHtml(plans) {
          <li class="${risk.length ? "warn" : ""}"><span>Hari ini (sisa kapasitas ${fmtNum(Math.max(0, p.cap - p.doneToday))} pcs, sudah siap kirim ${fmtNum(p.doneToday)} pcs): kerjakan <b>${fmtNum(todayList.length)} STTB</b> pertama. ${risk.length ? `<b>${fmtNum(risk.length)} STTB</b> diperkirakan tetap lewat SLA karena kapasitas tidak cukup.` : "Semua STTB yang belum lewat SLA masih bisa selesai tepat waktu."}${late.length ? ` ${fmtNum(late.length)} STTB sudah lewat SLA.` : ""}</span></li></ul>`
       : `<div class="sub">Antrean ${esc(p.name)}: ${fmtNum(p.total)} pcs, masih dalam kapasitas ${fmtNum(p.cap)} pcs/hari.</div>`;
     const unk = [...new Set(p.items.filter((i) => i.r.sp.unknown).map((i) => i.r.store || i.r.code))];
-    const body = p.items.map((i) => `<tr${i.finish === wibToday() ? ' style="background:#16a34a12"' : ""}><td class="num"><b>${i.prio}</b></td><td><b>${esc(i.r.order_no)}</b></td><td>${esc(i.r.store || i.r.code)}</td><td>${i.r.sp.unknown ? `<span class="pk-tag wip" style="margin-left:0">belum ada di daftar</span>` : `${esc(i.r.sp.label)}<div class="sub">kirim ${esc(i.r.sp.lead)}</div>`}</td><td>${esc(TR_LBL[i.r.st])}</td><td class="num">${fmtNum(i.r.qty)}</td><td class="num">${fmtNum(i.cum)}</td><td>${esc(trDl(i.r.sla.deadline))}</td><td>${esc(trDayLbl(i.finish))}</td><td>${tag[i.risk]}</td></tr>`).join("");
+    // highlight: merah = sudah lewat SLA, kuning = akan lewat SLA, hijau = jatah hari ini; baris pemisah per hari rencana selesai
+    const perDay = new Map(); for (const i of p.items) { const d = perDay.get(i.finish) || { n: 0, pcs: 0, late: 0, risk: 0 }; d.n++; d.pcs += Number(i.r.qty) || 0; if (i.risk !== "safe") d[i.risk]++; perDay.set(i.finish, d); }
+    let curDay = null;
+    const body = p.items.map((i) => {
+      let hd = "";
+      if (i.finish !== curDay) {
+        curDay = i.finish; const d = perDay.get(curDay);
+        hd = `<tr class="trp-day${curDay === wibToday() ? " today" : ""}"><td colspan="10">${esc(trDayLbl(curDay))} · ${fmtNum(d.n)} STTB · ${fmtNum(d.pcs)} pcs${d.late ? ` · <span class="trp-c-late">${fmtNum(d.late)} sudah lewat SLA</span>` : ""}${d.risk ? ` · <span class="trp-c-risk">${fmtNum(d.risk)} akan lewat SLA</span>` : ""}</td></tr>`;
+      }
+      const cls = i.risk !== "safe" ? i.risk : i.finish === wibToday() ? "today" : "";
+      const far = !i.r.sp.unknown && i.r.sp.rank <= 2;
+      return hd + `<tr class="trp-r ${cls}"><td class="num"><b>${i.prio}</b></td><td><b>${esc(i.r.order_no)}</b></td><td>${esc(i.r.store || i.r.code)}</td><td>${i.r.sp.unknown ? `<span class="pk-tag wip" style="margin-left:0">belum ada di daftar</span>` : `<span class="${far ? "trp-far" : ""}">${esc(i.r.sp.label)}</span><div class="sub${far ? " trp-far" : ""}">kirim ${esc(i.r.sp.lead)}</div>`}</td><td>${esc(TR_LBL[i.r.st])}</td><td class="num">${fmtNum(i.r.qty)}</td><td class="num">${fmtNum(i.cum)}</td><td${i.risk === "late" ? ' class="trp-c-late"' : ""}>${esc(trDl(i.r.sla.deadline))}</td><td><b>${esc(trDayLbl(i.finish))}</b></td><td>${tag[i.risk]}</td></tr>`;
+    }).join("");
+    const legend = `<div class="trp-legend"><span><i class="late"></i>Sudah lewat SLA (${fmtNum(late.length)})</span><span><i class="risk"></i>Akan lewat SLA (${fmtNum(risk.length)})</span><span><i class="today"></i>Dikerjakan hari ini (${fmtNum(todayList.length)})</span><span class="trp-far">Oranye = toko jauh (kirim 7-10 hari)</span></div>`;
     return `<section class="panel" style="margin-top:14px"><h3>Prioritas pengerjaan · ${esc(p.name)} (kapasitas ${fmtNum(p.cap)} pcs/hari)</h3>${TR.from && TR.to ? `<div class="sub" style="margin-bottom:6px">Hanya STTB yang dibuat ${esc(longDay(TR.from))} – ${esc(longDay(TR.to))}. Kosongkan tanggal untuk melihat seluruh antrean.</div>` : ""}${head}${p.over && unk.length ? `<div class="sub" style="margin-top:4px">Store belum ada di daftar prioritas toko (diurutkan setelah Jabodetabek &amp; Bandung): <b>${unk.slice(0, 12).map(esc).join(", ")}</b>${unk.length > 12 ? ` dan ${unk.length - 12} lainnya` : ""}.</div>` : ""}
-      ${p.over ? `<details ${TR.planOpen ? "open" : ""} data-tr-plan><summary style="cursor:pointer;font-weight:700;margin:6px 0">Urutan lengkap ${fmtNum(p.items.length)} STTB</summary><div class="tablewrap scroll" style="max-height:420px;overflow:auto"><table><thead><tr><th class="num">#</th><th>No. STTB</th><th>Store</th><th>Prioritas toko</th><th>Status</th><th class="num">Pcs</th><th class="num">Kumulatif</th><th>Batas SLA</th><th>Rencana selesai</th><th>Prediksi</th></tr></thead><tbody>${body}</tbody></table></div></details>` : ""}</section>`;
+      ${p.over ? `<details ${(TR.planOpen ?? (late.length + risk.length > 0)) ? "open" : ""} data-tr-plan><summary style="cursor:pointer;font-weight:700;margin:6px 0">Urutan lengkap ${fmtNum(p.items.length)} STTB${late.length + risk.length ? ` · <span class="trp-c-late">${fmtNum(late.length + risk.length)} perlu perhatian</span>` : ""}</summary>${legend}<div class="tablewrap scroll" style="max-height:520px;overflow:auto"><table class="trp"><thead><tr><th class="num">#</th><th>No. STTB</th><th>Store</th><th>Prioritas toko</th><th>Status</th><th class="num">Pcs</th><th class="num">Kumulatif</th><th>Batas SLA</th><th>Rencana selesai</th><th>Prediksi</th></tr></thead><tbody>${body}</tbody></table></div></details>` : ""}</section>`;
   }).join("");
 }
 function trHolHtml() {
@@ -2423,6 +2489,44 @@ async function pkPrint() {
   f.srcdoc = html;
   f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (_) { const w = window.open(); if (w) { w.document.write(html); w.document.close(); w.print(); } } };
 }
+// ---- export PDF surat jalan: dokumen yang sama dengan versi cetak, tiap lembar A4 digambar (html2canvas) lalu disusun (jsPDF) ----
+const PDF_LIBS = ["https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js", "https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"];
+let _pdfLib = null;
+function pdfLib() {
+  if (window.html2canvas && window.jspdf) return Promise.resolve();
+  if (!_pdfLib) _pdfLib = Promise.all(PDF_LIBS.map((src) => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("Library PDF gagal dimuat. Periksa koneksi internet.")); document.head.appendChild(s); })))
+    .catch((e) => { _pdfLib = null; throw e; });
+  return _pdfLib;
+}
+async function pkPdf(btn) {
+  if (!can("pack.print") || !PK.sess) return;
+  const t0 = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "Membuat PDF…"; }
+  let f = null;
+  try {
+    if (!pkHasInv(PK.doc)) { try { const d = await pkFetchDoc(PK.no, true, true); if (d && d.detail) PK.doc = d; } catch (_) { /* pakai data tersimpan */ } }
+    await pdfLib();
+    f = document.createElement("iframe");
+    f.style.cssText = "position:fixed;left:-10000px;top:0;width:210mm;height:297mm;border:0;opacity:0;pointer-events:none";
+    document.body.appendChild(f);
+    await new Promise((ok) => { f.onload = ok; f.srcdoc = pkSlipHtml(); });
+    const doc = f.contentDocument;
+    for (let i = 0; i < 50 && !doc.querySelector(".page"); i++) await pkSleep(100);
+    if (doc.fonts && doc.fonts.ready) await doc.fonts.ready;
+    const pages = [...doc.querySelectorAll(".page")];
+    if (!pages.length) throw new Error("Halaman surat jalan gagal disusun.");
+    const pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
+    for (let i = 0; i < pages.length; i++) {
+      if (btn) btn.textContent = `Membuat PDF… ${i + 1}/${pages.length}`;
+      const cv = await window.html2canvas(pages[i], { scale: 2, backgroundColor: "#ffffff", logging: false });
+      if (i) pdf.addPage();
+      pdf.addImage(cv.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, 210, 297);
+    }
+    pdf.save(`Surat Jalan ${PK.no}.pdf`);
+  } catch (e) { alert("Gagal membuat PDF surat jalan: " + (e.message || e)); }
+  if (f) f.remove();
+  if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = t0; }
+}
 
 // ---- kamera (BarcodeDetector; Chrome Android / Edge) ----
 async function pkCam(on) {
@@ -2523,7 +2627,7 @@ function pkRecentHtml() {
   if (PKH.err) return `<div class="pk-msg err">Gagal memuat riwayat: ${esc(PKH.err)}</div>`;
   if (!PK.recent.length) return `<div class="sub">${PKH.q || PKH.st ? "Tidak ada STTB yang cocok." : "Belum ada sesi packing."}</div>`;
   const canPrint = can("pack.print") && !isMob();
-  return `<div class="pk-rrow" style="justify-content:flex-end"><button class="pk-btn pk-xls" data-pk="exportall" title="Export semua STTB di halaman ini">⬇ Export halaman ini (Excel)</button></div>` + PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span>${pkInvBadge(r)}<small>${esc(pkWhen(r.confirmed_at || r.created_at))} · ${esc(r.created_by ? uName(r.created_by) : "")}</small></button>${r.status === "confirmed" && canPrint ? `<button class="pk-btn pk-prt" data-pk="printrow" data-no="${esc(r.order_no)}" title="Cetak surat jalan">🖨 Cetak</button>` : ""}<button class="pk-btn pk-xls" data-pk="export" data-id="${r.id}" title="Export hasil scan (Excel)">⬇ Excel</button>${r.status !== "confirmed" && can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("") + pkPagerHtml();
+  return `<div class="pk-rrow" style="justify-content:flex-end"><button class="pk-btn pk-xls" data-pk="exportall" title="Export semua STTB di halaman ini">⬇ Export halaman ini (Excel)</button></div>` + PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span>${pkInvBadge(r)}<small>${esc(pkWhen(r.confirmed_at || r.created_at))} · ${esc(r.created_by ? uName(r.created_by) : "")}</small></button>${r.status === "confirmed" && canPrint ? `<button class="pk-btn pk-prt" data-pk="printrow" data-no="${esc(r.order_no)}" title="Cetak surat jalan">🖨 Cetak</button>` : ""}${r.status === "confirmed" && can("pack.print") ? `<button class="pk-btn" data-pk="pdfrow" data-no="${esc(r.order_no)}" title="Unduh PDF surat jalan">⬇ PDF</button>` : ""}<button class="pk-btn pk-xls" data-pk="export" data-id="${r.id}" title="Export hasil scan (Excel)">⬇ Excel</button>${r.status !== "confirmed" && can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("") + pkPagerHtml();
 }
 function pkPaint() {
   const root = document.getElementById("pk-root"); if (!root) return;
@@ -2548,7 +2652,7 @@ function pkPaint() {
   <div class="pk-card"><h3>Daftar produk STTB</h3><div id="pk-items">${pkItemsHtml(c)}</div></div>
   <div class="pk-card"><h3>Isi box</h3><div id="pk-boxes">${pkBoxesHtml(c)}</div></div>
   ${!open && PK.short.length ? `<div class="pk-card pk-warn"><h3>&#9888; Stok kosong tercatat</h3><div class="sub">Produk ini tidak ikut dikirim dan tersimpan permanen di sistem dan tetap bisa dilihat di halaman ini.</div><div class="tablewrap scroll" style="margin-top:8px"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Kurang</th></tr></thead><tbody>${PK.short.map((s) => { const it = PK.items.find((i) => i.key === String(s.sku).toUpperCase()); return `<tr><td>${esc(s.sku)}</td><td>${esc(it?.name || "")}</td><td class="num"><b class="pk-badge-bad">${fmtNum(s.qty_short)}</b></td></tr>`; }).join("")}</tbody></table></div></div>` : ""}
-  <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button><button class="pk-btn pk-xls" data-pk="exportcur">⬇ Export (Excel)</button>${can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${PK.sess.id}" data-no="${esc(PK.no)}">Batalkan packing</button>` : ""}` : `${can("pack.print") ? `<button class="pk-btn pri pk-printbtn" data-pk="print">🖨 Cetak surat jalan</button>` : ""}<button class="pk-btn pk-xls" data-pk="exportcur">⬇ Export hasil scan (Excel)</button><button class="pk-btn" data-pk="reopen">Buka kembali packing</button>${can("pack.print") ? `<div class="sub pk-webnote">Packing selesai. Cetak surat jalan dilakukan dari versi web (komputer).</div>` : ""}`}</div>
+  <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button><button class="pk-btn pk-xls" data-pk="exportcur">⬇ Export (Excel)</button>${can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${PK.sess.id}" data-no="${esc(PK.no)}">Batalkan packing</button>` : ""}` : `${can("pack.print") ? `<button class="pk-btn pri pk-printbtn" data-pk="print">🖨 Cetak surat jalan</button><button class="pk-btn" data-pk="pdf">⬇ PDF surat jalan</button>` : ""}<button class="pk-btn pk-xls" data-pk="exportcur">⬇ Export hasil scan (Excel)</button><button class="pk-btn" data-pk="reopen">Buka kembali packing</button>${can("pack.print") ? `<div class="sub pk-webnote">Packing selesai. Cetak surat jalan dari versi web (komputer), atau unduh PDF surat jalan.</div>` : ""}`}</div>
   ${PK.confirming ? pkConfirmModal(c) : ""}`;
   pkRefresh();
   if (open) { const s = document.getElementById("pk-scan"); if (s && !PK.confirming) s.focus(); }
@@ -2987,6 +3091,8 @@ document.addEventListener("click", (e) => {
   if (a === "export") return pkExport(b.dataset.id, b);
   if (a === "hpage") { PKH.page = Math.max(0, PKH.page + Number(b.dataset.d)); return pkRecent(); }
   if (a === "printrow") { return (async () => { await pkLoad(b.dataset.no, false); if (PK.sess && PK.sess.status === "confirmed") pkPrint(); })(); }
+  if (a === "pdf") return pkPdf(b);
+  if (a === "pdfrow") { return (async () => { await pkLoad(b.dataset.no, false); if (PK.sess && PK.sess.status === "confirmed") pkPdf(document.querySelector('[data-pk="pdf"]')); })(); }
   if (a === "exportall") return pkExport("all", b);
   if (a === "exportcur") return pkExport("cur", b);
   if (a === "camon") return pkCam(true);
