@@ -822,6 +822,8 @@ function controls() {
 }
 const insights = (arr) => `<ul class="insights">${arr.filter(Boolean).map(([t, c]) => `<li class="${c || ""}"><span>${t}</span></li>`).join("")}</ul>`;
 const loading = () => '<div class="loading"><div class="spin"></div>Memuat data…</div>';
+// saat refresh senyap, isi daftar lama dipertahankan sampai data baru datang (tanpa kedip "Memuat")
+const ld = (id) => (S.silent && S.keep && S.keep[id]) || loading();
 const chg = (a, b) => (b > 0 ? `${a >= b ? "naik" : "turun"} ${Math.abs(Math.round(((a - b) / b) * 100))}% dari periode sebelumnya (${fmtNum(b)})` : "");
 const rangeText = () => `${longDay(S.from)} – ${longDay(S.to)}`;
 const stampNow = () => { $("stamp").textContent = "Diperbarui " + new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }); };
@@ -833,8 +835,8 @@ const firstCol = () => (S.per === "day" ? "Tanggal" : "Bulan");
 // ---------- Outbound ----------
 async function renderOutbound() {
   if (S.osub === "fail") return renderFailed();
-  S.spg = 1; S.whs = await warehouses();
-  const el = $("view"); el.innerHTML = controls() + loading();
+  if (!S.silent) S.spg = 1; S.whs = await warehouses();
+  const el = $("view"); if (!S.silent) el.innerHTML = controls() + loading();
   const stg = ["new", "picking", "packing", "ready_to_ship"];
   const [p0, p1] = prevRange();
   const F = ["picking", "packing", "ready", "batches", "orders_shipped", "qty_shipped"];
@@ -877,7 +879,7 @@ async function renderOutbound() {
       <div class="sub">Order yang sudah diserahkan ke kurir pada rentang tanggal di atas. Tersedia untuk order 30 hari terakhir; sebelum itu hanya jumlah per batch.</div>
       <div class="toolbar"><label class="field"><input id="sq" type="search" placeholder="Cari no. order…" value="${esc(S.sq)}"></label>
         <label class="field"><select id="sk"><option value="cust" ${S.sk === "cust" ? "selected" : ""}>Pesanan pelanggan</option><option value="int" ${S.sk === "int" ? "selected" : ""}>Transfer internal</option><option value="all" ${S.sk === "all" ? "selected" : ""}>Semua</option></select></label></div>
-      <div id="shiplist">${loading()}</div></section>${gloss("outbound")}`;
+      <div id="shiplist">${ld("shiplist")}</div></section>${gloss("outbound")}`;
   stampNow();
   renderShipList();
 }
@@ -902,7 +904,7 @@ async function renderShipList() {
 const KIND = { out_of_stock: ["Out Of Stock", "bad"], gagal_picking: ["Gagal Picking", "high"], seller_cancel: ["Cancel by seller", "mid"] };
 async function renderFailed() {
   S.whs = await warehouses();
-  const el = $("view"); el.innerHTML = controls() + loading();
+  const el = $("view"); if (!S.silent) el.innerHTML = controls() + loading();
   const [p0, p1] = prevRange();
   const F = ["total_orders", "oos", "pick", "seller"];
   const [rows, prev, fl] = await Promise.all([dailyPair("v_order_fail_daily", S.from, S.to, p0, p1, 0), dailyPair("v_order_fail_daily", S.from, S.to, p0, p1, 1), failedRows()]);
@@ -948,7 +950,7 @@ async function renderFailed() {
       <div class="panel"><h3>Alasan pembatalan</h3><div class="sub">Order gagal fulfil menurut alasan dari marketplace.</div>${table(["Alasan", "Order", "% dari gagal"], rb)}</div>
       <div class="panel"><h3>Daftar order gagal fulfil</h3><div class="sub">Terbaru di atas. Status "aktif" = belum dibatalkan.</div><div id="faillist"></div></div>
     </section>${gloss("fail")}`;
-  S.flist = fl; S.fpg = 1; renderFailList();
+  S.flist = fl; if (!S.silent) S.fpg = 1; renderFailList();
   stampNow();
 }
 async function failedRows() {
@@ -1125,7 +1127,7 @@ const UCFG = {
     </section>`;
 }async function renderUserPerf() {
   S.whs = await warehouses();
-  const el = $("view"); el.innerHTML = controls() + loading();
+  const el = $("view"); if (!S.silent) el.innerHTML = controls() + loading();
   const inb = S.upsub === "in";
   const [srows, blRange, blAll] = await Promise.all([staffRows(S.from, S.to), inb ? backlogRows(S.from, S.to) : null, inb ? backlogRows("", "") : null]);
   const lede = inb
@@ -1135,7 +1137,7 @@ const UCFG = {
   stampNow();
 }async function renderProd() {
   S.whs = await warehouses();
-  const el = $("view"); el.innerHTML = controls() + loading();
+  const el = $("view"); if (!S.silent) el.innerHTML = controls() + loading();
   const [p0, p1] = prevRange();
   const all = await stepRows(p0 < S.from ? p0 : S.from, p1 > S.to ? p1 : S.to);
   const rows = all.filter((r) => r.day >= S.from && r.day <= S.to), prev = all.filter((r) => r.day >= p0 && r.day <= p1);
@@ -1201,7 +1203,7 @@ function renderSlow() {
 // ---------- Inbound ----------
 async function renderInbound() {
   S.whs = await warehouses();
-  const el = $("view"); el.innerHTML = controls() + loading();
+  const el = $("view"); if (!S.silent) el.innerHTML = controls() + loading();
   const [p0, p1] = prevRange();
   const F = ["docs", "qty_in", "qty_put", "docs_put_done", "docs_put_open"];
   const [rows, prev, open, oldest] = await Promise.all([
@@ -1248,7 +1250,7 @@ async function renderInbound() {
 // ---------- Bin & kapasitas ----------
 const ST = { over: ["Over", "b-bad", "s-over"], penuh: ["Penuh", "b-mid", "s-penuh"], under: ["Under", "b-ok", "s-under"], kosong: ["Kosong", "b-gray", "s-kosong"] };
 async function renderBin() {
-  const el = $("view"); el.innerHTML = loading();
+  const el = $("view"); if (!S.silent) el.innerHTML = loading();
   const sum0 = await q("bin:sum", () => sb.from("v_bin_summary").select("*"));
   const all = sum0.data;
   if (!all.length) {
@@ -1304,7 +1306,7 @@ async function renderBin() {
       <div class="toolbar"><label class="field"><input id="bq" type="search" placeholder="Cari kode bin…" value="${esc(S.bq)}"></label>
         <label class="field"><select id="bcat"><option value="">Semua kategori</option>${[...new Set(cats)].map((c) => `<option ${S.bcat === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
         <label class="field"><select id="bst"><option value="">Semua status</option>${Object.entries(ST).filter(([k]) => k !== "kosong").map(([k, v]) => `<option value="${k}" ${S.bst === k ? "selected" : ""}>${v[0]}</option>`).join("")}</select></label></div>
-      <div id="binlist">${loading()}</div></section>${gloss("bin")}`;
+      <div id="binlist">${ld("binlist")}</div></section>${gloss("bin")}`;
   $("stamp").textContent = "Diperbarui " + new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
   renderBinList();
 }
@@ -1384,7 +1386,7 @@ async function renderStockSync() {
   const el = $("view");
   const tabs = [["sum", "Ringkasan"], ["list", "Daftar masalah"], ["store", "Kesehatan toko"]];
   const head = `<div class="subtabs">${tabs.map(([k, l]) => `<button data-sgtab="${k}" class="${SG.tab === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
-  el.innerHTML = head + loading();
+  if (!S.silent) el.innerHTML = head + loading();
   if (SG.tab === "list") return sgList(head);
   if (SG.tab === "store") return sgStores(head);
   const [sum0, st0, snap0] = await Promise.all([
@@ -1456,8 +1458,8 @@ async function sgList(head) {
       <label class="field"><select id="sg-sev">${opt("", "Semua status", SG.sev)}${Object.entries(SG_SEV).map(([k, v]) => opt(k, v[0], SG.sev)).join("")}</select></label>
       <label class="field"><input id="sg-q" type="search" placeholder="Cari SKU / produk / toko…" value="${esc(SG.q)}"></label>
       <div class="grow"><button class="btn" id="sg-csv" title="Unduh hasil saringan sebagai CSV">Unduh CSV</button></div>
-    </div><div id="sglist">${loading()}</div></section>
-    <section class="panel" style="margin-top:14px"><h3>Sudah ditangani</h3><div class="sub">Oversell dan gagal sync yang ditandai selesai (50 terakhir). Bila kejadian yang sama terulang setelah ditandai, alert muncul lagi.</div><div id="sgres">${loading()}</div></section>${gloss("sync")}`;
+    </div><div id="sglist">${ld("sglist")}</div></section>
+    <section class="panel" style="margin-top:14px"><h3>Sudah ditangani</h3><div class="sub">Oversell dan gagal sync yang ditandai selesai (50 terakhir). Bila kejadian yang sama terulang setelah ditandai, alert muncul lagi.</div><div id="sgres">${ld("sgres")}</div></section>${gloss("sync")}`;
   stampNow();
   return sgListBody();
 }
@@ -1584,7 +1586,7 @@ async function render() {
   if (!navOk(S.page)) S.page = (navList()[0] || [""])[0];
   paintNav(); paintMobNav();
   $("ptitle").textContent = (NAV.find((n) => n[0] === S.page) || ["", "Warehouse Monitor"])[1];
-  document.body.classList.remove("nav-open");
+  if (!S.silent) { document.body.classList.remove("nav-open"); S.rid = (S.rid || 0) + 1; }
   if (!S.page) { $("view").innerHTML = `<div class="err">Akun Anda belum diberi akses ke menu apa pun. Hubungi admin.</div>`; return; }
   try {
     if (S.page === "access") await renderAccess();
@@ -1595,7 +1597,37 @@ async function render() {
     else if (S.page === "tools") await renderTools();
     else if (S.page === "stocksync") await renderStockSync();
     else await renderOutbound();
-  } catch (e) { $("view").innerHTML = `<div class="err">Gagal memuat data: ${esc(e.message)}</div>`; }
+  } catch (e) {
+    if (S.silent) { const st = $("stamp"); if (st) st.textContent = "Gagal memperbarui · tampilan lama dipertahankan"; return; }
+    $("view").innerHTML = `<div class="err">Gagal memuat data: ${esc(e.message)}</div>`;
+  }
+}
+// Refresh di latar belakang: data diambil dulu, tampilan baru menggantikan yang lama sekaligus.
+// Tidak ada layar "Memuat", posisi scroll dan halaman daftar tetap, dan ditunda bila pengguna sedang mengisi kolom.
+const SOFT_PAGES = ["outbound", "inbound", "bin", "productivity", "userperf", "stocksync"];
+let refBusy = false;
+async function softRefresh(force) {
+  if (refBusy || !SOFT_PAGES.includes(S.page) || $("app").hidden) return;
+  const v = $("view"), a = document.activeElement;
+  if (!force) {
+    if (document.hidden) return;
+    if (a && v.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;
+    if (v.querySelector(".xpanel.wide")) return;
+  }
+  refBusy = true;
+  const page = S.page, rid = S.rid, btn = $("btn-refresh");
+  if (btn) { btn.disabled = true; btn.style.opacity = ".5"; }
+  const sc = []; for (let n = v; n; n = n.parentElement) sc.push([n, n.scrollTop, n.scrollLeft]);
+  const inner = [...v.querySelectorAll(".tablewrap,.scroll,.ac-wrap")].map((e) => [e.scrollTop, e.scrollLeft]);
+  S.keep = {}; for (const id of ["shiplist", "binlist", "sglist", "sgres"]) { const e = $(id); if (e) S.keep[id] = e.innerHTML; }
+  S.cache = {}; S.silent = true;
+  try { await render(); } catch (_) { /* tampilan lama tetap */ } finally { S.silent = false; S.keep = null; }
+  const back = () => { for (const [n, t, l] of sc) { n.scrollTop = t; n.scrollLeft = l; } [...$("view").querySelectorAll(".tablewrap,.scroll,.ac-wrap")].forEach((e, i) => { if (inner[i]) { e.scrollTop = inner[i][0]; e.scrollLeft = inner[i][1]; } }); };
+  back(); requestAnimationFrame(back);
+  if (btn) { btn.disabled = false; btn.style.opacity = ""; }
+  refBusy = false;
+  // pengguna pindah menu saat refresh berjalan: tampilkan ulang menu yang benar
+  if (S.page !== page || S.rid !== rid) render();
 }
 function readHash() { const p = (location.hash || "#outbound").slice(1); S.page = NAV.some((n) => n[0] === p) && navOk(p) ? p : (navList()[0] || [""])[0]; }
 window.addEventListener("hashchange", () => { readHash(); render(); });
@@ -1662,7 +1694,7 @@ let qt;
 document.addEventListener("input", (e) => { if (e.target.id === "sq") { clearTimeout(qt); qt = setTimeout(() => { S.sq = e.target.value; S.spg = 1; renderShipList(); }, 250); }
   if (e.target.id === "bq") { clearTimeout(qt); qt = setTimeout(() => { S.bq = e.target.value; S.bpg = 1; renderBinList(); }, 250); } });
 $("burger").onclick = () => document.body.classList.toggle("nav-open");
-$("btn-refresh").onclick = () => { S.cache = {}; render(); };
+$("btn-refresh").onclick = () => { if (SOFT_PAGES.includes(S.page)) softRefresh(true); else { S.cache = {}; render(); } };
 $("btn-login").onclick = () => sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.href.split("#")[0] } });
 
 // ===== Tools > Packing Transfer STTB =====
@@ -3066,7 +3098,7 @@ async function boot() {
   $("login").hidden = true; $("app").hidden = false;
   S.to = wibToday(); S.from = monthKey(S.to);
   readHash(); sgBadge(); await render();
-  setInterval(() => { if (!document.hidden && S.page !== "tools") { S.cache = {}; sgBadge(); render(); } }, 300000);
+  setInterval(() => { if (document.hidden) return; sgBadge(); softRefresh(false); }, 300000);
 }
 boot();
 
