@@ -255,7 +255,7 @@
   .field .fl { margin-right:2px; }
   .presets { display:flex; gap:6px; flex-wrap:wrap; }
   .chipbtn { border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:999px; padding:0 12px; height:36px; font-weight:600; }
-  .chipbtn:hover { background:var(--acc-soft); color:var(--acc); border-color:var(--acc); }
+  .chipbtn:hover, .chipbtn.on { background:var(--acc-soft); color:var(--acc); border-color:var(--acc); }
   .subtabs { display:flex; gap:6px; margin-bottom:12px; }
   .subtabs button { border:1px solid var(--line); background:var(--card); color:var(--mute); border-radius:999px; padding:0 16px; height:36px; font-weight:700; }
   .subtabs button.on { background:var(--acc); color:#fff; border-color:var(--acc); }
@@ -1594,7 +1594,7 @@ const TR_ST = [
   ["shipped", "Sudah dikirim", "selesai di Jubelio", "ok", "out"],
 ];
 const TR_LBL = Object.fromEntries(TR_ST.map((s) => [s[0], s[1]]));
-const TR = { st: "", q: "", brand: "", sla: "", days: "7", pg: 1, rows: [], hol: new Set(), holRows: null };
+const TR = { st: "", q: "", brand: "", sla: "", days: "7", from: "", to: "", pg: 1, rows: [], hol: new Set(), holRows: null };
 async function trAll(make) {
   const out = [];
   for (let o = 0; ; o += 1000) {
@@ -1627,9 +1627,14 @@ async function trLoad() {
   const since = addDays(wibToday(), -(Number(TR.days) - 1)) + "T00:00:00+07:00";
   const sel = "order_id,order_no,location_id,warehouse_name,stage,jubelio_status,stage_changed_at,ordered_at,qty";
   const base = () => { let x = sb.from("orders").select(sel).or("order_no.like.STTB-*,order_no.like.ACB-*"); if (S.wh) x = x.eq("location_id", Number(S.wh)); return x; };
+  // rentang tanggal dibuat diisi: semua STTB yang dibuat di rentang itu (kecuali batal);
+  // kosong: semua STTB aktif + yang sudah dikirim pada N hari terakhir
+  const ranged = !!(TR.from && TR.to);
   const [act, done] = await Promise.all([
-    trAll(() => base().in("stage", ["new", "picking", "packing", "ready_to_ship"]).order("ordered_at")),
-    trAll(() => base().eq("stage", "done").gte("stage_changed_at", since).order("stage_changed_at", { ascending: false })),
+    ranged
+      ? trAll(() => base().neq("stage", "cancelled").gte("ordered_at", TR.from + "T00:00:00+07:00").lte("ordered_at", TR.to + "T23:59:59.999+07:00").order("ordered_at"))
+      : trAll(() => base().in("stage", ["new", "picking", "packing", "ready_to_ship"]).order("ordered_at")),
+    ranged ? [] : trAll(() => base().eq("stage", "done").gte("stage_changed_at", since).order("stage_changed_at", { ascending: false })),
     trFull() ? trHolidays() : null,
   ]);
   const all = act.concat(done), nos = all.map((o) => o.order_no);
@@ -1783,7 +1788,7 @@ function trPlanHtml(plans) {
       : `<div class="sub">Antrean ${esc(p.name)}: ${fmtNum(p.total)} pcs, masih dalam kapasitas ${fmtNum(p.cap)} pcs/hari.</div>`;
     const unk = [...new Set(p.items.filter((i) => i.r.sp.unknown).map((i) => i.r.store || i.r.code))];
     const body = p.items.map((i) => `<tr${i.finish === wibToday() ? ' style="background:#16a34a12"' : ""}><td class="num"><b>${i.prio}</b></td><td><b>${esc(i.r.order_no)}</b></td><td>${esc(i.r.store || i.r.code)}</td><td>${i.r.sp.unknown ? `<span class="pk-tag wip" style="margin-left:0">belum ada di daftar</span>` : `${esc(i.r.sp.label)}<div class="sub">kirim ${esc(i.r.sp.lead)}</div>`}</td><td>${esc(TR_LBL[i.r.st])}</td><td class="num">${fmtNum(i.r.qty)}</td><td class="num">${fmtNum(i.cum)}</td><td>${esc(trDl(i.r.sla.deadline))}</td><td>${esc(trDayLbl(i.finish))}</td><td>${tag[i.risk]}</td></tr>`).join("");
-    return `<section class="panel" style="margin-top:14px"><h3>Prioritas pengerjaan · ${esc(p.name)} (kapasitas ${fmtNum(p.cap)} pcs/hari)</h3>${head}${p.over && unk.length ? `<div class="sub" style="margin-top:4px">Store belum ada di daftar prioritas toko (diurutkan setelah Jabodetabek &amp; Bandung): <b>${unk.slice(0, 12).map(esc).join(", ")}</b>${unk.length > 12 ? ` dan ${unk.length - 12} lainnya` : ""}.</div>` : ""}
+    return `<section class="panel" style="margin-top:14px"><h3>Prioritas pengerjaan · ${esc(p.name)} (kapasitas ${fmtNum(p.cap)} pcs/hari)</h3>${TR.from && TR.to ? `<div class="sub" style="margin-bottom:6px">Hanya STTB yang dibuat ${esc(longDay(TR.from))} – ${esc(longDay(TR.to))}. Kosongkan tanggal untuk melihat seluruh antrean.</div>` : ""}${head}${p.over && unk.length ? `<div class="sub" style="margin-top:4px">Store belum ada di daftar prioritas toko (diurutkan setelah Jabodetabek &amp; Bandung): <b>${unk.slice(0, 12).map(esc).join(", ")}</b>${unk.length > 12 ? ` dan ${unk.length - 12} lainnya` : ""}.</div>` : ""}
       ${p.over ? `<details ${TR.planOpen ? "open" : ""} data-tr-plan><summary style="cursor:pointer;font-weight:700;margin:6px 0">Urutan lengkap ${fmtNum(p.items.length)} STTB</summary><div class="tablewrap scroll" style="max-height:420px;overflow:auto"><table><thead><tr><th class="num">#</th><th>No. STTB</th><th>Store</th><th>Prioritas toko</th><th>Status</th><th class="num">Pcs</th><th class="num">Kumulatif</th><th>Batas SLA</th><th>Rencana selesai</th><th>Prediksi</th></tr></thead><tbody>${body}</tbody></table></div></details>` : ""}</section>`;
   }).join("");
 }
@@ -1823,7 +1828,7 @@ function trListHtml() {
 function trKpis() {
   const c = Object.fromEntries(TR_ST.map((s) => [s[0], { n: 0, q: 0 }]));
   for (const r of TR.rows) if (!TR.brand || r.brand === TR.brand) { c[r.st].n++; c[r.st].q += Number(r.qty) || 0; }
-  return TR_ST.map(([k, l, note, tone, ic]) => `<button class="kpi t-${tone}" data-trst="${k}" style="${TR.st === k ? "outline:2px solid var(--acc);outline-offset:1px" : ""}"><div class="top"><span class="ico">${icon(ic)}</span>${esc(l)}</div><b>${fmtNum(c[k].n)} <u>STTB</u></b><small>${fmtNum(c[k].q)} pcs · ${esc(k === "shipped" ? (TR.days === "1" ? "hari ini" : TR.days + " hari terakhir") : note)}</small></button>`).join("");
+  return TR_ST.map(([k, l, note, tone, ic]) => `<button class="kpi t-${tone}" data-trst="${k}" style="${TR.st === k ? "outline:2px solid var(--acc);outline-offset:1px" : ""}"><div class="top"><span class="ico">${icon(ic)}</span>${esc(l)}</div><b>${fmtNum(c[k].n)} <u>STTB</u></b><small>${fmtNum(c[k].q)} pcs · ${esc(k === "shipped" && !(TR.from && TR.to) ? (TR.days === "1" ? "hari ini" : TR.days + " hari terakhir") : note)}</small></button>`).join("");
 }
 function trPaintBody() {
   const k = $("tr-kpis"), l = $("trlist"); if (k) k.innerHTML = trKpis(); if (l) l.innerHTML = trListHtml();
@@ -1849,7 +1854,10 @@ async function renderTransfer() {
   el.innerHTML = `<div class="pagehead filters"><div class="toolbar" style="margin:0">
       <label class="field" title="Gudang asal"><span>${icon("pin")}</span><select id="wh"><option value="">Semua gudang</option>${S.whs.map((w) => `<option value="${w.location_id}" ${String(w.location_id) === S.wh ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></label>
       <label class="field" title="Brand (kode di nomor STTB)"><select id="tr-brand"><option value="">Semua brand</option>${brands.map((b) => `<option value="${esc(b)}" ${b === TR.brand ? "selected" : ""}>${esc(TR_BRANDS[b] ? `${TR_BRANDS[b]} (${b})` : b)}</option>`).join("")}</select></label>
-      <label class="field" title="Rentang untuk STTB yang sudah dikirim"><span class="fl">Sudah dikirim</span><select id="tr-days">${[["1", "Hari ini"], ["3", "3 hari"], ["7", "7 hari"], ["30", "30 hari"]].map(([v, l]) => `<option value="${v}" ${TR.days === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="field" title="Tanggal STTB dibuat: dari"><span class="fl">Dibuat dari</span><input type="date" id="tr-from" value="${TR.from}" max="${wibToday()}"></label>
+      <label class="field" title="Tanggal STTB dibuat: sampai"><span class="fl">Sampai</span><input type="date" id="tr-to" value="${TR.to}" max="${wibToday()}"></label>
+      <div class="presets">${[["1", "Hari ini"], ["7", "7 hari"], ["30", "30 hari"], ["mtd", "Bulan ini"], ["", "Semua"]].map(([k, l]) => `<button class="chipbtn${(k === "" ? !TR.from : TR.pre === k && TR.from) ? " on" : ""}" data-tr-pre="${k}">${l}</button>`).join("")}</div>
+      ${TR.from && TR.to ? "" : `<label class="field" title="Rentang untuk STTB yang sudah dikirim (dipakai bila tanggal dibuat dikosongkan)"><span class="fl">Sudah dikirim</span><select id="tr-days">${[["1", "Hari ini"], ["3", "3 hari"], ["7", "7 hari"], ["30", "30 hari"]].map(([v, l]) => `<option value="${v}" ${TR.days === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>`}
       <label class="field"><input id="tr-q" type="search" placeholder="Cari no. STTB / store…" value="${esc(TR.q)}"></label>
       ${full ? `<label class="field" title="Saring berdasarkan SLA 48 jam"><select id="tr-sla"><option value="">Semua SLA</option><option value="late" ${TR.sla === "late" ? "selected" : ""}>Lewat SLA, belum siap kirim</option><option value="warn" ${TR.sla === "warn" ? "selected" : ""}>Mendekati SLA</option><option value="over" ${TR.sla === "over" ? "selected" : ""}>Semua yang lewat SLA</option></select></label>` : ""}
       <button class="chipbtn" id="tr-xlsx">Unduh Excel</button>
@@ -1858,7 +1866,7 @@ async function renderTransfer() {
     ${full ? `<section class="panel" style="margin-top:14px"><h3>SLA proses 48 jam kerja (dibuat → siap kirim)</h3>${insights(slaTips)}</section>
     ${trPlanHtml(plans)}` : ""}
     <section class="panel" style="margin-top:14px"><h3 id="tr-title">${TR.st ? "STTB: " + esc(TR_LBL[TR.st]) : "Semua STTB"}</h3>
-      <div class="sub">Klik kartu di atas untuk menyaring per status; klik lagi untuk menampilkan semua. STTB aktif diurutkan dari yang paling lama dibuat.</div>
+      <div class="sub">${TR.from && TR.to ? `STTB yang dibuat ${esc(longDay(TR.from))} – ${esc(longDay(TR.to))}. ` : ""}Klik kartu di atas untuk menyaring per status; klik lagi untuk menampilkan semua. STTB aktif diurutkan dari yang paling lama dibuat.</div>
       <div id="trlist">${trListHtml()}</div></section>${full ? trHolHtml() + gloss("transfer") : gloss("transferLite")}`;
   stampNow();
 }
@@ -1867,6 +1875,11 @@ GLOSS.transferLite = GLOSS.transfer.filter(([k]) => !["SLA 48 jam", "Prioritas p
 document.addEventListener("click", (e) => {
   if (S.page !== "transfer") return;
   const k = e.target.closest("[data-trst]"); if (k) { TR.st = TR.st === k.dataset.trst ? "" : k.dataset.trst; TR.pg = 1; const h = $("tr-title"); if (h) h.textContent = TR.st ? "STTB: " + TR_LBL[TR.st] : "Semua STTB"; return trPaintBody(); }
+  const pr = e.target.closest("[data-tr-pre]"); if (pr) {
+    const k = pr.dataset.trPre, t = wibToday();
+    TR.pre = k; TR.to = k ? t : ""; TR.from = !k ? "" : k === "mtd" ? t.slice(0, 8) + "01" : addDays(t, -(Number(k) - 1));
+    TR.pg = 1; return render();
+  }
   const sl = e.target.closest("[data-tr-sla]"); if (sl) { e.preventDefault(); TR.sla = sl.dataset.trSla; TR.st = ""; TR.pg = 1; const s = $("tr-sla"); if (s) s.value = TR.sla; trPaintBody(); const l = $("trlist"); if (l) l.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   const pg = e.target.closest("[data-tr-pg]"); if (pg) { TR.pg = Math.max(1, TR.pg + Number(pg.dataset.trPg)); return trPaintBody(); }
   const op = e.target.closest("[data-tr-open]"); if (op) { PK_PENDING = op.dataset.trOpen; S.tsub = "pk"; location.hash = "tools"; return; }
@@ -1895,7 +1908,7 @@ async function trXlsx(btn) {
     ws["!cols"] = aoa[0].map((_, c) => ({ wch: Math.min(45, Math.max(8, ...aoa.map((row) => String(row[c] ?? "").length)) + 2) }));
     ws["!autofilter"] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: aoa[0].length - 1 } }) };
     const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "Store Transfer");
-    X.writeFile(wb, `store-transfer-${wibToday()}${TR.st ? "-" + TR.st : ""}.xlsx`);
+    X.writeFile(wb, `store-transfer-${TR.from && TR.to ? `dibuat-${TR.from}_${TR.to}` : wibToday()}${TR.st ? "-" + TR.st : ""}.xlsx`);
   } catch (err) { alert("Gagal membuat file Excel: " + (err.message || err)); }
   btn.disabled = false; btn.textContent = t0;
 }
@@ -1904,6 +1917,12 @@ document.addEventListener("change", (e) => {
   if (e.target.id === "tr-brand") { TR.brand = e.target.value; TR.pg = 1; return render(); }
   if (e.target.id === "tr-sla") { TR.sla = e.target.value; TR.pg = 1; return trPaintBody(); }
   if (e.target.id === "tr-days") { TR.days = e.target.value; return render(); }
+  if (e.target.id === "tr-from" || e.target.id === "tr-to") {
+    const f = $("tr-from").value, t = $("tr-to").value;
+    TR.pre = "";
+    if (!f && !t) { TR.from = TR.to = ""; } else { TR.from = f || t; TR.to = t || f; if (TR.from > TR.to) [TR.from, TR.to] = [TR.to, TR.from]; }
+    TR.pg = 1; return render();
+  }
   if (e.target.dataset.trHolOn) { const on = e.target.checked; return trHolSave(() => sb.from("sla_holidays").update({ active: on, updated_by: S.email, updated_at: new Date().toISOString() }).eq("day", e.target.dataset.trHolOn)); }
 });
 document.addEventListener("toggle", (e) => { const d = e.target; if (!d || !d.dataset) return; if (d.dataset.trPlan != null) TR.planOpen = d.open; if (d.dataset.trHol != null) TR.holOpen = d.open; }, true);
