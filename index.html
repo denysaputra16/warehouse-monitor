@@ -612,7 +612,22 @@
   .ac-whp label { display:flex; align-items:center; gap:6px; padding:2px 0; font-size:12.5px; white-space:nowrap; cursor:pointer; }
   .ac-whb { display:flex; gap:6px; margin-bottom:4px; } .ac-whb .pk-btn { padding:2px 10px; font-size:12px; }
   .ac-nm { min-width:170px; } .ac-t .ac-nin { width:100%; min-width:150px; flex:none; } .ac-t .ac-nin.bad { border-color:#dc2626; background:#dc262614; }
-  /* ===== warna status mengikuti tema (terang/gelap) ===== */
+  /* ===== QC tampilan HP: perluas panel & tabel layar penuh ===== */
+  #txmodal td { overflow-wrap:break-word; }
+  @media (max-width:700px) {
+    .xbtn { display:none !important; }
+    .sechead { flex-wrap:wrap; row-gap:8px; } .sechead .seg { margin-left:0 !important; max-width:100%; overflow-x:auto; }
+    #txmodal { padding:0; align-items:stretch; }
+    #txmodal .tx-box { max-height:none; height:100%; border-radius:0; border:0; }
+    #txmodal .tx-head { padding:10px 12px calc(10px) 14px; position:sticky; top:0; background:var(--card); } #txmodal .tx-head b { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    #txmodal .tx-body { padding:6px 8px calc(14px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling:touch; }
+    #txmodal table { width:max-content; min-width:100%; font-size:12.5px; } #txmodal th, #txmodal td { padding:7px 6px; } #txmodal th { white-space:normal; font-size:10px; line-height:1.15; vertical-align:bottom; max-width:84px; } #txmodal td { white-space:nowrap; }
+    #txmodal th:first-child, #txmodal td:first-child { position:sticky; left:0; z-index:1; background:var(--card); }
+    .tablewrap::-webkit-scrollbar-corner, #txmodal ::-webkit-scrollbar-corner { background:transparent; }
+    #mnav a.on::before { display:none; }
+    .pk-rrow { flex-wrap:wrap; gap:6px; margin-bottom:8px; } .pk-rrow .pk-recent { flex:1 1 100%; padding:9px 12px; row-gap:4px; } .pk-rrow .pk-recent b { white-space:nowrap; } .pk-rrow .pk-recent small { margin-left:0; flex-basis:100%; }
+    .pk-rrow .pk-btn { flex:1 1 0; min-width:0; height:auto; min-height:40px; padding:8px 6px; font-size:13px; }
+  }  /* ===== warna status mengikuti tema (terang/gelap) ===== */
   :root { --t-ok:#15803d; --t-warn:#b45309; --t-warn2:#92400e; --t-bad:#b91c1c; }
   :root[data-theme="dark"] { --t-ok:#4ade80; --t-warn:#fbbf24; --t-warn2:#fde68a; --t-bad:#f87171; }
   option, optgroup { background-color:var(--card); color:var(--ink); }
@@ -3829,7 +3844,7 @@ boot();
 (function () {
   let timer = null;
   const skip = (w) => w.closest("#txmodal") || w.querySelector("input,select,textarea") || w.classList.contains("ac-wrap");
-  const titleOf = (w) => { const p = w.closest(".panel,section"); const h = p && p.querySelector("h2,h3,h4"); return h ? h.textContent.trim() : "Tabel"; };
+  const titleOf = (w) => { const p = w.closest(".panel,section"); const h = p && p.querySelector("h2,h3,h4"); if (!h) return "Tabel"; const c = h.cloneNode(true); c.querySelectorAll("button").forEach((x) => x.remove()); return c.textContent.trim() || "Tabel"; };
   function scan() {
     document.querySelectorAll(".tablewrap").forEach((w) => {
       if (skip(w)) return;
