@@ -1852,7 +1852,7 @@ async function renderTransfer() {
       <label class="field" title="Rentang untuk STTB yang sudah dikirim"><span class="fl">Sudah dikirim</span><select id="tr-days">${[["1", "Hari ini"], ["3", "3 hari"], ["7", "7 hari"], ["30", "30 hari"]].map(([v, l]) => `<option value="${v}" ${TR.days === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <label class="field"><input id="tr-q" type="search" placeholder="Cari no. STTB / store…" value="${esc(TR.q)}"></label>
       ${full ? `<label class="field" title="Saring berdasarkan SLA 48 jam"><select id="tr-sla"><option value="">Semua SLA</option><option value="late" ${TR.sla === "late" ? "selected" : ""}>Lewat SLA, belum siap kirim</option><option value="warn" ${TR.sla === "warn" ? "selected" : ""}>Mendekati SLA</option><option value="over" ${TR.sla === "over" ? "selected" : ""}>Semua yang lewat SLA</option></select></label>` : ""}
-      <button class="chipbtn" id="tr-csv">Unduh CSV</button>
+      <button class="chipbtn" id="tr-xlsx">Unduh Excel</button>
     </div></div>
     <section class="grid kpis" id="tr-kpis">${trKpis()}</section>
     ${full ? `<section class="panel" style="margin-top:14px"><h3>SLA proses 48 jam kerja (dibuat → siap kirim)</h3>${insights(slaTips)}</section>
@@ -1876,16 +1876,29 @@ document.addEventListener("click", (e) => {
     return trHolSave(() => sb.from("sla_holidays").upsert({ day: d, name: n, kind: "lainnya", active: true, updated_by: S.email, updated_at: new Date().toISOString() }));
   }
   const hd = e.target.closest("[data-tr-hol-del]"); if (hd) { if (!confirm(`Hapus hari libur ${longDay(hd.dataset.trHolDel)}?`)) return; return trHolSave(() => sb.from("sla_holidays").delete().eq("day", hd.dataset.trHolDel)); }
-  if (e.target.closest("#tr-csv")) {
-    const head = ["Prioritas", "No. STTB", "Brand", "Store tujuan", "Kode store", "Gudang", "Qty", "Status", "Status Jubelio", "Masuk status", "Dibuat", "Batas SLA", "Siap kirim", "Jam kerja proses", "SLA 48 jam", "Packing oleh"];
-    const slaTxt = (s) => (s.k === "na" ? "tidak terekam" : s.k === "over" ? "Lewat SLA" : s.k === "warn" ? "Mendekati SLA" : s.done ? "Sesuai SLA" : "Dalam SLA");
-    const lines = trFiltered().map((r) => [r.prio || "", r.order_no, r.brand, r.store, r.code, r.warehouse_name, r.qty, TR_LBL[r.st], r.jubelio_status, trDt(r.since), trDt(r.ordered_at), r.sla.deadline ? trDl(r.sla.deadline) : "", trDt(r.readyAt), r.sla.h == null ? "" : r.sla.h.toFixed(1).replace(".", ","), slaTxt(r.sla), r.p ? uName(r.p.confirmed_by || r.p.created_by) : ""]);
-    // akses terbatas: tanpa kolom prioritas dan SLA
-    const keep = (a) => (trFull() ? a : a.filter((_, i) => ![0, 11, 12, 13, 14].includes(i)));
-    const csv = [head, ...lines].map(keep).map((a) => a.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
-    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" })); a.download = `store-transfer-${wibToday()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  }
+  const xb = e.target.closest("#tr-xlsx"); if (xb) return trXlsx(xb);
 });
+// Unduh daftar STTB (sesuai filter) sebagai file Excel. Akses terbatas: tanpa kolom prioritas dan SLA.
+async function trXlsx(btn) {
+  const t0 = btn.textContent; btn.disabled = true; btn.textContent = "Menyiapkan…";
+  try {
+    const X = await soLib();
+    const xDt = (v) => (v ? new Date(v).toLocaleString("id-ID", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).replace(",", "") : "");
+    const slaTxt = (s) => (s.k === "na" ? "tidak terekam" : s.k === "over" ? "Lewat SLA" : s.k === "warn" ? "Mendekati SLA" : s.done ? "Sesuai SLA" : "Dalam SLA");
+    const head = ["Prioritas", "No. STTB", "Brand", "Store tujuan", "Kode store", "Gudang", "Qty (pcs)", "Status", "Status Jubelio", "Masuk status", "Dibuat", "Batas SLA", "Siap kirim", "Jam kerja proses", "SLA 48 jam", "Packing oleh"];
+    const lines = trFiltered().map((r) => [r.prio || "", r.order_no, TR_BRANDS[r.brand] ? `${TR_BRANDS[r.brand]} (${r.brand})` : r.brand, r.store, r.code, r.warehouse_name || "", Number(r.qty) || 0,
+      TR_LBL[r.st], r.jubelio_status || "", xDt(r.since), xDt(r.ordered_at), r.sla.deadline ? xDt(r.sla.deadline - 60000) : "", xDt(r.readyAt),
+      r.sla.h == null ? "" : Math.round(r.sla.h * 10) / 10, r.sla.k ? slaTxt(r.sla) : "", r.p ? uName(r.p.confirmed_by || r.p.created_by) : ""]);
+    const keep = (a) => (trFull() ? a : a.filter((_, i) => ![0, 11, 12, 13, 14].includes(i)));
+    const aoa = [head, ...lines].map(keep);
+    const ws = X.utils.aoa_to_sheet(aoa);
+    ws["!cols"] = aoa[0].map((_, c) => ({ wch: Math.min(45, Math.max(8, ...aoa.map((row) => String(row[c] ?? "").length)) + 2) }));
+    ws["!autofilter"] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: aoa[0].length - 1 } }) };
+    const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "Store Transfer");
+    X.writeFile(wb, `store-transfer-${wibToday()}${TR.st ? "-" + TR.st : ""}.xlsx`);
+  } catch (err) { alert("Gagal membuat file Excel: " + (err.message || err)); }
+  btn.disabled = false; btn.textContent = t0;
+}
 document.addEventListener("change", (e) => {
   if (S.page !== "transfer") return;
   if (e.target.id === "tr-brand") { TR.brand = e.target.value; TR.pg = 1; return render(); }
