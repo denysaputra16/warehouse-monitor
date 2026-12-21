@@ -618,6 +618,21 @@
   .trp-legend i.late { background:#dc2626; } .trp-legend i.risk { background:#f59e0b; } .trp-legend i.today { background:#16a34a; }
   /* daftar STTB (Store Transfer): 20 baris per halaman tampil penuh, tinggi mengikuti jumlah baris; geser samping tetap ada */
   #trlist .tablewrap.scroll { max-height:none; overflow-y:visible; overflow-x:auto; }
+  /* Transfer Tracking: resi OTW + timeline pengiriman */
+  #tklist .tablewrap.scroll { max-height:none; overflow-y:visible; overflow-x:auto; }
+  .tk-resi { display:flex; gap:4px; align-items:center; min-width:230px; }
+  .tk-resi select, .tk-resi input { height:30px; padding:0 6px; font:inherit; font-size:12.5px; color:inherit; background:transparent; border:1px solid var(--line); border-radius:7px; }
+  .tk-resi select option { color:#000; } .tk-resi input { width:150px; font-family:ui-monospace,Consolas,monospace; text-transform:uppercase; }
+  .tk-resi input.saving { opacity:.5; } .tk-err { color:#dc2626; font-size:11.5px; font-weight:700; }
+  .tk-last { max-width:280px; white-space:normal; font-size:12.5px; }
+  .tk-acts { display:flex; gap:4px; white-space:nowrap; } .tk-acts button { padding:4px 10px; font-size:12px; }
+  tr.tk-det > td { background:var(--bg, #f8fafc); white-space:normal; }
+  .tk-tl { list-style:none; margin:6px 0 2px; padding:0 0 0 14px; border-left:2px solid var(--line); }
+  .tk-tl li { position:relative; padding:0 0 10px 10px; font-size:12.5px; }
+  .tk-tl li::before { content:""; position:absolute; left:-21px; top:3px; width:10px; height:10px; border-radius:50%; background:var(--line); border:2px solid var(--card); }
+  .tk-tl li.first::before { background:#16a34a; } .tk-tl b { display:block; } .tk-tl .sub { margin-top:1px; }
+  .tk-info { display:flex; flex-wrap:wrap; gap:6px 18px; font-size:12.5px; margin-bottom:6px; } .tk-info span b { margin-left:4px; }
+  .tk-bulk textarea { width:100%; min-height:110px; font:12.5px/1.4 ui-monospace,Consolas,monospace; color:inherit; background:transparent; border:1px solid var(--line); border-radius:8px; padding:8px; box-sizing:border-box; }
   .ac-whc { min-width:170px; vertical-align:top; } .ac-t td.ac-whc { white-space:normal; }
   .ac-whd summary { cursor:pointer; list-style:none; border:1px solid var(--line); border-radius:8px; padding:4px 26px 4px 8px; font-size:12.5px; position:relative; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .ac-whd summary::-webkit-details-marker { display:none; } .ac-whd summary::after { content:"▾"; position:absolute; right:8px; top:4px; opacity:.7; }
@@ -732,11 +747,11 @@ const ICON = {
 };
 const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ""}</svg>`;
 
-const NAV = [["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["bin", "Bin Location & Kapasitas", "bin"], ["productivity", "Productivity", "prod"], ["userperf", "User Performance", "users"], ["stocksync", "Sync Stock", "sync"], ["transfer", "Store Transfer", "store"], ["tools", "Tools", "tool"], ["access", "Manajemen Akses", "users"]];
+const NAV = [["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["bin", "Bin Location & Kapasitas", "bin"], ["productivity", "Productivity", "prod"], ["userperf", "User Performance", "users"], ["stocksync", "Sync Stock", "sync"], ["transfer", "Store Transfer", "store"], ["tracking", "Transfer Tracking", "out"], ["tools", "Tools", "tool"], ["access", "Manajemen Akses", "users"]];
 const MENU_KEYS = NAV.filter((n) => n[0] !== "access").map((n) => n[0]);
 const isMob = () => matchMedia("(max-width:700px)").matches;
 const can = (p) => Array.isArray(S.perms) && S.perms.includes(p);
-function navOk(id) { if (id === "access") return can("access.manage"); if (id === "transfer") return can("menu.transfer") || can("transfer.view"); return can("menu." + id); }
+function navOk(id) { if (id === "access") return can("access.manage"); if (id === "transfer") return can("menu.transfer") || can("transfer.view"); if (id === "tracking") return can("menu.tracking") || can("tracking.edit"); return can("menu." + id); }
 // Store Transfer: menu.transfer = tampilan penuh; transfer.view saja = terbatas (ringkasan status + daftar STTB, tanpa SLA & prioritas)
 const trFull = () => can("menu.transfer");
 const navList = () => NAV.filter((n) => navOk(n[0]));
@@ -2112,6 +2127,318 @@ document.addEventListener("toggle", (e) => { const d = e.target; if (!d || !d.da
 let trT;
 document.addEventListener("input", (e) => { if (e.target.id !== "tr-q") return; clearTimeout(trT); trT = setTimeout(() => { TR.q = e.target.value; TR.pg = 1; trPaintBody(); }, 250); });
 
+// ===== Transfer Tracking: pantau pengiriman STTB ke store lewat OTW Logistics =====
+// Edge function otw-track (tiap 15 menit) mengambil daftar pengiriman dari portal pelanggan OTW (tabel otw_shipments) dan
+// mencocokkan resi ke STTB secara otomatis (tabel sttb_tracking, source auto). Koreksi pengguna disimpan sebagai source manual.
+// Yang tampil hanya STTB yang sudah punya resi.
+const TK_ST = [
+  ["process", "Diproses OTW", "disiapkan / di gudang OTW", "low", "box"],
+  ["transit", "Dalam perjalanan", "menuju store", "low", "out"],
+  ["delivered", "Diterima store", "paket sudah diterima", "ok", "check"],
+  ["late", "Terlambat", "lewat SLA OTW, belum diterima", "bad", "alert"],
+  ["problem", "Gagal kirim / retur", "perlu ditindaklanjuti", "bad", "alert"],
+  ["wait", "Resi tidak ditemukan", "resi manual belum terbaca", "mid", "clock"],
+];
+const TK_LBL = Object.fromEntries(TK_ST.map((s) => [s[0], s[1]]));
+const TK = { st: "", q: "", brand: "", src: "", days: "30", pg: 1, rows: [], unmatched: [], open: new Set(), det: new Map(), msg: null, sync: null };
+const tkEdit = () => can("tracking.edit");
+const tkNorm = (s) => String(s || "").replace(/\s+/g, "").toUpperCase();
+function tkGroup(s) {
+  if (!s) return "wait";
+  const st = String(s.status || "").toLowerCase();
+  if (st === "delivered") return "delivered";
+  if (/fail|return|cancel|lost|hilang/.test(st)) return "problem";
+  if (/transit|out_for|on_the_way|deliver|depart|arriv/.test(st)) return "transit";
+  return "process";
+}
+const tkLate = (s, g) => !!s && ["process", "transit"].includes(g) && (!!s.is_delayed || (!!s.sla_deadline && Date.parse(s.sla_deadline) < Date.now()));
+const tkDelvLate = (s) => !!s && !!s.delivered_at && !!s.sla_deadline && Date.parse(s.delivered_at) > Date.parse(s.sla_deadline);
+const TK_SH = "resi,recipient_name,dest_city,dest_district,created_at_otw,status,status_label,is_delayed,sla_deadline,delivered_at,pod_by,total_koli,chargeable_weight,service,mode,is_return,last_desc,last_loc,last_at,synced_at";
+const TK_TR = "order_no,resi,source,match_note,set_by,set_at";
+const tkChain = (n) => /HEY\s*(LOCAL|MALE)|\bHSC\b/i.test(String(n || ""));
+async function tkLoad() {
+  const since = new Date(Date.parse(addDays(wibToday(), -(Number(TK.days) - 1)) + "T00:00:00+07:00")).toISOString();
+  const sel = "order_id,order_no,location_id,warehouse_name,stage,stage_changed_at,ordered_at,qty";
+  // resi dibuat pada N hari terakhir + semua resi yang belum diterima
+  const [ships, sync] = await Promise.all([
+    trAll(() => sb.from("otw_shipments").select(TK_SH).or(`created_at_otw.gte.${since},status.is.null,status.not.in.(delivered,cancelled,returned)`).order("created_at_otw", { ascending: false })),
+    sb.from("otw_sync").select("last_run,ok,error,shipments,matched").eq("id", 1).maybeSingle().then((r) => r.data || null),
+  ]);
+  TK.sync = sync;
+  const sm = new Map(ships.map((s) => [s.resi, s])), trk = [];
+  for (let i = 0; i < ships.length; i += 100) {
+    const { data, error } = await sb.from("sttb_tracking").select(TK_TR).in("resi", ships.slice(i, i + 100).map((s) => s.resi));
+    if (error) throw new Error(error.message); trk.push(...(data || []));
+  }
+  // resi manual yang belum ada di daftar OTW (salah ketik / belum terbaca)
+  const { data: man } = await sb.from("sttb_tracking").select(TK_TR).eq("source", "manual").not("resi", "is", null).gte("set_at", since);
+  const seen = new Set(trk.map((t) => t.order_no)); for (const t of man || []) if (!sm.has(t.resi) && !seen.has(t.order_no)) trk.push(t);
+  const orders = (await trIn("orders", sel, [...new Set(trk.map((t) => t.order_no))]))
+    .filter((o) => o.stage !== "cancelled" && whOk(o.location_id) && (!S.wh || String(o.location_id) === S.wh));
+  const newest = new Map(); for (const o of orders) { const c = newest.get(o.order_no); if (!c || o.order_id > c.order_id) newest.set(o.order_no, o); }
+  const all = [...newest.values()], tm = new Map(trk.map((t) => [t.order_no, t]));
+  const docs = await trIn("sttb_docs", "order_no,store:detail->head->>shipping_full_name", all.map((o) => o.order_no));
+  const stn = new Map(); for (const d of docs) if (d.store) stn.set(d.order_no, d.store);
+  TK.rows = all.map((o) => {
+    const t = tm.get(o.order_no), s = sm.get(t.resi) || null, g = tkGroup(s), pt = trParts(o.order_no);
+    return { ...o, t, s, g, late: tkLate(s, g), brand: pt.brand, code: pt.store, store: stn.get(o.order_no) || TR_STORES[pt.store] || "", shippedAt: o.stage === "done" ? o.stage_changed_at : null };
+  });
+  const rank = (r) => (r.g === "wait" ? 0 : r.g === "problem" ? 1 : r.late ? 2 : r.g === "process" ? 3 : r.g === "transit" ? 4 : 5);
+  const ts = (v) => (v ? Date.parse(v) : 0);
+  TK.rows.sort((a, b) => rank(a) - rank(b) || (a.g === "delivered" ? ts(b.s && b.s.delivered_at) - ts(a.s && a.s.delivered_at) : ts(a.s && a.s.created_at_otw) - ts(b.s && b.s.created_at_otw)) || a.order_no.localeCompare(b.order_no));
+  // resi ke store (HEYLOCAL / HEYMALE) yang belum cocok ke STTB mana pun
+  const used = new Set(trk.map((t) => t.resi));
+  TK.unmatched = ships.filter((s) => !s.is_return && tkChain(s.recipient_name) && !used.has(s.resi) && ts(s.created_at_otw) >= Date.parse(since));
+}
+function tkFiltered() {
+  const q = TK.q.trim().toLowerCase();
+  return TK.rows.filter((r) => (!TK.brand || r.brand === TK.brand) && (!TK.src || r.t.source === TK.src) &&
+    (!TK.st || (TK.st === "late" ? r.late : r.g === TK.st)) &&
+    (!q || r.order_no.toLowerCase().includes(q) || r.store.toLowerCase().includes(q) || r.code.toLowerCase() === q || String(r.t.resi || "").toLowerCase().includes(q) || String(r.s && r.s.recipient_name || "").toLowerCase().includes(q)));
+}
+const tkDt = (v) => (v ? new Date(v).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }) : "–");
+const tkDay = (v) => (v ? new Date(v).toLocaleDateString("id-ID", { weekday: "short", day: "2-digit", month: "short", timeZone: "Asia/Jakarta" }) : "–");
+const TK_RED = "color:#dc2626;background:#dc262622;margin-left:0";
+function tkSlaHtml(r) {
+  const s = r.s; if (!s || !s.sla_deadline) return "–";
+  const bt = `<div class="sub">batas ${esc(tkDay(s.sla_deadline))}</div>`;
+  if (r.g === "delivered") return (tkDelvLate(s) ? `<span class="pk-tag wip" style="${TK_RED}">Terlambat</span>` : `<span class="pk-tag ok" style="margin-left:0">Tepat waktu</span>`) + bt;
+  if (r.late) return `<span class="pk-tag wip" style="${TK_RED}">Terlambat</span>${bt}`;
+  if (r.g === "problem") return bt;
+  const d = Math.ceil((Date.parse(s.sla_deadline) - Date.now()) / 86400000);
+  return `<span class="pk-tag ${d <= 1 ? "wip" : "ok"}" style="margin-left:0">Sisa ${fmtNum(Math.max(0, d))} hari</span>${bt}`;
+}
+function tkResiHtml(r) {
+  const t = r.t, auto = t.source === "auto";
+  const tag = `<span class="pk-tag ${auto ? "" : "ok"}" style="margin-left:0" title="${esc(auto ? (t.match_note || "dicocokkan otomatis") + ". Bisa dikoreksi." : "diisi " + uName(t.set_by) + " " + tkDt(t.set_at))}">${auto ? "otomatis" : "manual"}</span>`;
+  if (!tkEdit()) return `<b style="font-family:ui-monospace,Consolas,monospace">${esc(t.resi)}</b><div>${tag}</div>`;
+  return `<div class="tk-resi"><input data-tk-resi="${esc(r.order_no)}" value="${esc(t.resi)}" placeholder="kosongkan = bukan OTW" spellcheck="false" autocomplete="off"></div><div style="margin-top:3px">${tag}${auto ? "" : ` <button class="pk-x" style="color:var(--mute);font-weight:700" data-tk-auto="${esc(r.order_no)}" title="Hapus koreksi manual, kembali ke pencocokan otomatis">↺ otomatis</button>`}</div>`;
+}
+function tkStatusHtml(r) {
+  const s = r.s;
+  if (!s) return `<span class="tk-err">Resi tidak ditemukan di OTW</span><div class="sub">cek salah ketik</div>`;
+  const tone = r.g === "delivered" ? "ok" : "wip", red = r.g === "problem" ? ` style="${TK_RED}"` : ` style="margin-left:0"`;
+  return `<span class="pk-tag ${tone}"${red}>${esc(s.status_label || s.status)}</span><div class="sub" title="Resi dibuat di OTW">resi ${esc(tkDt(s.created_at_otw))}</div>`;
+}
+function tkDetHtml(r) {
+  const d = TK.det.get(r.t.resi), s = r.s || {};
+  if (d === undefined) return `<div class="sub">Memuat riwayat…</div>`;
+  const ev = Array.isArray(d) ? d : [], same = TK.rows.filter((x) => x.t.resi === r.t.resi && x.order_no !== r.order_no);
+  const pcs = [r, ...same].reduce((n, x) => n + (Number(x.qty) || 0), 0);
+  const info = [["Resi", r.t.resi], ["Penerima di OTW", s.recipient_name], ["Tujuan", [s.dest_district, s.dest_city].filter(Boolean).join(", ")], ["Layanan", [s.service, s.mode].filter(Boolean).join(" · ")],
+    ["Koli", s.total_koli != null ? `${fmtNum(s.total_koli)} koli · ${fmtNum(pcs)} pcs STTB` : ""], ["Berat tagih", s.chargeable_weight != null ? String(s.chargeable_weight).replace(".", ",") + " kg" : ""],
+    ["Batas SLA", s.sla_deadline ? tkDay(s.sla_deadline) : ""], ["Diterima", s.delivered_at ? `${tkDt(s.delivered_at)}${s.pod_by ? " oleh " + s.pod_by : ""}` : ""], ["Cara cocok", r.t.source === "auto" ? r.t.match_note || "otomatis" : "manual"]]
+    .filter(([, v]) => v).map(([k, v]) => `<span class="sub">${esc(k)}<b>${esc(v)}</b></span>`).join("");
+  return `<div class="tk-info">${info}</div>${same.length ? `<div class="sub" style="margin-bottom:4px">Satu resi dengan: <b>${same.map((x) => esc(x.order_no)).join(", ")}</b></div>` : ""}
+    <ul class="tk-tl">${ev.map((e, i) => `<li class="${i ? "" : "first"}"><b>${esc(e.label || e.status || "")}</b>${esc(e.desc || "")}<div class="sub">${esc([e.loc, tkDt(e.at)].filter((x) => x && x !== "–").join(" · "))}</div></li>`).join("") || `<li>Belum ada riwayat.</li>`}</ul>`;
+}
+function tkListHtml() {
+  const rows = tkFiltered(), size = 20, pages = Math.max(1, Math.ceil(rows.length / size));
+  TK.pg = Math.min(TK.pg, pages);
+  const body = rows.slice((TK.pg - 1) * size, TK.pg * size).map((r) => {
+    const s = r.s, open = TK.open.has(r.order_no);
+    const last = s && s.last_desc ? `<div class="tk-last">${esc(s.last_desc)}</div><div class="sub">${esc([s.last_loc, tkDt(s.last_at)].filter((x) => x && x !== "–").join(" · "))}</div>` : "–";
+    return `<tr${r.late || r.g === "problem" ? ' style="background:#dc262612"' : ""}><td><b>${esc(r.order_no)}</b><div class="sub">${esc(TR_BRANDS[r.brand] || r.brand)}</div></td>
+      <td>${esc(r.store || r.code)}${s && s.recipient_name ? `<div class="sub" title="Penerima di OTW">${esc(s.recipient_name)}</div>` : ""}</td>
+      <td>${r.shippedAt ? `Dikirim<div class="sub">${esc(tkDt(r.shippedAt))}</div>` : r.stage === "ready_to_ship" ? `<span class="pk-tag ok" style="margin-left:0">Siap kirim</span>` : `<span class="pk-tag wip" style="margin-left:0">Belum siap kirim</span>`}</td>
+      <td class="num">${fmtNum(r.qty)}${s && s.total_koli != null ? `<div class="sub" title="Koli satu resi">${fmtNum(s.total_koli)} koli</div>` : ""}</td>
+      <td>${tkResiHtml(r)}</td><td>${tkStatusHtml(r)}</td><td>${last}</td><td>${tkSlaHtml(r)}</td>
+      <td>${s && s.delivered_at ? `${esc(tkDt(s.delivered_at))}${s.pod_by ? `<div class="sub">${esc(s.pod_by)}</div>` : ""}` : "–"}</td>
+      <td><div class="tk-acts">${s ? `<button class="chipbtn" data-tk-open="${esc(r.order_no)}">${open ? "Tutup" : "Riwayat"}</button>` : ""}</div></td></tr>` +
+      (open && s ? `<tr class="tk-det"><td colspan="10">${tkDetHtml(r)}</td></tr>` : "");
+  }).join("");
+  return `<div class="tablewrap scroll"><table><thead><tr><th>No. STTB</th><th>Store tujuan</th><th>Jubelio</th><th class="num">Qty</th><th>Resi OTW</th><th>Status OTW</th><th>Posisi terakhir</th><th>SLA OTW</th><th>Diterima</th><th></th></tr></thead>
+    <tbody>${body || `<tr><td colspan="10" class="empty">Tidak ada STTB untuk filter ini.</td></tr>`}</tbody></table></div>
+    <div class="pager"><span>${fmtNum(rows.length)} STTB · ${fmtNum(new Set(rows.map((r) => r.t.resi)).size)} resi</span><button data-tk-pg="-1" ${TK.pg <= 1 ? "disabled" : ""}>‹ Sebelumnya</button><span>Hal ${TK.pg} / ${pages}</span><button data-tk-pg="1" ${TK.pg >= pages ? "disabled" : ""}>Berikutnya ›</button></div>`;
+}
+function tkKpis() {
+  const c = Object.fromEntries(TK_ST.map((s) => [s[0], 0]));
+  for (const r of TK.rows) if (!TK.brand || r.brand === TK.brand) { if (c[r.g] != null) c[r.g]++; if (r.late) c.late++; }
+  return TK_ST.filter(([k]) => k !== "wait" || c.wait).map(([k, l, note, tone, ic]) => `<button class="kpi t-${tone}" data-tkst="${k}" style="${TK.st === k ? "outline:2px solid var(--acc);outline-offset:1px" : ""}"><div class="top"><span class="ico">${icon(ic)}</span>${esc(l)}</div><b>${fmtNum(c[k])} <u>STTB</u></b><small>${esc(note)}</small></button>`).join("");
+}
+const tkMsgHtml = () => (TK.msg ? `<ul class="insights" style="margin:0 0 10px"><li class="${TK.msg[1] || ""}"><span>${TK.msg[0]}</span></li></ul>` : "");
+function tkSyncHtml() {
+  const y = TK.sync;
+  const st = !y ? `<span class="sub">Belum pernah sinkron dengan portal OTW.</span>` : y.ok ? `<span class="sub">Sinkron OTW terakhir <b>${esc(tkDt(y.last_run))}</b> · ${fmtNum(y.shipments)} resi dibaca · ${fmtNum(y.matched)} STTB tercocokkan</span>`
+    : `<span class="tk-err">Sinkron OTW gagal ${esc(tkDt(y.last_run))}: ${esc(y.error || "")}</span>`;
+  return `<div class="toolbar" style="margin:0 0 10px;align-items:center">${st}<button class="chipbtn" id="tk-sync" title="Ambil data terbaru dari portal OTW dan cocokkan ulang">⟳ Perbarui dari OTW</button></div>`;
+}
+function tkUnmatchedHtml() {
+  const u = TK.unmatched; if (!u.length) return "";
+  const ed = tkEdit();
+  return `<details class="gloss" ${TK.unOpen ? "open" : ""} data-tk-un><summary>Resi OTW ke store yang belum cocok ke STTB (${fmtNum(u.length)})</summary>
+    <div class="sub" style="margin:8px 0 6px">Resi ini dikirim ke store tetapi tidak ditemukan STTB yang cocok (store, waktu siap kirim, atau jumlah koli tidak sesuai).${ed ? " Isi nomor STTB-nya (pisah koma bila lebih dari satu) lalu Enter." : ""}</div>
+    <div class="tablewrap scroll" style="max-height:360px;overflow:auto"><table><thead><tr><th>Resi</th><th>Penerima</th><th>Dibuat</th><th class="num">Koli</th><th>Status</th>${ed ? "<th>No. STTB</th>" : ""}</tr></thead><tbody>${u.map((s) => `<tr><td><b style="font-family:ui-monospace,Consolas,monospace">${esc(s.resi)}</b></td><td>${esc(s.recipient_name)}<div class="sub">${esc([s.dest_district, s.dest_city].filter(Boolean).join(", "))}</div></td><td>${esc(tkDt(s.created_at_otw))}</td><td class="num">${fmtNum(s.total_koli)}</td><td>${esc(s.status_label || s.status || "")}</td>${ed ? `<td><div class="tk-resi"><input data-tk-assign="${esc(s.resi)}" placeholder="STTB-…" spellcheck="false" autocomplete="off" style="width:240px"></div></td>` : ""}</tr>`).join("")}</tbody></table></div></details>`;
+}
+function tkBulkHtml() {
+  if (!tkEdit()) return "";
+  return `<details class="gloss tk-bulk" ${TK.bulkOpen ? "open" : ""} data-tk-bulk><summary>Koreksi manual (tempel dari Excel)</summary>
+    <div class="sub" style="margin:8px 0 6px">Untuk STTB yang tidak tercocokkan otomatis atau salah cocok. Satu baris per STTB: nomor STTB dan nomor resi OTW (urutan bebas, dipisah tab / spasi / koma). Koreksi manual tidak ditimpa pencocokan otomatis.</div>
+    <textarea id="tk-bulk" placeholder="STTB-HSC-JMB-RPT-20261202-001	OTW2026120200172"></textarea>
+    <div class="toolbar" style="margin:8px 0 0"><button class="pk-btn" data-tk-bulk-save>Simpan</button><span class="sub" id="tk-bulk-info"></span></div></details>`;
+}
+function tkPaint() {
+  const k = $("tk-kpis"), l = $("tklist"), m = $("tk-msg"), u = $("tk-un");
+  if (k) k.innerHTML = tkKpis(); if (l) l.innerHTML = tkListHtml(); if (m) m.innerHTML = tkMsgHtml(); if (u) u.innerHTML = tkUnmatchedHtml();
+}
+function tkBulkParse(text) {
+  const out = new Map(), bad = [];
+  for (const line of String(text || "").split(/\r?\n/)) {
+    const toks = line.split(/[\t,;|\s]+/).map(tkNorm).filter(Boolean); if (!toks.length) continue;
+    const no = toks.find((x) => /^(STTB|ACB)-[A-Z0-9-]+$/.test(x)), resi = toks.find((x) => x !== no && /^[A-Z]{2,5}\d{6,}[A-Z0-9-]*$/.test(x));
+    if (no && resi) out.set(no, resi); else bad.push(line.trim());
+  }
+  return { pairs: [...out.entries()], bad };
+}
+async function tkCall(body) {
+  const { data, error } = await sb.functions.invoke("otw-track", { body });
+  if (error) { let msg = error.message; try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (_) { /* pesan bawaan */ } throw new Error(msg); }
+  return data;
+}
+async function tkSync(btn) {
+  const t0 = btn ? btn.textContent : ""; if (btn) { btn.disabled = true; btn.textContent = "Memperbarui…"; }
+  try {
+    const r = await tkCall({ action: "sync" });
+    TK.msg = r && r.skipped ? ["Data OTW baru saja diperbarui (kurang dari 1 menit lalu)."] : [`Data OTW diperbarui: ${fmtNum(r.shipments)} resi dibaca, ${fmtNum(r.matched)} STTB tercocokkan${r.changed ? `, ${fmtNum(r.changed)} berubah` : ""}.`];
+    TK.det.clear();
+  } catch (e) { TK.msg = [`Gagal memperbarui dari OTW: ${esc(e.message || e)}`, "bad"]; }
+  if (btn) { btn.disabled = false; btn.textContent = t0; }
+  await tkRefresh();
+}
+// muat ulang data lalu gambar ulang; kolom yang sedang diketik tetap fokus
+async function tkRefresh() {
+  try { await tkLoad(); } catch (e) { TK.msg = [`Gagal memuat ulang: ${esc(e.message || e)}`, "bad"]; }
+  if (S.page !== "tracking") return;
+  const a = document.activeElement, key = a && a.dataset ? (a.dataset.tkResi ? ["tkResi", a.dataset.tkResi] : a.dataset.tkAssign ? ["tkAssign", a.dataset.tkAssign] : null) : null;
+  const val = key ? a.value : "", pos = key ? a.selectionStart : 0;
+  tkPaint(); const sy = $("tk-syncbar"); if (sy) sy.innerHTML = tkSyncHtml();
+  if (key) { const n = document.querySelector(`[data-${key[0] === "tkResi" ? "tk-resi" : "tk-assign"}="${CSS.escape(key[1])}"]`); if (n) { n.value = val; n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) { /* abaikan */ } } }
+}
+// simpan koreksi manual: resi = null berarti "bukan lewat OTW" (STTB tidak dicocokkan lagi)
+async function tkManual(recs, okMsg) {
+  const { error } = await sb.from("sttb_tracking").upsert(recs.map(([no, resi]) => ({ order_no: no, resi: resi || null, source: "manual", match_note: null, set_by: S.email, set_at: new Date().toISOString() })));
+  if (error) { TK.msg = [`Gagal menyimpan: ${esc(error.message)}`, "bad"]; tkPaint(); return false; }
+  TK.msg = [okMsg]; await tkRefresh(); return true;
+}
+async function tkSave(no, val, el) {
+  const r = TK.rows.find((x) => x.order_no === no), resi = tkNorm(val) || null;
+  if (r && r.t.resi === resi) return;
+  if (resi && !/^[A-Z0-9-]{6,40}$/.test(resi)) { TK.msg = [`Nomor resi <b>${esc(resi)}</b> tidak valid (huruf / angka, 6–40 karakter).`, "warn"]; return tkPaint(); }
+  if (!resi && !confirm(`Lepaskan resi dari ${no}? STTB ini dianggap tidak dikirim lewat OTW dan hilang dari daftar.`)) { if (el && r) el.value = r.t.resi; return; }
+  if (el) el.classList.add("saving");
+  await tkManual([[no, resi]], resi ? `Resi <b>${esc(resi)}</b> disimpan manual untuk ${esc(no)}.${TK.rows.some((x) => x.t.resi === resi) || TK.unmatched.some((s) => s.resi === resi) ? "" : " Status dibaca pada sinkron OTW berikutnya (≤ 15 menit)."}` : `${esc(no)} ditandai bukan pengiriman OTW.`);
+}
+async function tkAssign(resi, val, el) {
+  const nos = [...new Set(String(val || "").toUpperCase().match(/(?:STTB|ACB)-[A-Z0-9-]+/g) || [])];
+  if (!nos.length) { if (String(val || "").trim()) { TK.msg = ["Nomor STTB tidak dikenali (contoh: STTB-HSC-JMB-RPT-20261202-001).", "warn"]; tkPaint(); } return; }
+  if (el) el.classList.add("saving");
+  await tkManual(nos.map((no) => [no, resi]), `${fmtNum(nos.length)} STTB dicocokkan manual ke resi <b>${esc(resi)}</b>.`);
+}
+async function tkBulkSave(btn) {
+  const { pairs, bad } = tkBulkParse(($("tk-bulk") || {}).value);
+  if (!pairs.length) { TK.msg = ["Tidak ada pasangan nomor STTB + resi yang dikenali.", "warn"]; return tkPaint(); }
+  if (!confirm(`Simpan ${pairs.length} koreksi manual?${bad.length ? `\n${bad.length} baris dilewati karena tidak berisi nomor STTB dan resi.` : ""}`)) return;
+  btn.disabled = true; btn.textContent = "Menyimpan…";
+  const inJub = new Set((await trIn("orders", "order_no,location_id,stage", pairs.map(([no]) => no))).filter((o) => o.stage !== "cancelled" && whOk(o.location_id)).map((o) => o.order_no));
+  const unk = pairs.map(([no]) => no).filter((no) => !inJub.has(no));
+  TK.bulkOpen = false;
+  const ok = await tkManual(pairs, `${fmtNum(pairs.length)} koreksi manual tersimpan.${bad.length ? ` ${fmtNum(bad.length)} baris dilewati.` : ""}${unk.length ? ` <b>${fmtNum(unk.length)} nomor STTB tidak ditemukan</b> di Jubelio / gudang Anda sehingga tidak tampil (cek salah ketik): ${unk.slice(0, 8).map(esc).join(", ")}${unk.length > 8 ? "…" : ""}.` : ""}`);
+  if (unk.length && TK.msg) TK.msg[1] = "warn";
+  btn.disabled = false; btn.textContent = "Simpan";
+  if (ok) { const b = $("tk-bulk"); if (b) b.value = ""; tkPaint(); }
+}
+async function tkDetLoad(resi) {
+  if (TK.det.has(resi)) return;
+  const { data } = await sb.from("otw_shipments").select("tracking").eq("resi", resi).maybeSingle();
+  TK.det.set(resi, (data && data.tracking) || []); tkPaint();
+}
+async function tkXlsx(btn) {
+  const t0 = btn.textContent; btn.disabled = true; btn.textContent = "Menyiapkan…";
+  try {
+    const X = await soLib();
+    const xDt = (v) => (v ? new Date(v).toLocaleString("id-ID", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).replace(",", "") : "");
+    const head = ["No. STTB", "Brand", "Store tujuan", "Gudang", "Qty (pcs)", "Jubelio", "Dikirim (Jubelio)", "Resi OTW", "Cara cocok", "Penerima di OTW", "Tujuan OTW", "Resi dibuat", "Koli", "Status OTW", "Kelompok", "Posisi terakhir", "Lokasi", "Waktu posisi", "Batas SLA OTW", "Terlambat", "Diterima", "Diterima oleh"];
+    const lines = tkFiltered().map((r) => { const s = r.s || {}; return [r.order_no, TR_BRANDS[r.brand] || r.brand, r.store || r.code, r.warehouse_name || "", Number(r.qty) || 0, r.shippedAt ? "Sudah dikirim" : r.stage === "ready_to_ship" ? "Siap kirim" : "Belum siap kirim", xDt(r.shippedAt),
+      r.t.resi, r.t.source === "auto" ? "Otomatis" : "Manual", s.recipient_name || "", [s.dest_district, s.dest_city].filter(Boolean).join(", "), xDt(s.created_at_otw), s.total_koli ?? "", s.status_label || s.status || "", TK_LBL[r.g] || "",
+      s.last_desc || "", s.last_loc || "", xDt(s.last_at), xDt(s.sla_deadline), r.late || tkDelvLate(r.s) ? "Ya" : "", xDt(s.delivered_at), s.pod_by || ""]; });
+    const aoa = [head, ...lines], ws = X.utils.aoa_to_sheet(aoa);
+    ws["!cols"] = aoa[0].map((_, c) => ({ wch: Math.min(45, Math.max(8, ...aoa.map((row) => String(row[c] ?? "").length)) + 2) }));
+    ws["!autofilter"] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: aoa[0].length - 1 } }) };
+    const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "Transfer Tracking");
+    X.writeFile(wb, `transfer-tracking-${wibToday()}${TK.st ? "-" + TK.st : ""}.xlsx`);
+  } catch (e) { alert("Gagal membuat file Excel: " + (e.message || e)); }
+  btn.disabled = false; btn.textContent = t0;
+}
+async function renderTracking() {
+  S.whs = await warehouses();
+  const el = $("view"); if (!S.silent) el.innerHTML = loading();
+  await tkLoad();
+  const brands = [...new Set(TK.rows.map((r) => r.brand).filter(Boolean))].sort();
+  if (TK.brand && !brands.includes(TK.brand)) TK.brand = "";
+  const inB = TK.rows.filter((r) => !TK.brand || r.brand === TK.brand);
+  const late = inB.filter((r) => r.late), prob = inB.filter((r) => r.g === "problem"), wait = inB.filter((r) => r.g === "wait");
+  const delv = inB.filter((r) => r.g === "delivered" && r.s && r.s.sla_deadline), delvLate = delv.filter((r) => tkDelvLate(r.s));
+  const oldest = late.reduce((m, r) => (!m || Date.parse(r.s.sla_deadline) < Date.parse(m.s.sla_deadline) ? r : m), null);
+  const tips = [
+    !TK.rows.length ? [`Belum ada STTB yang tercocokkan ke resi OTW pada rentang ini.${TK.sync ? "" : " Sinkron pertama berjalan otomatis dalam 15 menit, atau tekan <b>Perbarui dari OTW</b>."}`, "warn"] : null,
+    late.length ? [`<b>${fmtNum(late.length)} STTB terlambat</b> menurut SLA OTW dan belum diterima store${oldest ? ` · paling lama <b>${esc(oldest.order_no)}</b> (${esc(oldest.store || oldest.code)}, batas ${esc(tkDay(oldest.s.sla_deadline))}, posisi: ${esc(oldest.s.last_desc || oldest.s.status_label || "-")})` : ""}. <a href="#" data-tk-go="late">Tampilkan</a>`, "bad"] : TK.rows.length ? [`Tidak ada pengiriman OTW yang terlambat.`] : null,
+    prob.length ? [`<b>${fmtNum(prob.length)} STTB</b> gagal dikirim / diretur oleh OTW. <a href="#" data-tk-go="problem">Tampilkan</a>`, "bad"] : null,
+    wait.length ? [`<b>${fmtNum(wait.length)} resi manual</b> tidak ditemukan di OTW (cek salah ketik). <a href="#" data-tk-go="wait">Tampilkan</a>`, "warn"] : null,
+    delv.length ? [`Diterima tepat waktu: <b>${fmtNum(delv.length - delvLate.length)} dari ${fmtNum(delv.length)}</b> STTB (${pct(delv.length - delvLate.length, delv.length)}%) menurut SLA OTW.`, delvLate.length ? "warn" : ""] : null,
+    TK.unmatched.length ? [`${fmtNum(TK.unmatched.length)} resi OTW ke store belum cocok ke STTB mana pun (lihat daftar di bawah).`, "warn"] : null,
+  ];
+  el.innerHTML = `<div class="pagehead filters"><div class="toolbar" style="margin:0">
+      <label class="field" title="Gudang asal"><span>${icon("pin")}</span><select id="wh"><option value="">Semua gudang</option>${S.whs.map((w) => `<option value="${w.location_id}" ${String(w.location_id) === S.wh ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></label>
+      <label class="field" title="Brand (kode di nomor STTB)"><select id="tk-brand"><option value="">Semua brand</option>${brands.map((b) => `<option value="${esc(b)}" ${b === TK.brand ? "selected" : ""}>${esc(TR_BRANDS[b] ? `${TR_BRANDS[b]} (${b})` : b)}</option>`).join("")}</select></label>
+      <label class="field" title="Cara resi dicocokkan ke STTB"><select id="tk-src"><option value="">Otomatis &amp; manual</option><option value="auto" ${TK.src === "auto" ? "selected" : ""}>Otomatis</option><option value="manual" ${TK.src === "manual" ? "selected" : ""}>Manual</option></select></label>
+      <label class="field" title="Resi yang dibuat di OTW pada rentang ini (resi yang belum diterima store selalu tampil)"><span class="fl">Resi dibuat</span><select id="tk-days">${[["7", "7 hari"], ["14", "14 hari"], ["30", "30 hari"], ["40", "40 hari"]].map(([v, l]) => `<option value="${v}" ${TK.days === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="field"><input id="tk-q" type="search" placeholder="Cari no. STTB / store / resi…" value="${esc(TK.q)}"></label>
+      <button class="chipbtn" id="tk-xlsx">Unduh Excel</button>
+    </div></div>
+    <section class="grid kpis" id="tk-kpis">${tkKpis()}</section>
+    <section class="panel" style="margin-top:14px"><h3>Ringkasan pengiriman</h3>${insights(tips)}</section>
+    <section class="panel" style="margin-top:14px"><h3 id="tk-title">${TK.st ? "STTB: " + esc(TK_LBL[TK.st]) : "Semua STTB"}</h3>
+      <div class="sub" style="margin-bottom:8px">STTB yang sudah punya resi OTW: dicocokkan otomatis dari portal OTW (store tujuan, waktu siap kirim, jumlah koli) atau dikoreksi manual. Klik kartu di atas untuk menyaring per status. Yang perlu perhatian di urutan atas.</div>
+      <div id="tk-syncbar">${tkSyncHtml()}</div><div id="tk-msg">${tkMsgHtml()}</div>
+      <div id="tklist">${tkListHtml()}</div><div id="tk-un">${tkUnmatchedHtml()}</div>${tkBulkHtml()}</section>${gloss("tracking")}`;
+  for (const no of TK.open) { const r = TK.rows.find((x) => x.order_no === no); if (r && r.s && !TK.det.has(r.t.resi)) tkDetLoad(r.t.resi); }
+  stampNow();
+}
+GLOSS.tracking = [["STTB yang tampil", "hanya STTB yang sudah punya resi OTW, untuk resi yang dibuat pada rentang \"Resi dibuat\" ditambah semua resi yang belum diterima store."], ["Pencocokan otomatis", "tiap 15 menit app membaca daftar pengiriman akun perusahaan di portal OTW. Jubelio mencatat STTB tanpa resi dan OTW tidak mencatat nomor STTB, jadi resi dicocokkan ke STTB dari: (1) nomor STTB bila tertulis di kolom No Order / SO / PO OTW (pasti); selain itu (2) nama penerima (HEYMALE = STTB brand Heymale, HEYLOCAL = brand lainnya) dan kota / mal tujuan, (3) STTB masuk ke resi pertama ke store itu yang dibuat setelah STTB siap kirim (maksimal 10 hari), selama jumlahnya masuk akal untuk jumlah koli resi (± 120 pcs per koli). Hasil otomatis adalah perkiraan: periksa dan koreksi bila salah. Isi nomor STTB di kolom No Order / SO / PO saat booking OTW agar pencocokan selalu tepat."], ["Otomatis / manual", "\"otomatis\" = hasil pencocokan app (bisa berubah pada sinkron berikutnya); \"manual\" = dikoreksi pengguna dan tidak ditimpa. Ubah resi di kolom Resi OTW lalu Enter; kosongkan untuk menandai STTB bukan pengiriman OTW; \"↺ otomatis\" menghapus koreksi manual."], ["Status OTW", "status dari portal OTW (Sedang Disiapkan, Di Gudang, Dalam Perjalanan, Paket Diterima, dst.) beserta riwayatnya."], ["Diproses OTW", "paket sudah tercatat di OTW (disiapkan / di gudang / dimuat) tetapi belum berangkat."], ["Dalam perjalanan", "paket sedang dikirim ke kota / store tujuan."], ["Diterima store", "OTW mencatat paket sudah diterima (beserta nama penerimanya)."], ["Gagal kirim / retur", "OTW mencatat pengiriman gagal, diretur, atau dibatalkan."], ["SLA OTW", "batas waktu pengiriman dari OTW sesuai layanan dan moda. Terlambat = lewat batas dan belum diterima, atau diterima sesudah batas."], ["Koli", "jumlah koli satu resi; satu resi bisa berisi beberapa STTB ke store yang sama."]];
+document.addEventListener("click", (e) => {
+  if (S.page !== "tracking") return;
+  const k = e.target.closest("[data-tkst]"); if (k) { TK.st = TK.st === k.dataset.tkst ? "" : k.dataset.tkst; TK.pg = 1; const h = $("tk-title"); if (h) h.textContent = TK.st ? "STTB: " + TK_LBL[TK.st] : "Semua STTB"; return tkPaint(); }
+  const go = e.target.closest("[data-tk-go]"); if (go) { e.preventDefault(); TK.st = go.dataset.tkGo; TK.pg = 1; const h = $("tk-title"); if (h) h.textContent = "STTB: " + TK_LBL[TK.st]; tkPaint(); const l = $("tklist"); if (l) l.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  const pg = e.target.closest("[data-tk-pg]"); if (pg) { TK.pg = Math.max(1, TK.pg + Number(pg.dataset.tkPg)); return tkPaint(); }
+  const op = e.target.closest("[data-tk-open]"); if (op) {
+    const no = op.dataset.tkOpen; if (TK.open.has(no)) TK.open.delete(no); else TK.open.add(no);
+    tkPaint(); const r = TK.rows.find((x) => x.order_no === no); if (TK.open.has(no) && r) tkDetLoad(r.t.resi); return;
+  }
+  const au = e.target.closest("[data-tk-auto]"); if (au) {
+    const no = au.dataset.tkAuto; if (!confirm(`Hapus koreksi manual ${no}? STTB ini akan dicocokkan otomatis lagi pada sinkron berikutnya.`)) return;
+    return sb.from("sttb_tracking").delete().eq("order_no", no).eq("source", "manual").then(({ error }) => { TK.msg = error ? [`Gagal: ${esc(error.message)}`, "bad"] : [`Koreksi manual ${esc(no)} dihapus. Mencocokkan ulang…`]; return error ? tkPaint() : tkSync(); });
+  }
+  const sy = e.target.closest("#tk-sync"); if (sy) return tkSync(sy);
+  const bs = e.target.closest("[data-tk-bulk-save]"); if (bs) return tkBulkSave(bs);
+  const xb = e.target.closest("#tk-xlsx"); if (xb) return tkXlsx(xb);
+});
+document.addEventListener("change", (e) => {
+  if (S.page !== "tracking") return;
+  const t = e.target;
+  if (t.id === "tk-brand") { TK.brand = t.value; TK.pg = 1; return render(); }
+  if (t.id === "tk-src") { TK.src = t.value; TK.pg = 1; return tkPaint(); }
+  if (t.id === "tk-days") { TK.days = t.value; return render(); }
+  if (t.dataset.tkResi) return tkSave(t.dataset.tkResi, t.value, t);
+  if (t.dataset.tkAssign) return tkAssign(t.dataset.tkAssign, t.value, t);
+});
+document.addEventListener("keydown", (e) => { if (S.page === "tracking" && e.key === "Enter" && e.target.dataset && (e.target.dataset.tkResi || e.target.dataset.tkAssign)) { e.preventDefault(); e.target.blur(); } });
+document.addEventListener("input", (e) => {
+  if (S.page !== "tracking") return;
+  if (e.target.id === "tk-q") { clearTimeout(trT); trT = setTimeout(() => { TK.q = e.target.value; TK.pg = 1; tkPaint(); }, 250); }
+  if (e.target.id === "tk-bulk") { const { pairs, bad } = tkBulkParse(e.target.value), i = $("tk-bulk-info"); if (i) i.textContent = e.target.value.trim() ? `${pairs.length} pasangan STTB + resi dikenali${bad.length ? `, ${bad.length} baris tidak dikenali` : ""}` : ""; }
+});
+document.addEventListener("toggle", (e) => { const d = e.target; if (!d || !d.dataset) return; if (d.dataset.tkBulk != null) TK.bulkOpen = d.open; if (d.dataset.tkUn != null) TK.unOpen = d.open; }, true);
+
 // ---------- render ----------
 function paintNav() {
   $("nav").innerHTML = '<div class="nav-title">Menu</div>' + navList().map(([id, label, ic]) => `<a href="#${id}" class="${S.page === id ? "on" : ""}">${icon(ic)}<span>${label}</span>${id === "stocksync" && S.sgCrit ? `<span class="cnt hot" title="${fmtNum(S.sgCrit)} masalah kritis sync stok">${S.sgCrit > 999 ? "999+" : fmtNum(S.sgCrit)}</span>` : ""}</a>`).join("");
@@ -2123,7 +2450,7 @@ async function render() {
   if (!S.silent) { document.body.classList.remove("nav-open"); S.rid = (S.rid || 0) + 1; }
   if (!S.page) { $("view").innerHTML = `<div class="err">Akun Anda belum diberi akses ke menu apa pun. Hubungi admin.</div>`; return; }
   try {
-    if (["outbound", "inbound", "bin", "productivity", "userperf", "transfer"].includes(S.page) && !whAllow().length) { $("view").innerHTML = NO_WH_MSG; return; }
+    if (["outbound", "inbound", "bin", "productivity", "userperf", "transfer", "tracking"].includes(S.page) && !whAllow().length) { $("view").innerHTML = NO_WH_MSG; return; }
     if (S.page === "access") await renderAccess();
     else if (S.page === "inbound") await renderInbound();
     else if (S.page === "bin") await renderBin();
@@ -2132,6 +2459,7 @@ async function render() {
     else if (S.page === "tools") await renderTools();
     else if (S.page === "stocksync") await renderStockSync();
     else if (S.page === "transfer") await renderTransfer();
+    else if (S.page === "tracking") await renderTracking();
     else await renderOutbound();
   } catch (e) {
     if (S.silent) { const st = $("stamp"); if (st) st.textContent = "Gagal memperbarui · tampilan lama dipertahankan"; return; }
@@ -2140,7 +2468,7 @@ async function render() {
 }
 // Refresh di latar belakang: data diambil dulu, tampilan baru menggantikan yang lama sekaligus.
 // Tidak ada layar "Memuat", posisi scroll dan halaman daftar tetap, dan ditunda bila pengguna sedang mengisi kolom.
-const SOFT_PAGES = ["outbound", "inbound", "bin", "productivity", "userperf", "stocksync", "transfer"];
+const SOFT_PAGES = ["outbound", "inbound", "bin", "productivity", "userperf", "stocksync", "transfer", "tracking"];
 let refBusy = false;
 async function softRefresh(force) {
   if (refBusy || !SOFT_PAGES.includes(S.page) || $("app").hidden) return;
@@ -3841,11 +4169,12 @@ async function namesLoad() {
 // ---------- manajemen akses (izin per fitur) ----------
 const MENU_LABEL = Object.fromEntries(NAV.map((n) => [n[0], n[1]]));
 const PERM_GROUPS = [
-  ["Menu", [["menu.outbound", "Outbound", "Buka menu Analisa Outbound"], ["menu.inbound", "Inbound", "Buka menu Analisa Inbound"], ["menu.bin", "Bin", "Buka menu Bin Location & Kapasitas"], ["menu.productivity", "Produktivitas", "Buka menu Productivity"], ["menu.userperf", "User Perf", "Buka menu User Performance"], ["menu.stocksync", "Sync Stock", "Buka menu Sync Stock (pemantauan sync stok Jubelio ke marketplace)"], ["menu.transfer", "Store Transfer", "Buka menu Store Transfer lengkap: status STTB, SLA, prioritas pengerjaan, hari libur"], ["transfer.view", "Transfer (terbatas)", "Buka menu Store Transfer terbatas: hanya ringkasan per status dan daftar STTB, tanpa SLA dan prioritas"], ["menu.tools", "Tools", "Buka menu Tools (wajib untuk fitur Packing, Cycle Count, Order dari Memo, dan Order STTB dari Excel)"]]],
+  ["Menu", [["menu.outbound", "Outbound", "Buka menu Analisa Outbound"], ["menu.inbound", "Inbound", "Buka menu Analisa Inbound"], ["menu.bin", "Bin", "Buka menu Bin Location & Kapasitas"], ["menu.productivity", "Produktivitas", "Buka menu Productivity"], ["menu.userperf", "User Perf", "Buka menu User Performance"], ["menu.stocksync", "Sync Stock", "Buka menu Sync Stock (pemantauan sync stok Jubelio ke marketplace)"], ["menu.transfer", "Store Transfer", "Buka menu Store Transfer lengkap: status STTB, SLA, prioritas pengerjaan, hari libur"], ["transfer.view", "Transfer (terbatas)", "Buka menu Store Transfer terbatas: hanya ringkasan per status dan daftar STTB, tanpa SLA dan prioritas"], ["menu.tracking", "Transfer Tracking", "Buka menu Transfer Tracking: resi dan status pengiriman STTB ke store lewat OTW Logistics"], ["menu.tools", "Tools", "Buka menu Tools (wajib untuk fitur Packing, Cycle Count, Order dari Memo, dan Order STTB dari Excel)"]]],
   ["Packing STTB", [["pack.scan", "Scan", "Scan packing Transfer STTB"], ["pack.print", "Cetak", "Cetak surat jalan (hanya di versi web)"], ["pack.cancel", "Batalkan", "Batalkan / hapus sesi packing yang berjalan"]]],
   ["Cycle Count", [["cc.count", "Hitung", "Mengerjakan tugas hitung (scan dan isi qty)"], ["cc.sessions", "Lihat sesi", "Melihat daftar dan detail sesi, unduh CSV, cetak"], ["cc.create", "Buat lembar", "Membuat lembar hitung dari stok bin"], ["cc.assign", "Penugasan", "Membagi area ke petugas dan menunjuk checker"], ["cc.review", "Verifikasi", "Recount, verifikasi, dan kirim ke review"], ["cc.approve", "Setujui", "Setujui / buka lagi / batalkan sesi, lihat log aktivitas"], ["cc.delete", "Hapus sesi", "Hapus sesi secara permanen"]]],
   ["Order Memo", [["memo.order", "Buat order", "Upload PDF memo (giveaway / request brand) dan buat Sales Order di Jubelio"]]],
   ["Order STTB", [["sttb.order", "Buat STTB", "Upload Excel dan buat order STTB ke store di Jubelio"]]],
+  ["Transfer Tracking", [["tracking.edit", "Isi resi", "Isi / ubah kurir dan nomor resi pengiriman STTB, dan cek status ke OTW (otomatis membuka menu Transfer Tracking)"]]],
   ["Admin", [["access.manage", "Kelola akses", "Tambah/hapus pengguna dan atur izin di halaman ini"]]]
 ];
 const ALL_PERMS = PERM_GROUPS.flatMap((g) => g[1].map((i) => i[0]));
@@ -3853,7 +4182,7 @@ const PRESETS = [["petugas", "Petugas (packing + hitung)"], ["checker", "Checker
 function presetPerms(k) {
   if (k === "petugas") return ["menu.tools", "pack.scan", "pack.print", "cc.count"];
   if (k === "checker") return ["menu.tools", "pack.scan", "pack.print", "cc.count", "cc.sessions", "cc.review"];
-  if (k === "lihat") return ["menu.outbound", "menu.inbound", "menu.bin", "menu.productivity", "menu.userperf", "menu.stocksync", "menu.transfer"];
+  if (k === "lihat") return ["menu.outbound", "menu.inbound", "menu.bin", "menu.productivity", "menu.userperf", "menu.stocksync", "menu.transfer", "menu.tracking"];
   if (k === "penuh") return ALL_PERMS.slice();
   return [];
 }
