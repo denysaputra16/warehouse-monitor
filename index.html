@@ -412,6 +412,8 @@
   main#view > *:nth-child(4) { animation-delay:.15s; } main#view > *:nth-child(n+5) { animation-delay:.2s; }
   .kpis > .kpi { animation:rise .5s cubic-bezier(.2,.7,.2,1) both; }
   .kpis > .kpi:nth-child(2) { animation-delay:.05s; } .kpis > .kpi:nth-child(3) { animation-delay:.1s; } .kpis > .kpi:nth-child(4) { animation-delay:.15s; } .kpis > .kpi:nth-child(n+5) { animation-delay:.2s; }
+  /* refresh di latar belakang: isi baru langsung tampil tanpa animasi masuk (tidak berkedip) */
+  main#view > .na, .kpis > .kpi.na { animation:none; }
   @media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 
   /* login */
@@ -3778,6 +3780,16 @@ function mobStack() {
   });
 }
 new MutationObserver(() => mobStack()).observe(document.getElementById("view"), { childList: true, subtree: true });
+// Saat refresh di latar belakang (S.silent), elemen yang baru dipasang ditandai .na supaya tidak memutar animasi masuk.
+// Callback observer berjalan sebelum browser menggambar ulang, jadi animasi tidak sempat terlihat (tidak berkedip).
+new MutationObserver((ms) => {
+  if (!S.silent) return;
+  for (const m of ms) for (const n of m.addedNodes) {
+    if (n.nodeType !== 1) continue;
+    n.classList.add("na");
+    n.querySelectorAll(".kpi").forEach((k) => k.classList.add("na"));
+  }
+}).observe(document.getElementById("view"), { childList: true, subtree: true });
 // ---------- PWA: pasang ke layar utama ----------
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => {});
 let installEv = null;
