@@ -604,6 +604,13 @@
   :root:not([data-theme="dark"]) .c-short, :root:not([data-theme="dark"]) .cc-err { color:#dc2626; }
   :root:not([data-theme="dark"]) .pager button:disabled { opacity:1; color:var(--mute); }
   .pk-inv { white-space:nowrap; } .pk-inv-warn { background:#dc262622; color:var(--t-bad,#b91c1c); border:1px solid #dc262655; }
+  .ac-whc { min-width:170px; vertical-align:top; } .ac-t td.ac-whc { white-space:normal; }
+  .ac-whd summary { cursor:pointer; list-style:none; border:1px solid var(--line); border-radius:8px; padding:4px 26px 4px 8px; font-size:12.5px; position:relative; max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ac-whd summary::-webkit-details-marker { display:none; } .ac-whd summary::after { content:"▾"; position:absolute; right:8px; top:4px; opacity:.7; }
+  .ac-whd[open] summary::after { content:"▴"; } .ac-whd summary.bad { border-color:#dc2626; color:#dc2626; background:#dc262614; }
+  .ac-whp { margin-top:4px; padding:6px 8px; border:1px solid var(--line); border-radius:8px; max-height:260px; overflow:auto; min-width:220px; }
+  .ac-whp label { display:flex; align-items:center; gap:6px; padding:2px 0; font-size:12.5px; white-space:nowrap; cursor:pointer; }
+  .ac-whb { display:flex; gap:6px; margin-bottom:4px; } .ac-whb .pk-btn { padding:2px 10px; font-size:12px; }
   .ac-nm { min-width:170px; } .ac-t .ac-nin { width:100%; min-width:150px; flex:none; } .ac-t .ac-nin.bad { border-color:#dc2626; background:#dc262614; }
   /* ===== warna status mengikuti tema (terang/gelap) ===== */
   :root { --t-ok:#15803d; --t-warn:#b45309; --t-warn2:#92400e; --t-bad:#b91c1c; }
@@ -729,7 +736,7 @@ async function daily(view, from, to) {
   const out = [];
   for (let o = 0; ; o += 1000) {
     let qy = sb.from(view).select("*").gte("day", from).lte("day", to);
-    if (S.wh) qy = qy.eq("location_id", Number(S.wh));
+    qy = whQ(qy);
     const { data, error } = await qy.order("day").range(o, o + 999);
     if (error) throw new Error(error.message);
     out.push(...(data || []));
@@ -753,10 +760,19 @@ function dailyPair(view, from, to, p0, p1, idx) {
   }
   return S.cache[k].then((r) => r[idx]);
 }
+// ---- akses gudang per user (app_users.warehouses). Kosong = tidak melihat data gudang mana pun. ----
+const whAllow = () => (Array.isArray(S.allowWh) ? S.allowWh.map(Number) : []);
+const whOk = (id) => whAllow().includes(Number(id));
+// filter query: gudang yang dipilih, atau "Semua gudang" = semua gudang yang diizinkan untuk user ini
+const whQ = (qy, col = "location_id") => (S.wh ? qy.eq(col, Number(S.wh)) : qy.in(col, whAllow().length ? whAllow() : [-987654321]));
+const whAllLbl = () => "Semua gudang";
+const NO_WH_MSG = `<div class="err">Akun Anda belum diberi akses gudang, jadi belum ada data yang bisa ditampilkan. Hubungi admin untuk mencentang gudang Anda di Manajemen Akses.</div>`;
 async function warehouses() {
-  const { data } = await q("whs", () => sb.from("warehouses").select("location_id,name").order("name"));
-  // saat web dibuka, gudang default = General Warehouse (pilihan "Semua gudang" tetap ada)
-  if (!S.whInit && data && data.length) {
+  const { data: all } = await q("whs", () => sb.from("warehouses").select("location_id,name").order("name"));
+  const data = (all || []).filter((w) => whOk(w.location_id));
+  if (S.wh && !whOk(S.wh)) S.wh = "";
+  // saat web dibuka, gudang default = General Warehouse bila diizinkan (pilihan "Semua gudang" tetap ada)
+  if (!S.whInit && data.length) {
     S.whInit = true;
     const g = data.find((w) => /general\s*warehouse/i.test(w.name || ""));
     if (g && !S.wh) S.wh = String(g.location_id);
@@ -845,7 +861,7 @@ async function renderOutbound() {
   const F = ["picking", "packing", "ready", "batches", "orders_shipped", "qty_shipped"];
   const [rows, prev, ...w] = await Promise.all([
     dailyPair("v_outbound_daily", S.from, S.to, p0, p1, 0), dailyPair("v_outbound_daily", S.from, S.to, p0, p1, 1),
-    ...stg.map((s) => q("wip:" + s + ":" + S.wh, () => { let x = sb.from("orders").select("order_id", { count: "exact", head: true }).eq("stage", s).neq("source", "INTERNAL"); if (S.wh) x = x.eq("location_id", Number(S.wh)); return x; })),
+    ...stg.map((s) => q("wip:" + s + ":" + S.wh, () => { let x = sb.from("orders").select("order_id", { count: "exact", head: true }).eq("stage", s).neq("source", "INTERNAL"); return whQ(x); })),
   ]);
   const wip = Object.fromEntries(stg.map((s, i) => [s, w[i].count || 0]));
   const b = buckets(rows, S.from, S.to, S.per, F);
@@ -891,7 +907,7 @@ async function renderShipList() {
   const size = 25, from = (S.spg - 1) * size;
   let qy = sb.from("v_shipped_orders").select("order_no,channel,courier,shipper,shipment_no,shipped_at,ordered_at,weight_kg", { count: "exact" })
     .gte("shipped_at", S.from + "T00:00:00+07:00").lte("shipped_at", S.to + "T23:59:59+07:00");
-  if (S.wh) qy = qy.eq("location_id", Number(S.wh));
+  qy = whQ(qy);
   if (S.sk === "cust") qy = qy.neq("channel", "INTERNAL"); else if (S.sk === "int") qy = qy.eq("channel", "INTERNAL");
   if (S.sq.trim()) qy = qy.ilike("order_no", `%${S.sq.trim().replace(/[%,]/g, "")}%`);
   const { data, count, error } = await qy.order("shipped_at", { ascending: false }).range(from, from + size - 1);
@@ -961,7 +977,7 @@ async function failedRows() {
   if (S.cache[key]) return S.cache[key];
   let qy = sb.from("v_failed_orders").select("order_no,source,warehouse_name,ordered_at,jubelio_status,stage,cancel_reason,kind").not("kind", "is", null)
     .gte("ordered_at", S.from + "T00:00:00+07:00").lte("ordered_at", S.to + "T23:59:59+07:00");
-  if (S.wh) qy = qy.eq("location_id", Number(S.wh));
+  qy = whQ(qy);
   const { data, error } = await qy.order("ordered_at", { ascending: false }).limit(2000);
   if (error) throw new Error(error.message);
   return (S.cache[key] = data || []);
@@ -998,7 +1014,7 @@ async function stepRows(from, to) {
   const out = [];
   for (let o = 0; o < 30000; o += 1000) {
     let qy = sb.from("v_process_steps").select("step,order_no,start_at,end_at,minutes,day,qty").eq("kind", S.pkind).gte("day", from).lte("day", to);
-    if (S.wh) qy = qy.eq("location_id", Number(S.wh));
+    qy = whQ(qy);
     const { data, error } = await qy.order("step").order("order_id").range(o, o + 999);
     if (error) throw new Error(error.message);
     out.push(...(data || []));
@@ -1015,7 +1031,7 @@ async function backlogRows(from, to) {
     let qy = sb.from("v_inbound_backlog_daily").select("day,docs_backlog,pcs_received,pcs_placed,pcs_backlog").gt("pcs_backlog", 0);
     if (from) qy = qy.gte("day", from);
     if (to) qy = qy.lte("day", to);
-    if (S.wh) qy = qy.eq("location_id", Number(S.wh));
+    qy = whQ(qy);
     const { data, error } = await qy.order("day").range(o, o + 999);
     if (error) throw new Error(error.message);
     out.push(...(data || []));
@@ -1031,7 +1047,7 @@ async function staffRows(from, to) {
   for (let o = 0; o < 20000; o += 1000) {
     let qy = sb.from(inb ? "v_inbound_staff_daily" : "v_staff_daily").select("day,staff,role,orders,pcs,orders_noqty,hours").gte("day", from).lte("day", to);
     if (!inb) qy = qy.eq("kind", "marketplace");
-    if (S.wh) qy = qy.eq("location_id", Number(S.wh));
+    qy = whQ(qy);
     const { data, error } = await qy.order("day").order("staff").range(o, o + 999);
     if (error) throw new Error(error.message);
     out.push(...(data || []));
@@ -1211,8 +1227,8 @@ async function renderInbound() {
   const F = ["docs", "qty_in", "qty_put", "docs_put_done", "docs_put_open"];
   const [rows, prev, open, oldest] = await Promise.all([
     dailyPair("v_inbound_daily", S.from, S.to, p0, p1, 0), dailyPair("v_inbound_daily", S.from, S.to, p0, p1, 1),
-    q("inb:open:" + S.wh, () => { let x = sb.from("receipts").select("trx_id,qty_in,qty_put", { count: "exact" }).lt("pct", 100).limit(5000); if (S.wh) x = x.eq("location_id", Number(S.wh)); return x; }),
-    q("inb:old:" + S.wh, () => { let x = sb.from("receipts").select("trx_no,trx_type,received_at,qty_in,qty_put,pct").lt("pct", 100).order("received_at").limit(10); if (S.wh) x = x.eq("location_id", Number(S.wh)); return x; }),
+    q("inb:open:" + S.wh, () => { let x = sb.from("receipts").select("trx_id,qty_in,qty_put", { count: "exact" }).lt("pct", 100).limit(5000); return whQ(x); }),
+    q("inb:old:" + S.wh, () => { let x = sb.from("receipts").select("trx_no,trx_type,received_at,qty_in,qty_put,pct").lt("pct", 100).order("received_at").limit(10); return whQ(x); }),
   ]);
   const b = buckets(rows, S.from, S.to, S.per, F);
   const days = daysBetween(S.from, S.to);
@@ -1255,7 +1271,8 @@ const ST = { over: ["Over", "b-bad", "s-over"], penuh: ["Penuh", "b-mid", "s-pen
 async function renderBin() {
   const el = $("view"); if (!S.silent) el.innerHTML = loading();
   const sum0 = await q("bin:sum", () => sb.from("v_bin_summary").select("*"));
-  const all = sum0.data;
+  const all = sum0.data.filter((r) => whOk(r.location_id));
+  if (!whAllow().length) { el.innerHTML = NO_WH_MSG; return; }
   if (!all.length) {
     el.innerHTML = `<div class="panel"><h3>Data bin belum tersedia</h3><div class="sub">Sinkronisasi bin dan stok per bin dari Jubelio belum berjalan. Setelah sinkron pertama selesai, kapasitas dan isi bin tampil di sini.</div></div>`;
     return;
@@ -1626,7 +1643,7 @@ const trParts = (no) => { const s = String(no || "").split("-"); return { brand:
 async function trLoad() {
   const since = addDays(wibToday(), -(Number(TR.days) - 1)) + "T00:00:00+07:00";
   const sel = "order_id,order_no,location_id,warehouse_name,stage,jubelio_status,stage_changed_at,ordered_at,qty";
-  const base = () => { let x = sb.from("orders").select(sel).or("order_no.like.STTB-*,order_no.like.ACB-*"); if (S.wh) x = x.eq("location_id", Number(S.wh)); return x; };
+  const base = () => { let x = sb.from("orders").select(sel).or("order_no.like.STTB-*,order_no.like.ACB-*"); return whQ(x); };
   // rentang tanggal dibuat diisi: semua STTB yang dibuat di rentang itu (kecuali batal);
   // kosong: semua STTB aktif + yang sudah dikirim pada N hari terakhir
   const ranged = !!(TR.from && TR.to);
@@ -1748,7 +1765,7 @@ function trStoreRank(r) {
 function trPlan() {
   const out = [];
   for (const [loc, cap] of Object.entries(TR_CAP)) {
-    if (S.wh && S.wh !== loc) continue;
+    if ((S.wh && S.wh !== loc) || !whOk(loc)) continue;
     const q = TR.rows.filter((r) => String(r.location_id) === loc && ["new", "picking", "packing"].includes(r.st) && r.sla.k !== "na");
     if (!q.length) continue;
     const at = (r) => new Date(r.ordered_at).getTime();
@@ -1940,6 +1957,7 @@ async function render() {
   if (!S.silent) { document.body.classList.remove("nav-open"); S.rid = (S.rid || 0) + 1; }
   if (!S.page) { $("view").innerHTML = `<div class="err">Akun Anda belum diberi akses ke menu apa pun. Hubungi admin.</div>`; return; }
   try {
+    if (["outbound", "inbound", "bin", "productivity", "userperf", "transfer"].includes(S.page) && !whAllow().length) { $("view").innerHTML = NO_WH_MSG; return; }
     if (S.page === "access") await renderAccess();
     else if (S.page === "inbound") await renderInbound();
     else if (S.page === "bin") await renderBin();
@@ -2114,6 +2132,9 @@ async function pkLoad(raw, force) {
   if (!/^(STTB|ACB)-/.test(no)) { PK.err = "Nomor harus diawali STTB- (atau ACB-)."; return pkPaint(); }
   PK.loading = "Memuat STTB…"; pkPaint();
   try {
+    // akses gudang: STTB dari gudang yang tidak diizinkan untuk akun ini ditolak
+    const { data: ol } = await sb.from("orders").select("location_id,warehouse_name").eq("order_no", no).limit(1);
+    if (ol && ol[0] && !whOk(ol[0].location_id)) throw new Error(`${no} berasal dari ${ol[0].warehouse_name || "gudang lain"}, yang tidak termasuk gudang akun Anda.`);
     const doc = await pkFetchDoc(no, force);
     const { data: its, error } = await sb.from("sttb_items").select("*").eq("order_id", doc.order_id).order("line_no");
     if (error) throw new Error(error.message);
@@ -2572,11 +2593,11 @@ async function ccBuat() {
   if (!CC.locs) {
     pg.innerHTML = `<div class="pk-card"><div class="pk-loading"><span class="pk-spin"></span>Memuat…</div></div>`;
     const { data } = await sb.from("v_bin_summary").select("location_id,warehouse,bins"); const m = new Map();
-    (data || []).forEach((r) => { const c = m.get(r.location_id) || { id: r.location_id, name: r.warehouse || "Gudang " + r.location_id, bins: 0 }; c.bins += Number(r.bins) || 0; m.set(r.location_id, c); });
+    (data || []).filter((r) => whOk(r.location_id)).forEach((r) => { const c = m.get(r.location_id) || { id: r.location_id, name: r.warehouse || "Gudang " + r.location_id, bins: 0 }; c.bins += Number(r.bins) || 0; m.set(r.location_id, c); });
     CC.locs = [...m.values()].sort((a, b) => b.bins - a.bins);
   }
   if (!CC.users) await ccLoadUsers();
-  if (!CC.locs.length) { pg.innerHTML = `<div class="pk-card">Data bin belum tersedia. Tunggu sinkronisasi stok per bin dari Jubelio.</div>`; return; }
+  if (!CC.locs.length) { pg.innerHTML = whAllow().length ? `<div class="pk-card">Data bin belum tersedia untuk gudang Anda. Tunggu sinkronisasi stok per bin dari Jubelio.</div>` : NO_WH_MSG; return; }
   if (!CC.loc || !CC.locs.some((l) => String(l.id) === String(CC.loc))) CC.loc = String(CC.locs[0].id);
   if (!CC.stock || CC.stockLoc !== CC.loc) await ccLoadStock();
   const ao = CC.areas.map((a, i) => `<option value="${i}">${esc(a || "(kosong)")}</option>`).join("");
@@ -3103,7 +3124,8 @@ function moExtract(lines, fileName) {
 async function moWhs() {
   if (MO.whs.length) return;
   const { data } = await sb.from("warehouses").select("location_id,name").order("name");
-  MO.whs = data || [];
+  MO.whs = (data || []).filter((w) => whOk(w.location_id));
+  if (!MO.whs.length) throw new Error("Akun Anda belum diberi akses gudang. Hubungi admin untuk mencentang gudang Anda di Manajemen Akses.");
 }
 function moDefaultLoc() {
   const g = MO.whs.find((w) => /general\s*warehouse/i.test(w.name || ""));
@@ -3350,7 +3372,12 @@ function soHeader(rows) {
   }
   return null;
 }
-async function soWhs() { if (SO.whs.length) return; const { data } = await sb.from("warehouses").select("location_id,name").order("name"); SO.whs = data || []; }
+async function soWhs() {
+  if (SO.whs.length) return;
+  const { data } = await sb.from("warehouses").select("location_id,name").order("name");
+  SO.whs = (data || []).filter((w) => whOk(w.location_id));
+  if (!SO.whs.length) throw new Error("Akun Anda belum diberi akses gudang. Hubungi admin untuk mencentang gudang Anda di Manajemen Akses.");
+}
 function soFindWh(name) {
   const n = soKey(name);
   if (!n) { const g = SO.whs.find((w) => /general\s*warehouse/i.test(w.name || "")); return g || null; }
@@ -3395,7 +3422,7 @@ async function soParse(file) {
     SO.groups = [...groups.values()].map((g) => {
       if (!/^(STTB|ACB)-[A-Z0-9-]+$/.test(g.no)) g.errs.unshift(`Nomor "${g.no}" harus diawali STTB- atau ACB- (contoh STTB-HSC-PDG-RPT-20261221-001).`);
       if (!g.store) g.errs.push("Store tujuan kosong.");
-      const w = soFindWh(g.whText); g.loc = w ? w.location_id : null; if (!w) g.errs.push(`Gudang "${g.whText}" tidak dikenal.`);
+      const w = soFindWh(g.whText); g.loc = w ? w.location_id : null; if (!w) g.errs.push(g.whText ? `Gudang "${g.whText}" tidak dikenal atau tidak termasuk gudang yang diizinkan untuk akun Anda.` : "Gudang asal kosong dan General Warehouse tidak termasuk gudang akun Anda.");
       if (!g.rows.length) g.errs.push("Tidak ada produk.");
       return g;
     });
@@ -3595,28 +3622,54 @@ function presetPerms(k) {
   if (k === "penuh") return ALL_PERMS.slice();
   return [];
 }
-const AC = { rows: null, msg: "" };
+const AC = { rows: null, msg: "", whs: [] };
+// dropdown centang gudang per user (app_users.warehouses); kosong = user tidak melihat data gudang mana pun
+function acWhHtml(u, i) {
+  const sel = (Array.isArray(u.warehouses) ? u.warehouses : []).map(Number);
+  const names = AC.whs.filter((w) => sel.includes(Number(w.location_id))).map((w) => w.name);
+  const lbl = !sel.length ? "Belum ada gudang" : sel.length >= AC.whs.length && AC.whs.length ? "Semua gudang" : names.length === 1 ? names[0] : `${names.length} gudang`;
+  return `<details class="ac-whd" data-ac-whd="${i}"><summary class="${sel.length ? "" : "bad"}" title="${esc(names.join(", ") || "Belum ada gudang: user ini tidak melihat data gudang mana pun")}">${esc(lbl)}</summary>
+    <div class="ac-whp"><div class="ac-whb"><button type="button" class="pk-btn" data-ac-whall="${i}">Semua</button><button type="button" class="pk-btn" data-ac-whnone="${i}">Kosongkan</button></div>
+    ${AC.whs.map((w) => `<label><input type="checkbox" data-ac-wh="${w.location_id}" data-uid="${i}" ${sel.includes(Number(w.location_id)) ? "checked" : ""}> ${esc(w.name)}</label>`).join("")}</div></details>`;
+}
+async function acWhSave(i, arr) {
+  const u = AC.rows[i]; if (!u) return;
+  const r = await sb.from("app_users").update({ warehouses: arr }).eq("email", u.email);
+  if (r.error) { acFlash("Gagal menyimpan gudang: " + r.error.message, true); return false; }
+  u.warehouses = arr;
+  if (u.email.toLowerCase() === (S.email || "").toLowerCase()) { S.allowWh = arr; S.cache = {}; S.whInit = false; S.wh = ""; MO.whs = []; SO.whs = []; CC.locs = null; }
+  const d = document.querySelector(`[data-ac-whd="${i}"]`);
+  if (d) { const open = d.open; d.outerHTML = acWhHtml(u, i); const n = document.querySelector(`[data-ac-whd="${i}"]`); if (n) n.open = open; }
+  acFlash(`Gudang tersimpan: ${u.email} (${arr.length ? arr.length + " gudang" : "tidak ada gudang"})`);
+  return true;
+}
 function accessHtml() {
   const rows = AC.rows || [], noName = rows.filter((u) => !(u.name && String(u.name).trim())).length;
+  const noWh = rows.filter((u) => !(Array.isArray(u.warehouses) && u.warehouses.length)).length;
   const head1 = PERM_GROUPS.map((g) => `<th class="ac-c ac-g" colspan="${g[1].length}">${esc(g[0])}</th>`).join("");
   const head2 = PERM_GROUPS.map((g) => g[1].map((i) => `<th class="ac-c" title="${esc(i[2])}">${esc(i[1])}</th>`).join("")).join("");
   const body = rows.map((u, i) => {
     const perms = Array.isArray(u.perms) ? u.perms : [], me = u.email.toLowerCase() === (S.email || "").toLowerCase();
     return `<tr data-email="${esc(u.email)}"><td class="ac-em">${esc(u.email)}${me ? ' <span class="pk-tag ok">Anda</span>' : ""}</td>
       <td class="ac-nm"><input class="ac-in ac-nin${u.name && String(u.name).trim() ? "" : " bad"}" data-ac-name="${i}" value="${esc(u.name || "")}" placeholder="Isi nama (wajib)" maxlength="60" autocomplete="off"></td>
+      <td class="ac-whc">${acWhHtml(u, i)}</td>
       ${PERM_GROUPS.map((g) => g[1].map((it) => `<td class="ac-c"><input type="checkbox" data-ac-perm="${it[0]}" data-uid="${i}" title="${esc(it[2])}" ${perms.includes(it[0]) ? "checked" : ""} ${me && it[0] === "access.manage" ? "disabled" : ""}></td>`).join("")).join("")}
       <td class="ac-c">${me ? "" : `<button class="ac-x" data-ac-del="${i}" title="Hapus pengguna">✕</button>`}</td></tr>`;
   }).join("");
   return `<div class="ac-add"><input id="ac-name" class="ac-in" type="text" maxlength="60" placeholder="Nama pengguna (wajib)" autocomplete="off"><input id="ac-email" class="ac-in" type="email" placeholder="email@perusahaan.com"><select id="ac-preset" class="ac-role" title="Template izin awal, bisa diubah setelah ditambahkan">${PRESETS.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select><button class="pk-btn pri ac-addbtn" id="ac-add">+ Tambah</button></div>
     <div id="ac-msg" class="ac-msg ${AC.msg.startsWith("!") ? "err" : ""}">${esc(AC.msg.replace(/^!/, ""))}</div>
     ${noName ? `<div class="pk-msg err" id="ac-noname">⚠ ${fmtNum(noName)} pengguna belum punya nama. Isi kolom Nama; selama kosong, histori menampilkan bagian depan emailnya.</div>` : ""}
-    <div class="tablewrap ac-wrap"><table class="ac-t ac-m"><thead><tr><th rowspan="2" class="ac-em">Email (${rows.length})</th><th rowspan="2" class="ac-nm">Nama (wajib)</th>${head1}<th rowspan="2"></th></tr><tr>${head2}</tr></thead><tbody>${body}</tbody></table></div>
-    <div class="sub" style="margin:6px 2px">Centang langsung tersimpan otomatis. Mengaktifkan izin Packing, Cycle Count, atau Order Memo otomatis mengaktifkan menu Tools. Arahkan kursor ke judul kolom untuk melihat artinya.</div>`;
+    ${noWh ? `<div class="pk-msg err" id="ac-nowh">⚠ ${fmtNum(noWh)} pengguna belum diberi gudang. Selama kosong, pengguna itu tidak melihat data gudang mana pun. Atur lewat kolom Gudang.</div>` : ""}
+    <div class="tablewrap ac-wrap"><table class="ac-t ac-m"><thead><tr><th rowspan="2" class="ac-em">Email (${rows.length})</th><th rowspan="2" class="ac-nm">Nama (wajib)</th><th rowspan="2" class="ac-whc" title="Gudang yang boleh dilihat pengguna ini">Gudang</th>${head1}<th rowspan="2"></th></tr><tr>${head2}</tr></thead><tbody>${body}</tbody></table></div>
+    <div class="sub" style="margin:6px 2px">Centang langsung tersimpan otomatis. Kolom Gudang menentukan gudang yang tampil untuk pengguna itu di Outbound, Inbound, Bin, Productivity, User Performance, Store Transfer, dan Tools; pengguna tanpa gudang tidak melihat data gudang mana pun. Mengaktifkan izin Packing, Cycle Count, Order Memo, atau Order STTB otomatis mengaktifkan menu Tools. Arahkan kursor ke judul kolom untuk melihat artinya.</div>`;
 }
 async function accessLoad() {
-  const { data, error } = await sb.from("app_users").select("email,role,perms,name").order("email");
+  const [{ data, error }, wq] = await Promise.all([
+    sb.from("app_users").select("email,role,perms,name,warehouses").order("email"),
+    sb.from("warehouses").select("location_id,name").order("name"),
+  ]);
   if (error) throw new Error(error.message);
-  AC.rows = data || [];
+  AC.rows = data || []; AC.whs = wq.data || [];
 }
 async function renderAccess() {
   $("view").innerHTML = `<div class="subtabs"><button class="on">Manajemen Akses</button></div><div id="ac-root"><div class="pk-card"><span class="pk-spin"></span> Memuat…</div></div>`;
@@ -3634,7 +3687,9 @@ document.addEventListener("click", (e) => {
     const em = $("ac-email").value.trim().toLowerCase(), nm = $("ac-name").value.trim().replace(/\s+/g, " "), perms = presetPerms($("ac-preset").value);
     if (nm.length < 2) { acFlash("Nama pengguna wajib diisi.", true); $("ac-name").focus(); return; }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { acFlash("Email tidak valid.", true); return; }
-    return acDo(async () => { const r = await sb.from("app_users").insert({ email: em, name: nm, role: "viewer", perms }); if (r.error) throw new Error(r.error.message.includes("duplicate") ? "Email sudah terdaftar." : r.error.message); }, `${nm} (${em}) ditambahkan. Atur izinnya lebih detail di tabel.`).then(namesLoad);
+    // gudang default user baru: General Warehouse + Offline Allocation Warehouse (bisa diubah setelahnya)
+    const warehouses = AC.whs.filter((w) => /^(general warehouse|offline allocation warehouse)$/i.test(String(w.name || "").trim())).map((w) => Number(w.location_id));
+    return acDo(async () => { const r = await sb.from("app_users").insert({ email: em, name: nm, role: "viewer", perms, warehouses }); if (r.error) throw new Error(r.error.message.includes("duplicate") ? "Email sudah terdaftar." : r.error.message); }, `${nm} (${em}) ditambahkan dengan gudang ${AC.whs.filter((w) => warehouses.includes(Number(w.location_id))).map((w) => w.name).join(" + ") || "(belum ada)"}. Atur izin dan gudangnya lebih detail di tabel.`).then(namesLoad);
   }
   if (b.dataset.acDel != null) {
     const u = AC.rows[+b.dataset.acDel];
@@ -3655,13 +3710,31 @@ document.addEventListener("change", async (e) => {
   }
   const c = e.target.closest("[data-ac-perm]"); if (!c || !can("access.manage")) return;
   const u = AC.rows[+c.dataset.uid], row = c.closest("tr");
-  if (c.checked && /^(pack|cc|memo)\./.test(c.dataset.acPerm)) { const t = row.querySelector('[data-ac-perm="menu.tools"]'); if (t && !t.checked) t.checked = true; }
+  if (c.checked && /^(pack|cc|memo|sttb)\./.test(c.dataset.acPerm)) { const t = row.querySelector('[data-ac-perm="menu.tools"]'); if (t && !t.checked) t.checked = true; }
   const arr = ALL_PERMS.filter((k) => { const x = row.querySelector(`[data-ac-perm="${k}"]`); return x && x.checked; });
   const r = await sb.from("app_users").update({ perms: arr }).eq("email", u.email);
   if (r.error) { AC.msg = "!Gagal menyimpan: " + r.error.message; await accessLoad(); $("ac-root").innerHTML = accessHtml(); return; }
   u.perms = arr; if (u.email.toLowerCase() === (S.email || "").toLowerCase()) S.perms = arr;
   acFlash(`Tersimpan: ${u.email} (${arr.length} izin)`);
 });
+// gudang per user: centang satu per satu, atau Semua / Kosongkan
+document.addEventListener("change", (e) => {
+  const c = e.target.closest("[data-ac-wh]"); if (!c || !can("access.manage")) return;
+  const i = +c.dataset.uid, box = c.closest(".ac-whp");
+  const arr = [...box.querySelectorAll("[data-ac-wh]")].filter((x) => x.checked).map((x) => Number(x.dataset.acWh));
+  acWhSave(i, arr);
+});
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ac-whall], [data-ac-whnone]"); if (!b || !can("access.manage")) return;
+  e.preventDefault();
+  if (b.dataset.acWhall != null) return acWhSave(+b.dataset.acWhall, AC.whs.map((w) => Number(w.location_id)));
+  const u = AC.rows[+b.dataset.acWhnone];
+  if (u && u.email.toLowerCase() === (S.email || "").toLowerCase() && !confirm("Kosongkan gudang akun Anda sendiri? Anda tidak akan melihat data gudang mana pun sampai gudang dicentang lagi.")) return;
+  acWhSave(+b.dataset.acWhnone, []);
+});
+// hanya satu dropdown gudang terbuka; klik di luar menutupnya
+document.addEventListener("toggle", (e) => { const d = e.target; if (d.classList && d.classList.contains("ac-whd") && d.open) document.querySelectorAll(".ac-whd[open]").forEach((x) => { if (x !== d) x.open = false; }); }, true);
+document.addEventListener("click", (e) => { if (!e.target.closest(".ac-whd")) document.querySelectorAll(".ac-whd[open]").forEach((x) => (x.open = false)); });
 
 // ---------- mobile: bottom tab bar + tabel jadi kartu ----------
 function paintMobNav() {
@@ -3711,7 +3784,7 @@ async function boot() {
     await sb.auth.signOut(); return;
   }
   S.role = role; S.email = session.user.email;
-  { const { data: me } = await sb.from("app_users").select("perms").ilike("email", S.email).maybeSingle(); S.perms = me && Array.isArray(me.perms) ? me.perms : []; }
+  { const { data: me } = await sb.from("app_users").select("perms,warehouses").ilike("email", S.email).maybeSingle(); S.perms = me && Array.isArray(me.perms) ? me.perms : []; S.allowWh = me && Array.isArray(me.warehouses) ? me.warehouses.map(Number) : []; }
   await namesLoad();
   $("me").textContent = UN.get(S.email.toLowerCase()) || S.email; $("me").title = S.email;
   $("login").hidden = true; $("app").hidden = false;
