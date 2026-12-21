@@ -700,7 +700,9 @@ const NAV = [["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbou
 const MENU_KEYS = NAV.filter((n) => n[0] !== "access").map((n) => n[0]);
 const isMob = () => matchMedia("(max-width:700px)").matches;
 const can = (p) => Array.isArray(S.perms) && S.perms.includes(p);
-function navOk(id) { if (id === "access") return can("access.manage"); return can("menu." + id); }
+function navOk(id) { if (id === "access") return can("access.manage"); if (id === "transfer") return can("menu.transfer") || can("transfer.view"); return can("menu." + id); }
+// Store Transfer: menu.transfer = tampilan penuh; transfer.view saja = terbatas (ringkasan status + daftar STTB, tanpa SLA & prioritas)
+const trFull = () => can("menu.transfer");
 const navList = () => NAV.filter((n) => navOk(n[0]));
 const S = { pkind: "marketplace", pstep: 1, osub: "ship", fpg: 1, wh: "", whs: [], sq: "", sk: "cust", spg: 1, page: "outbound", per: "day", from: "", to: "", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "", perms: [] };
 
@@ -1628,7 +1630,7 @@ async function trLoad() {
   const [act, done] = await Promise.all([
     trAll(() => base().in("stage", ["new", "picking", "packing", "ready_to_ship"]).order("ordered_at")),
     trAll(() => base().eq("stage", "done").gte("stage_changed_at", since).order("stage_changed_at", { ascending: false })),
-    trHolidays(),
+    trFull() ? trHolidays() : null,
   ]);
   const all = act.concat(done), nos = all.map((o) => o.order_no);
   const [ps, docs, mine] = await Promise.all([
@@ -1637,7 +1639,7 @@ async function trLoad() {
     can("sttb.order") ? trIn("sttb_orders", "order_no,store_name,status", nos) : [],
   ]);
   // waktu pertama kali berstatus siap kirim (FINISH_PACK), untuk SLA STTB yang sudah siap kirim / dikirim
-  const rm = new Map(), ids = all.filter((o) => o.stage === "ready_to_ship" || o.stage === "done").map((o) => o.order_id);
+  const rm = new Map(), ids = trFull() ? all.filter((o) => o.stage === "ready_to_ship" || o.stage === "done").map((o) => o.order_id) : [];
   for (let i = 0; i < ids.length; i += 150) {
     const { data } = await sb.from("order_stage_history").select("order_id,changed_at").eq("to_stage", "ready_to_ship").in("order_id", ids.slice(i, i + 150));
     for (const h of data || []) { const c = rm.get(h.order_id); if (!c || h.changed_at < c) rm.set(h.order_id, h.changed_at); }
@@ -1796,26 +1798,26 @@ function trHolHtml() {
 async function trHolSave(fn) { const { error } = await fn(); if (error) alert("Gagal menyimpan hari libur: " + error.message); render(); }
 function trFiltered() {
   const q = TR.q.trim().toLowerCase();
-  return TR.rows.filter((r) => (!TR.st || r.st === TR.st) && (!TR.brand || r.brand === TR.brand) && (!TR.sla || (TR.sla === "warn" ? r.sla.k === "warn" : r.sla.k === "over" && (TR.sla === "over" || !r.sla.done))) &&
+  return TR.rows.filter((r) => (!TR.st || r.st === TR.st) && (!TR.brand || r.brand === TR.brand) && (!TR.sla || !trFull() || (TR.sla === "warn" ? r.sla.k === "warn" : r.sla.k === "over" && (TR.sla === "over" || !r.sla.done))) &&
     (!q || r.order_no.toLowerCase().includes(q) || r.store.toLowerCase().includes(q) || r.code.toLowerCase() === q));
 }
 const trAge = (t) => { if (!t) return "–"; const m = Math.max(0, (Date.now() - new Date(t).getTime()) / 60000); return m < 60 ? `${Math.round(m)} mnt` : m < 1440 ? `${Math.floor(m / 60)} j ${Math.round(m % 60)} mnt` : `${Math.floor(m / 1440)} h ${Math.floor((m % 1440) / 60)} j`; };
 const trDt = (v) => (v ? new Date(v).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }) : "–");
 const TR_TAG = { new: "", picking: "wip", packing: "wip", packed: "ok", ready: "ok", shipped: "ok" };
 function trListHtml() {
-  const rows = trFiltered(), size = 50, pages = Math.max(1, Math.ceil(rows.length / size));
+  const rows = trFiltered(), size = 50, pages = Math.max(1, Math.ceil(rows.length / size)), full = trFull();
   TR.pg = Math.min(TR.pg, pages);
   const body = rows.slice((TR.pg - 1) * size, TR.pg * size).map((r) => {
-    const late = r.sla.k === "over" && !r.sla.done;
+    const late = full && r.sla.k === "over" && !r.sla.done;
     const pk = r.p ? `${r.p.status === "confirmed" ? "Dikonfirmasi" : "Scan"} oleh ${esc(uName(r.p.confirmed_by || r.p.created_by))}` : "–";
     const act = can("pack.scan") && r.st !== "shipped" ? `<button class="pk-btn" style="padding:4px 10px;font-size:12px;white-space:nowrap" data-tr-open="${esc(r.order_no)}">Buka packing</button>` : "";
-    return `<tr${late ? ' style="background:#dc262612"' : ""}><td><b>${esc(r.order_no)}</b>${r.prio ? `<div class="sub" title="Urutan prioritas pengerjaan">prioritas #${r.prio}</div>` : ""}</td>
-      <td><span class="pk-tag ${TR_TAG[r.st]}" style="margin-left:0">${TR_LBL[r.st]}</span><div class="sub">${esc(r.jubelio_status || "")}</div></td><td>${trSlaHtml(r.sla)}</td>
+    return `<tr${late ? ' style="background:#dc262612"' : ""}><td><b>${esc(r.order_no)}</b>${full && r.prio ? `<div class="sub" title="Urutan prioritas pengerjaan">prioritas #${r.prio}</div>` : ""}</td>
+      <td><span class="pk-tag ${TR_TAG[r.st]}" style="margin-left:0">${TR_LBL[r.st]}</span><div class="sub">${esc(r.jubelio_status || "")}</div></td>${full ? `<td>${trSlaHtml(r.sla)}</td>` : ""}
       <td>${esc(r.store || r.code)}${r.store ? "" : `<div class="sub">kode store</div>`}</td><td>${esc(r.warehouse_name || "")}</td><td class="num">${fmtNum(r.qty)}</td>
       <td title="${esc(trDt(r.since))}">${trAge(r.since)}</td><td>${trDt(r.ordered_at)}</td><td>${pk}</td><td>${act}</td></tr>`;
   }).join("");
-  return `<div class="tablewrap scroll"><table><thead><tr><th>No. STTB</th><th>Status</th><th>SLA 48 jam</th><th>Store tujuan</th><th>Gudang</th><th class="num">Qty</th><th>Lama di status</th><th>Dibuat</th><th>Packing di app</th><th></th></tr></thead>
-    <tbody>${body || `<tr><td colspan="10" class="empty">Tidak ada STTB untuk filter ini.</td></tr>`}</tbody></table></div>
+  return `<div class="tablewrap scroll"><table><thead><tr><th>No. STTB</th><th>Status</th>${full ? "<th>SLA 48 jam</th>" : ""}<th>Store tujuan</th><th>Gudang</th><th class="num">Qty</th><th>Lama di status</th><th>Dibuat</th><th>Packing di app</th><th></th></tr></thead>
+    <tbody>${body || `<tr><td colspan="${full ? 10 : 9}" class="empty">Tidak ada STTB untuk filter ini.</td></tr>`}</tbody></table></div>
     <div class="pager"><span>${fmtNum(rows.length)} STTB · ${fmtNum(rows.reduce((n, r) => n + (Number(r.qty) || 0), 0))} pcs</span><button data-tr-pg="-1" ${TR.pg <= 1 ? "disabled" : ""}>‹ Sebelumnya</button><span>Hal ${TR.pg} / ${pages}</span><button data-tr-pg="1" ${TR.pg >= pages ? "disabled" : ""}>Berikutnya ›</button></div>`;
 }
 function trKpis() {
@@ -1836,7 +1838,8 @@ async function renderTransfer() {
   const over = TR.rows.filter((r) => inB(r) && r.sla.k === "over" && !r.sla.done), near = TR.rows.filter((r) => inB(r) && r.sla.k === "warn");
   const fin = TR.rows.filter((r) => inB(r) && r.sla.done && r.sla.k !== "na"), finOver = fin.filter((r) => r.sla.k === "over").length;
   const oldest = over.reduce((m, r) => (!m || r.sla.late > m.sla.late ? r : m), null);
-  const plans = trPlan();
+  const full = trFull(), plans = full ? trPlan() : [];
+  if (!full) { TR.sla = ""; for (const r of TR.rows) r.prio = 0; }
   const slaTips = [
     over.length ? [`<b>${fmtNum(over.length)} STTB melewati SLA 48 jam</b> dan belum siap kirim${oldest ? ` · paling lama <b>${esc(oldest.order_no)}</b> (${esc(oldest.store || oldest.code)}, lewat ${trHrs(oldest.sla.late)} kerja, status ${esc(TR_LBL[oldest.st])})` : ""}. <a href="#" data-tr-sla="late">Tampilkan</a>`, "bad"] : [`Tidak ada STTB aktif yang melewati SLA 48 jam.`],
     near.length ? [`<b>${fmtNum(near.length)} STTB</b> mendekati batas SLA (sisa kurang dari ${TR_SLA_WARN_H} jam kerja). <a href="#" data-tr-sla="warn">Tampilkan</a>`, "warn"] : null,
@@ -1848,18 +1851,19 @@ async function renderTransfer() {
       <label class="field" title="Brand (kode di nomor STTB)"><select id="tr-brand"><option value="">Semua brand</option>${brands.map((b) => `<option value="${esc(b)}" ${b === TR.brand ? "selected" : ""}>${esc(TR_BRANDS[b] ? `${TR_BRANDS[b]} (${b})` : b)}</option>`).join("")}</select></label>
       <label class="field" title="Rentang untuk STTB yang sudah dikirim"><span class="fl">Sudah dikirim</span><select id="tr-days">${[["1", "Hari ini"], ["3", "3 hari"], ["7", "7 hari"], ["30", "30 hari"]].map(([v, l]) => `<option value="${v}" ${TR.days === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <label class="field"><input id="tr-q" type="search" placeholder="Cari no. STTB / store…" value="${esc(TR.q)}"></label>
-      <label class="field" title="Saring berdasarkan SLA 48 jam"><select id="tr-sla"><option value="">Semua SLA</option><option value="late" ${TR.sla === "late" ? "selected" : ""}>Lewat SLA, belum siap kirim</option><option value="warn" ${TR.sla === "warn" ? "selected" : ""}>Mendekati SLA</option><option value="over" ${TR.sla === "over" ? "selected" : ""}>Semua yang lewat SLA</option></select></label>
+      ${full ? `<label class="field" title="Saring berdasarkan SLA 48 jam"><select id="tr-sla"><option value="">Semua SLA</option><option value="late" ${TR.sla === "late" ? "selected" : ""}>Lewat SLA, belum siap kirim</option><option value="warn" ${TR.sla === "warn" ? "selected" : ""}>Mendekati SLA</option><option value="over" ${TR.sla === "over" ? "selected" : ""}>Semua yang lewat SLA</option></select></label>` : ""}
       <button class="chipbtn" id="tr-csv">Unduh CSV</button>
     </div></div>
     <section class="grid kpis" id="tr-kpis">${trKpis()}</section>
-    <section class="panel" style="margin-top:14px"><h3>SLA proses 48 jam kerja (dibuat → siap kirim)</h3>${insights(slaTips)}</section>
-    ${trPlanHtml(plans)}
+    ${full ? `<section class="panel" style="margin-top:14px"><h3>SLA proses 48 jam kerja (dibuat → siap kirim)</h3>${insights(slaTips)}</section>
+    ${trPlanHtml(plans)}` : ""}
     <section class="panel" style="margin-top:14px"><h3 id="tr-title">${TR.st ? "STTB: " + esc(TR_LBL[TR.st]) : "Semua STTB"}</h3>
       <div class="sub">Klik kartu di atas untuk menyaring per status; klik lagi untuk menampilkan semua. STTB aktif diurutkan dari yang paling lama dibuat.</div>
-      <div id="trlist">${trListHtml()}</div></section>${trHolHtml()}${gloss("transfer")}`;
+      <div id="trlist">${trListHtml()}</div></section>${full ? trHolHtml() + gloss("transfer") : gloss("transferLite")}`;
   stampNow();
 }
 GLOSS.transfer = [["STTB / ACB", "order transfer stok ke store yang dibuat sebagai Sales Order (sumber Internal) di Jubelio, bernomor STTB-<brand>-<store>-<jenis>-<tanggal>-<urut>."], ["Baru", "order sudah dibuat (PAID) tetapi belum masuk picklist."], ["Proses picking", "order sedang di-pick (status PICK di Jubelio)."], ["Proses packing", "picking selesai (FINISH_PICK di Jubelio), atau sudah mulai di-scan di Tools > Packing Transfer STTB tetapi belum dikonfirmasi."], ["Selesai packing", "sesi Packing Transfer STTB sudah dikonfirmasi, tetapi di Jubelio belum berstatus siap kirim."], ["Siap kirim", "berstatus FINISH_PACK (siap kirim) di Jubelio, menunggu diambil / dikirim ke store."], ["Sudah dikirim", "order selesai (COMPLETED) di Jubelio pada rentang yang dipilih di filter \"Sudah dikirim\"."], ["SLA 48 jam", "batas waktu proses STTB dari order dibuat sampai berstatus siap kirim (FINISH_PACK): 48 jam kerja = sampai akhir hari kerja ke-2. Order dibuat sebelum 12.00 WIB dihitung mulai hari itu; dibuat 12.00 atau lewat (atau pada hari Minggu / libur) dihitung mulai hari kerja berikutnya. Hari Minggu dan hari libur tidak dihitung. Contoh: dibuat Senin 10.00 → batas Selasa 23.59; dibuat Senin 14.00 → batas Rabu 23.59; dibuat Sabtu 13.00 → batas Selasa 23.59. Merah = sudah lewat batas dan belum siap kirim; kuning = sisa kurang dari 12 jam kerja. STTB yang sudah siap kirim / dikirim tercatat sesuai atau lewat SLA berdasarkan waktu pertama kali berstatus siap kirim."], ["Prioritas pengerjaan", "bila antrean STTB (baru, picking, packing) melebihi kapasitas gudang (General Warehouse / Malatek: 3.000 pcs per hari kerja), STTB diurutkan: batas SLA paling dekat dulu (STTB dengan batas di hari yang sama diurutkan menurut prioritas toko, lalu yang dibuat lebih awal), lalu yang sudah lewat SLA (prioritas toko, lalu yang dibuat lebih awal). Prioritas toko dari yang terjauh: Makassar, Balikpapan, Samarinda (kirim 7-10 hari), Sungai Penuh, Jambi (4-7), Aceh, Padang, Sunplaza Medan, Medan OCBC (3-5), Pekanbaru, Surabaya (2-4), Palembang, Lampung, Yogyakarta, Semarang (2-3), lalu Jabodetabek & Bandung (1 hari). Store yang belum ada di daftar diurutkan setelah Jabodetabek & Bandung. Kapasitas hari ini dikurangi pcs yang sudah siap kirim hari ini. \"Rencana selesai\" = hari STTB itu selesai bila dikerjakan berurutan; \"Akan lewat SLA\" = rencana selesai sesudah batas SLA."], ["Tidak terekam", "waktu siap kirim tidak ada di riwayat tahap (riwayat dicatat sejak 3 Des 2026), jadi SLA-nya tidak dihitung."], ["Lama di status", "waktu sejak STTB masuk status sekarang. Status Jubelio dicek tiap 5 menit, jadi bisa terlambat beberapa menit."], ["Store tujuan", "nama penerima pada STTB (tersedia setelah STTB pernah dibuka di Packing STTB atau dibuat dari Excel); bila belum ada, ditampilkan kode store dari nomor STTB."]];
+GLOSS.transferLite = GLOSS.transfer.filter(([k]) => !["SLA 48 jam", "Prioritas pengerjaan", "Tidak terekam"].includes(k));
 document.addEventListener("click", (e) => {
   if (S.page !== "transfer") return;
   const k = e.target.closest("[data-trst]"); if (k) { TR.st = TR.st === k.dataset.trst ? "" : k.dataset.trst; TR.pg = 1; const h = $("tr-title"); if (h) h.textContent = TR.st ? "STTB: " + TR_LBL[TR.st] : "Semua STTB"; return trPaintBody(); }
@@ -1876,7 +1880,9 @@ document.addEventListener("click", (e) => {
     const head = ["Prioritas", "No. STTB", "Brand", "Store tujuan", "Kode store", "Gudang", "Qty", "Status", "Status Jubelio", "Masuk status", "Dibuat", "Batas SLA", "Siap kirim", "Jam kerja proses", "SLA 48 jam", "Packing oleh"];
     const slaTxt = (s) => (s.k === "na" ? "tidak terekam" : s.k === "over" ? "Lewat SLA" : s.k === "warn" ? "Mendekati SLA" : s.done ? "Sesuai SLA" : "Dalam SLA");
     const lines = trFiltered().map((r) => [r.prio || "", r.order_no, r.brand, r.store, r.code, r.warehouse_name, r.qty, TR_LBL[r.st], r.jubelio_status, trDt(r.since), trDt(r.ordered_at), r.sla.deadline ? trDl(r.sla.deadline) : "", trDt(r.readyAt), r.sla.h == null ? "" : r.sla.h.toFixed(1).replace(".", ","), slaTxt(r.sla), r.p ? uName(r.p.confirmed_by || r.p.created_by) : ""]);
-    const csv = [head, ...lines].map((a) => a.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
+    // akses terbatas: tanpa kolom prioritas dan SLA
+    const keep = (a) => (trFull() ? a : a.filter((_, i) => ![0, 11, 12, 13, 14].includes(i)));
+    const csv = [head, ...lines].map(keep).map((a) => a.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\r\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" })); a.download = `store-transfer-${wibToday()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 });
@@ -3541,7 +3547,7 @@ async function namesLoad() {
 // ---------- manajemen akses (izin per fitur) ----------
 const MENU_LABEL = Object.fromEntries(NAV.map((n) => [n[0], n[1]]));
 const PERM_GROUPS = [
-  ["Menu", [["menu.outbound", "Outbound", "Buka menu Analisa Outbound"], ["menu.inbound", "Inbound", "Buka menu Analisa Inbound"], ["menu.bin", "Bin", "Buka menu Bin Location & Kapasitas"], ["menu.productivity", "Produktivitas", "Buka menu Productivity"], ["menu.userperf", "User Perf", "Buka menu User Performance"], ["menu.stocksync", "Sync Stock", "Buka menu Sync Stock (pemantauan sync stok Jubelio ke marketplace)"], ["menu.transfer", "Store Transfer", "Buka menu Store Transfer (pantau status STTB ke store)"], ["menu.tools", "Tools", "Buka menu Tools (wajib untuk fitur Packing, Cycle Count, Order dari Memo, dan Order STTB dari Excel)"]]],
+  ["Menu", [["menu.outbound", "Outbound", "Buka menu Analisa Outbound"], ["menu.inbound", "Inbound", "Buka menu Analisa Inbound"], ["menu.bin", "Bin", "Buka menu Bin Location & Kapasitas"], ["menu.productivity", "Produktivitas", "Buka menu Productivity"], ["menu.userperf", "User Perf", "Buka menu User Performance"], ["menu.stocksync", "Sync Stock", "Buka menu Sync Stock (pemantauan sync stok Jubelio ke marketplace)"], ["menu.transfer", "Store Transfer", "Buka menu Store Transfer lengkap: status STTB, SLA, prioritas pengerjaan, hari libur"], ["transfer.view", "Transfer (terbatas)", "Buka menu Store Transfer terbatas: hanya ringkasan per status dan daftar STTB, tanpa SLA dan prioritas"], ["menu.tools", "Tools", "Buka menu Tools (wajib untuk fitur Packing, Cycle Count, Order dari Memo, dan Order STTB dari Excel)"]]],
   ["Packing STTB", [["pack.scan", "Scan", "Scan packing Transfer STTB"], ["pack.print", "Cetak", "Cetak surat jalan (hanya di versi web)"], ["pack.cancel", "Batalkan", "Batalkan / hapus sesi packing yang berjalan"]]],
   ["Cycle Count", [["cc.count", "Hitung", "Mengerjakan tugas hitung (scan dan isi qty)"], ["cc.sessions", "Lihat sesi", "Melihat daftar dan detail sesi, unduh CSV, cetak"], ["cc.create", "Buat lembar", "Membuat lembar hitung dari stok bin"], ["cc.assign", "Penugasan", "Membagi area ke petugas dan menunjuk checker"], ["cc.review", "Verifikasi", "Recount, verifikasi, dan kirim ke review"], ["cc.approve", "Setujui", "Setujui / buka lagi / batalkan sesi, lihat log aktivitas"], ["cc.delete", "Hapus sesi", "Hapus sesi secara permanen"]]],
   ["Order Memo", [["memo.order", "Buat order", "Upload PDF memo (giveaway / request brand) dan buat Sales Order di Jubelio"]]],
