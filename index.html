@@ -2156,6 +2156,9 @@ const tkDelvLate = (s) => !!s && !!s.delivered_at && !!s.sla_deadline && Date.pa
 const TK_SH = "resi,recipient_name,dest_city,dest_district,created_at_otw,status,status_label,is_delayed,sla_deadline,delivered_at,pod_by,total_koli,chargeable_weight,service,mode,is_return,last_desc,last_loc,last_at,synced_at";
 const TK_TR = "order_no,resi,source,match_note,set_by,set_at";
 const tkChain = (n) => /HEY\s*(LOCAL|MALE)|\bHSC\b/i.test(String(n || ""));
+// panel "resi belum cocok" hanya untuk resi mulai 10 Des 2026: riwayat "siap kirim" baru lengkap sejak 9 Des 20.00 WIB
+// (MATCH_FROM di edge function otw-track), jadi resi gelombang kirim 9 Des ke bawah memang tidak bisa dicocokkan otomatis
+const TK_MATCH_FROM = Date.parse("2026-12-10T00:00:00+07:00");
 async function tkLoad() {
   const since = new Date(Date.parse(addDays(wibToday(), -(Number(TK.days) - 1)) + "T00:00:00+07:00")).toISOString();
   const sel = "order_id,order_no,location_id,warehouse_name,stage,stage_changed_at,ordered_at,qty";
@@ -2186,9 +2189,9 @@ async function tkLoad() {
   const rank = (r) => (r.g === "wait" ? 0 : r.g === "problem" ? 1 : r.late ? 2 : r.g === "process" ? 3 : r.g === "transit" ? 4 : 5);
   const ts = (v) => (v ? Date.parse(v) : 0);
   TK.rows.sort((a, b) => rank(a) - rank(b) || (a.g === "delivered" ? ts(b.s && b.s.delivered_at) - ts(a.s && a.s.delivered_at) : ts(a.s && a.s.created_at_otw) - ts(b.s && b.s.created_at_otw)) || a.order_no.localeCompare(b.order_no));
-  // resi ke store (HEYLOCAL / HEYMALE) yang belum cocok ke STTB mana pun
-  const used = new Set(trk.map((t) => t.resi));
-  TK.unmatched = ships.filter((s) => !s.is_return && tkChain(s.recipient_name) && !used.has(s.resi) && ts(s.created_at_otw) >= Date.parse(since));
+  // resi ke store (HEYLOCAL / HEYMALE) yang belum cocok ke STTB mana pun; resi sebelum TK_MATCH_FROM tidak ikut dicocokkan otomatis
+  const used = new Set(trk.map((t) => t.resi)), from = Math.max(Date.parse(since), TK_MATCH_FROM);
+  TK.unmatched = ships.filter((s) => !s.is_return && tkChain(s.recipient_name) && !used.has(s.resi) && ts(s.created_at_otw) >= from);
 }
 function tkFiltered() {
   const q = TK.q.trim().toLowerCase();
