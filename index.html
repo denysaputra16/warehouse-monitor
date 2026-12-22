@@ -1056,16 +1056,13 @@ const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 async function stepRows(from, to) {
   const key = `ps:${from}:${to}:${S.wh}:${S.pkind}`;
   if (S.cache[key]) return S.cache[key];
-  const out = [];
-  for (let o = 0; o < 30000; o += 1000) {
-    let qy = sb.from("v_process_steps").select("step,order_no,start_at,end_at,minutes,day,qty").eq("kind", S.pkind).gte("day", from).lte("day", to);
-    qy = whQ(qy);
-    const { data, error } = await qy.order("step").order("order_id").range(o, o + 999);
-    if (error) throw new Error(error.message);
-    out.push(...(data || []));
-    if (!data || data.length < 1000) break;
-  }
-  return (S.cache[key] = out);
+  // tiap tahap diambil sendiri dan bersamaan: jauh lebih ringan untuk database daripada membuka halaman demi halaman dari semua tahap
+  const kind = S.pkind, wh = S.wh;   // dikunci di awal agar tidak tercampur bila pengguna mengganti pilihan
+  const one = (step) => trAll(() => {
+    const qy = sb.from("v_process_steps").select("step,order_no,start_at,end_at,minutes,day,qty").eq("kind", kind).eq("step", step).gte("day", from).lte("day", to);
+    return (wh ? qy.eq("location_id", Number(wh)) : whQ(qy)).order("order_id");
+  });
+  return (S.cache[key] = (await Promise.all(psteps().map(sn).sort((x, y) => x - y).map(one))).flat());
 }
 // Manpower (hanya marketplace): nama picker/packer dicatat dari Jubelio (tabel staff_activity)
 async function backlogRows(from, to) {
