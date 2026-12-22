@@ -2478,26 +2478,32 @@ const ibData = async (qy) => { const { data, error } = await qy; if (error) thro
 const ibNowWib = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 16);
 const ibMin = (a, b) => (Date.parse(b) - Date.parse(a)) / 60000;
 const ibWh = (id) => (S.whs.find((w) => Number(w.location_id) === Number(id)) || {}).name || "Gudang " + id;
-const IB_ST = { waiting: ["Menunggu", "b-mid"], receiving: ["Sedang receiving", "b-low"], done: ["Selesai", "b-ok"], cancelled: ["Dibatalkan", "b-gray"] };
+const IB_ST = { waiting: ["Menunggu", "b-mid"], receiving: ["Dalam proses", "b-low"], done: ["Selesai", "b-ok"], cancelled: ["Dibatalkan", "b-gray"] };
 const ibBadge = (m, k) => `<span class="badge ${m[k][1]}">${m[k][0]}</span>`;
 const ibTh = (hs) => `<thead><tr>${hs.map((h) => (h[0] === "#" ? `<th class="num">${h.slice(1)}</th>` : `<th>${h}</th>`)).join("")}</tr></thead>`;
 const ibTable = (hs, body, empty) => `<div class="tablewrap scroll"><table>${ibTh(hs)}<tbody>${body || `<tr><td colspan="${hs.length}" class="empty">${empty}</td></tr>`}</tbody></table></div>`;
-const ibBtn = (a, label, data = "", cls = "") => `<button class="pk-btn ${cls}" style="padding:5px 11px;font-size:12px;height:auto;white-space:nowrap" data-ib="${a}" ${data}>${label}</button>`;
+const ibBtn = (a, label, data = "", cls = "") => `<button class="pk-btn ${cls}" style="white-space:nowrap" data-ib="${a}" ${data}>${label}</button>`;
 const ibWhSel = () => `<label class="field" title="Gudang"><span>${icon("pin")}</span><select id="wh"><option value="">Semua gudang</option>${S.whs.map((w) => `<option value="${w.location_id}" ${String(w.location_id) === S.wh ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></label>`;
 
 document.head.insertAdjacentHTML("beforeend", `<style>
-  .ib-card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-bottom:10px; display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
-  .ib-card.hot { border-color:#dc2626; } .ib-no { font-size:22px; font-weight:800; min-width:34px; text-align:center; } .ib-main { flex:1; min-width:200px; } .ib-ttl { font-size:16px; font-weight:800; overflow-wrap:anywhere; }
-  .ib-facts { display:flex; gap:6px 16px; flex-wrap:wrap; margin-top:5px; font-size:13px; } .ib-act { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  .ib-big { font-size:16px !important; font-weight:800; padding:12px 20px !important; height:auto !important; min-height:48px; border-radius:12px !important; }
-  .ib-more summary { cursor:pointer; font-size:13px; font-weight:700; padding:8px 4px; } .ib-more[open] { flex-basis:100%; }
-  .ib-scan { max-width:760px; margin:0 auto; } .ib-prog { font-size:34px; font-weight:800; line-height:1.15; } .ib-prog small { font-size:17px; font-weight:600; opacity:.75; }
-  .ib-bar { height:14px; border-radius:9px; background:var(--line); overflow:hidden; margin:8px 0 14px; } .ib-bar i { display:block; height:100%; background:#16a34a; }
-  .ib-fb { border-radius:14px; padding:14px 16px; margin-bottom:12px; font-size:18px; font-weight:800; background:var(--surface2); overflow-wrap:anywhere; } .ib-fb small { display:block; font-size:14px; font-weight:600; margin-top:3px; }
+  #ib-root { font-size:13px; line-height:1.55; } #ib-root .pagehead { margin:4px 0 18px; gap:12px; } #ib-root .pagehead .lede { font-size:13px; }
+  #ib-root .panel, #ib-root .pk-card { padding:18px 20px; margin-bottom:20px !important; } #ib-root .panel h3, #ib-root .pk-card h3 { font-size:14.5px; margin:0 0 6px; } #ib-root .panel .sub, #ib-root .pk-card .sub { font-size:12px; line-height:1.5; }
+  #ib-root .kpis { gap:14px; margin-bottom:20px; } #ib-root .kpi { padding:14px 16px; } #ib-root .kpi b { font-size:20px; margin-top:8px; } #ib-root .kpi .top { font-size:12px; } #ib-root .kpi small { font-size:11.5px; margin-top:4px; }
+  #ib-root th { padding:9px 12px; } #ib-root td { padding:10px 12px; font-size:12.5px; } #ib-root .tablewrap.scroll { max-height:460px; } #ib-root .toolbar { margin:14px 0 !important; gap:12px; } #ib-root .pk-row { gap:12px; } #ib-root details.gloss { padding:14px 20px; margin-top:0; }
+  #ib-root .pk-btn { font-size:12.5px; font-weight:600; padding:0 14px; height:34px; min-height:34px; border-radius:9px; } #ib-root .pk-lbl { font-size:11.5px; font-weight:600; }
+  #ib-root .pk-btn.ib-big, .pk-cam .ib-big { font-size:13px; font-weight:700; padding:0 18px; height:40px; min-height:40px; border-radius:10px; }
+  .ib-card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 18px; margin-top:14px; display:flex; gap:14px 18px; align-items:center; flex-wrap:wrap; }
+  .ib-card.hot { border-color:#dc2626; } .ib-no { width:28px; height:28px; border-radius:50%; background:var(--surface2); font-size:13px; font-weight:700; display:grid; place-items:center; flex:none; } .ib-main { flex:1; min-width:190px; } .ib-ttl { font-size:14px; font-weight:700; overflow-wrap:anywhere; margin-bottom:3px; }
+  .ib-facts { display:flex; gap:6px 18px; flex-wrap:wrap; align-items:center; margin-top:8px; font-size:12px; color:var(--mute); } .ib-act { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+  .ib-more summary { cursor:pointer; font-size:12.5px; font-weight:600; padding:8px 4px; } .ib-more[open] { flex-basis:100%; } .ib-more[open] > summary { margin-bottom:8px; }
+  .ib-scan { max-width:760px; margin:0 auto; } .ib-prog { font-size:22px; font-weight:800; line-height:1.3; } .ib-prog small { font-size:13px; font-weight:500; color:var(--mute); }
+  .ib-bar { height:8px; border-radius:9px; background:var(--line); overflow:hidden; margin:10px 0 20px; } .ib-bar i { display:block; height:100%; background:#16a34a; }
+  .ib-fb { border-radius:12px; padding:14px 18px; margin-bottom:16px; font-size:14.5px; line-height:1.45; font-weight:700; background:var(--surface2); overflow-wrap:anywhere; } .ib-fb small { display:block; font-size:12.5px; font-weight:500; margin-top:5px; }
   .ib-fb.ok { background:#15803d; color:#fff; } .ib-fb.err { background:#b91c1c; color:#fff; }
-  .ib-chips { display:flex; gap:8px; flex-wrap:wrap; margin:6px 0 14px; } .ib-chips button { flex:1; min-width:150px; border:2px solid var(--line); background:var(--card); color:var(--ink); border-radius:12px; padding:12px; font:inherit; font-weight:700; cursor:pointer; } .ib-chips button.on { border-color:#15803d; background:#15803d; color:#fff; }
-  .ib-row { display:flex; gap:8px; margin-bottom:12px; align-items:stretch; flex-wrap:wrap; } .ib-row input { height:52px !important; font-size:18px !important; border-radius:12px !important; min-width:0 !important; } .ib-row .q { flex:0 0 92px !important; text-align:center; }
-  .ib-rack { font-size:30px; font-weight:800; line-height:1.15; overflow-wrap:anywhere; }
+  .ib-chips { display:flex; gap:12px; flex-wrap:wrap; margin:10px 0 18px; } .ib-chips button { flex:1; min-width:150px; border:1.5px solid var(--line); background:var(--card); color:var(--ink); border-radius:10px; padding:10px 14px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; } .ib-chips button.on { border-color:#15803d; background:#15803d; color:#fff; } .ib-chips small { font-size:12px; font-weight:500; }
+  .ib-row { display:flex; gap:12px; margin-bottom:16px; align-items:center; flex-wrap:wrap; } #ib-root .ib-row .ac-in { height:40px; font-size:14px; padding:0 12px; border-radius:10px; min-width:0; } #ib-root .ib-row .q { flex:0 0 76px; text-align:center; } #ib-root .ac-in::placeholder { font-size:13px; }
+  .ib-rack { font-size:21px; font-weight:800; line-height:1.3; margin:4px 0 8px; overflow-wrap:anywhere; }
+  @media (max-width:700px) { #ib-root .panel, #ib-root .pk-card { padding:16px; } #ib-root .pk-btn { min-height:38px; } #ib-root .pk-btn.ib-big { height:44px; min-height:44px; } #ib-root .ib-row .ac-in { height:44px; } .ib-card { padding:14px 16px; } .ib-card > .ib-big { width:100%; } #ib-root .kpis { gap:12px; } }
 </style>`);
 async function renderInbProc() {
   const el = $("view"); if (!S.silent && !$("ib-root")) el.innerHTML = loading();
@@ -2520,22 +2526,22 @@ async function ibCheckin() {
   const today = rows.filter((r) => r.status !== "cancelled" && WIB_YMD.format(new Date(r.arrived_at)) === wibToday());
   const f = IB.form, v = (k) => esc(f[k] ?? "");
   const inp = (k, l, attr = "") => `<label style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:150px"><span class="pk-lbl">${l}</span><input class="ac-in" style="height:36px;min-width:0;flex:none" data-ibf="${k}" value="${v(k)}" ${attr}></label>`;
-  const form = !can("inb.checkin") ? "" : IB.po ? `<div class="pk-card"><h3>Check in kedatangan</h3>
+  const form = !can("inb.checkin") ? "" : IB.po ? `<div class="pk-card"><h3>Data Kedatangan</h3>
       <div class="sub" style="margin-bottom:10px">PO <b>${esc(IB.po.doc_no)}</b> · ${esc(IB.po.supplier || "tanpa nama vendor")} · ${esc(ibWh(IB.po.location_id))}${IB.po.receive_pct > 0 ? ` · sudah diterima ${Math.round(IB.po.receive_pct)}%` : ""}</div>
       <div class="pk-row" style="align-items:flex-end">
         <label style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:190px"><span class="pk-lbl">Jam datang (WIB)</span><input type="datetime-local" class="ac-in" style="height:36px;min-width:0;flex:none" data-ibf="at" value="${esc(f.at || ibNowWib())}" max="${ibNowWib()}"></label>
-        ${inp("koli", "Jumlah koli di surat jalan", 'type="number" min="0" inputmode="numeric"')}${inp("qty_sj", "Total pcs di surat jalan", 'type="number" min="0" inputmode="numeric"')}${inp("sj_no", "No. surat jalan", 'maxlength="60"')}
+        ${inp("koli", "Koli (surat jalan)", 'type="number" min="0" inputmode="numeric"')}${inp("qty_sj", "Total pcs (surat jalan)", 'type="number" min="0" inputmode="numeric"')}${inp("sj_no", "No. surat jalan", 'maxlength="60"')}
       </div>
-      <details class="ib-more"><summary>Isian tambahan (boleh dikosongkan)</summary><div class="pk-row" style="align-items:flex-end;margin-top:6px">${inp("driver", "Nama pengirim", 'maxlength="60"')}${inp("plate", "No. kendaraan", 'maxlength="20"')}${inp("note", "Catatan", 'maxlength="200"')}</div></details>
-      <label style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" data-ibf="urgent" ${f.urgent ? "checked" : ""}> Mendesak, kerjakan paling dulu</label>
-      <div class="pk-actions"><button class="pk-btn ok ib-big" data-ib="save">Barang sudah datang</button><button class="pk-btn ib-big" data-ib="clearpo">Ganti PO</button></div></div>`
-    : `<div class="pk-card"><h3>PO mana yang datang?</h3><div class="sub" style="margin-bottom:10px">Scan barcode PO, atau ketik nomor PO atau nama vendor.</div>
-      <div class="ib-row"><input id="ib-q" class="ac-in" style="flex:1 1 220px" value="${esc(IB.q)}" placeholder="Nomor PO atau nama vendor" autocomplete="off"><button class="pk-btn pri ib-big" data-ib="find">Cari</button><button class="pk-btn ib-big" data-ib="pocam">Kamera</button></div>
-      ${IB.found ? IB.found.map((r, i) => `<div class="ib-card"><div class="ib-main"><div class="ib-ttl">${esc(r.doc_no)}</div><div class="ib-facts"><span>${esc(r.supplier || "Tanpa nama vendor")}</span><span>${esc(ibWh(r.location_id))}</span><span>PO ${trDt(r.ordered_at)}</span>${r.receive_pct > 0 ? `<span>Sudah diterima ${Math.round(r.receive_pct)}%</span>` : ""}</div></div><button class="pk-btn pri ib-big" data-ib="pick" data-i="${i}">Pilih</button></div>`).join("") + `<div class="sub">${IB.found.length ? "Tidak ada di daftar?" : "PO tidak ditemukan. PO yang baru dibuat bisa dicari langsung."} ${ibBtn("findlive", "Cari langsung di Jubelio")}</div>` : ""}</div>`;
-  const body = rows.map((r) => `<tr><td>${trDt(r.arrived_at)}</td><td><b>${esc(r.po_no)}</b>${r.urgent ? ' <span class="badge b-bad">Mendesak</span>' : ""}</td><td>${esc(r.supplier || "–")}</td><td>${esc(ibWh(r.location_id))}</td><td class="num">${fmtNum(r.koli)}</td><td class="num">${fmtNum(r.qty_sj)}</td><td>${esc(r.sj_no || "–")}</td><td>${ibBadge(IB_ST, r.status)}</td><td>${esc(uName(r.created_by))}</td></tr>`).join("");
-  return `<div class="pagehead"><p class="lede">Catat setiap kedatangan barang dari vendor. Jam check in menentukan urutan pengerjaan di Receiving.</p>${ibWhSel()}</div>
-    ${form}<section class="grid kpis">${kpi("acc", "inb", "Datang hari ini", fmtNum(today.length), "PO sudah check in", "PO")}${kpi("low", "box", "Koli hari ini", fmtNum(sum(today, "koli")), "dari kolom jumlah koli", "koli")}${kpi("ok", "chart", "Pcs surat jalan hari ini", fmtNum(sum(today, "qty_sj")), "menurut surat jalan vendor", "pcs")}</section>
-    <section class="panel"><h3>Kedatangan 7 hari terakhir</h3>${ibTable(["Datang", "No. PO", "Vendor", "Gudang", "#Koli", "#Pcs SJ", "No. SJ", "Status", "Oleh"], body, "Belum ada check in.")}</section>`;
+      <details class="ib-more"><summary>Informasi tambahan (opsional)</summary><div class="pk-row" style="align-items:flex-end;margin-top:6px">${inp("driver", "Nama pengirim", 'maxlength="60"')}${inp("plate", "No. kendaraan", 'maxlength="20"')}${inp("note", "Catatan", 'maxlength="200"')}</div></details>
+      <label style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" data-ibf="urgent" ${f.urgent ? "checked" : ""}> Prioritas: dahulukan di antrean receiving</label>
+      <div class="pk-actions"><button class="pk-btn ok ib-big" data-ib="save">Konfirmasi Kedatangan</button><button class="pk-btn ib-big" data-ib="clearpo">Pilih PO Lain</button></div></div>`
+    : `<div class="pk-card"><h3>Check In Kedatangan PO</h3><div class="sub" style="margin-bottom:10px">Cari berdasarkan barcode, nomor PO, atau nama vendor.</div>
+      <div class="ib-row"><input id="ib-q" class="ac-in" style="flex:1 1 130px" value="${esc(IB.q)}" placeholder="Nomor PO atau nama vendor" autocomplete="off"><button class="pk-btn pri ib-big" data-ib="find">Cari</button><button class="pk-btn ib-big" data-ib="pocam">Kamera</button></div>
+      ${IB.found ? IB.found.map((r, i) => `<div class="ib-card"><div class="ib-main"><div class="ib-ttl">${esc(r.doc_no)}</div><div class="ib-facts"><span>${esc(r.supplier || "Tanpa nama vendor")}</span><span>${esc(ibWh(r.location_id))}</span><span>PO ${trDt(r.ordered_at)}</span>${r.receive_pct > 0 ? `<span>Sudah diterima ${Math.round(r.receive_pct)}%</span>` : ""}</div></div><button class="pk-btn pri ib-big" data-ib="pick" data-i="${i}">Pilih</button></div>`).join("") + `<div class="sub">${IB.found.length ? "PO tidak tercantum?" : "PO tidak ditemukan. PO yang baru terbit dapat dicari langsung ke Jubelio."} ${ibBtn("findlive", "Cari di Jubelio")}</div>` : ""}</div>`;
+  const body = rows.map((r) => `<tr><td>${trDt(r.arrived_at)}</td><td><b>${esc(r.po_no)}</b>${r.urgent ? ' <span class="badge b-bad">Prioritas</span>' : ""}</td><td>${esc(r.supplier || "–")}</td><td>${esc(ibWh(r.location_id))}</td><td class="num">${fmtNum(r.koli)}</td><td class="num">${fmtNum(r.qty_sj)}</td><td>${esc(r.sj_no || "–")}</td><td>${ibBadge(IB_ST, r.status)}</td><td>${esc(uName(r.created_by))}</td></tr>`).join("");
+  return `<div class="pagehead"><p class="lede">Pencatatan kedatangan barang dari vendor. Waktu check in menjadi dasar prioritas receiving.</p>${ibWhSel()}</div>
+    ${form}<section class="grid kpis">${kpi("acc", "inb", "Kedatangan hari ini", fmtNum(today.length), "PO telah check in", "PO")}${kpi("low", "box", "Koli hari ini", fmtNum(sum(today, "koli")), "berdasarkan surat jalan", "koli")}${kpi("ok", "chart", "Pcs hari ini", fmtNum(sum(today, "qty_sj")), "berdasarkan surat jalan", "pcs")}</section>
+    <section class="panel"><h3>Kedatangan 7 hari terakhir</h3>${ibTable(["Datang", "No. PO", "Vendor", "Gudang", "#Koli", "#Pcs SJ", "No. SJ", "Status", "Oleh"], body, "Belum ada kedatangan tercatat.")}</section>`;
 }
 async function ibSave() {
   const f = IB.form, n = (k) => (String(f[k] ?? "").trim() === "" ? null : Math.max(0, Math.round(Number(f[k])))), s = (k) => String(f[k] ?? "").trim() || null;
@@ -2572,24 +2578,24 @@ async function ibReceiving() {
   const lead = bills.filter((b) => b.arrival).map((b) => ibMin(b.arrival.arrived_at, b.bill_at)), noArr = bills.filter((b) => !b.arrival_id).length;
   const old = que.filter((r) => ibMin(r.arrived_at, Date.now()) > 1440).length, act = can("inb.checkin");
   const qBody = que.map((r, i) => `<div class="ib-card ${r.urgent ? "hot" : ""}"><div class="ib-no">${i + 1}</div><div class="ib-main"><div class="ib-ttl">${esc(r.po_no)}</div><div>${esc(r.supplier || "Tanpa nama vendor")}</div>
-      <div class="ib-facts"><span class="badge ${ibMin(r.arrived_at, Date.now()) > 1440 ? "b-bad" : "b-gray"}">Menunggu ${trAge(r.arrived_at)}</span>${r.urgent ? '<span class="badge b-bad">Mendesak</span>' : ""}${r.status === "receiving" ? '<span class="badge b-low">Sedang dikerjakan</span>' : ""}${r.koli != null ? `<span>${fmtNum(r.koli)} koli</span>` : ""}${r.qty_sj != null ? `<span>${fmtNum(r.qty_sj)} pcs di surat jalan</span>` : ""}<span>${esc(ibWh(r.location_id))}</span></div>
+      <div class="ib-facts"><span class="badge ${ibMin(r.arrived_at, Date.now()) > 1440 ? "b-bad" : "b-gray"}">Menunggu ${trAge(r.arrived_at)}</span>${r.urgent ? '<span class="badge b-bad">Prioritas</span>' : ""}${r.status === "receiving" ? '<span class="badge b-low">Dalam proses</span>' : ""}${r.koli != null ? `<span>${fmtNum(r.koli)} koli</span>` : ""}${r.qty_sj != null ? `<span>${fmtNum(r.qty_sj)} pcs di surat jalan</span>` : ""}<span>${esc(ibWh(r.location_id))}</span></div>
       ${r.bill_error ? `<div class="sub" style="color:var(--t-bad,#b91c1c)">Belum terkirim ke Jubelio: ${esc(r.bill_error)}</div>` : ""}</div>
-    <div class="ib-act">${can("inb.receive") ? `<button class="pk-btn pri ib-big" data-ib="scan" data-id="${r.id}">${r.status === "receiving" ? "Lanjut scan" : "Mulai scan"}</button>` : ""}
-      <details class="ib-more"><summary>Lainnya</summary><div class="ib-act">${ibBtn("sheet", "Cetak lembar cek", `data-id="${r.id}"`)}${act && r.status === "waiting" ? ibBtn("start", "Tandai mulai tanpa scan", `data-id="${r.id}"`) : ""}${act ? ibBtn("urgent", r.urgent ? "Batal mendesak" : "Jadikan mendesak", `data-id="${r.id}"`) + ibBtn("cancel", "Batalkan check in", `data-id="${r.id}"`) : ""}</div></details></div></div>`).join("");
+    <div class="ib-act">${can("inb.receive") ? `<button class="pk-btn pri ib-big" data-ib="scan" data-id="${r.id}">${r.status === "receiving" ? "Lanjutkan Scan" : "Mulai Receiving"}</button>` : ""}
+      <details class="ib-more"><summary>Lainnya</summary><div class="ib-act">${ibBtn("sheet", "Cetak lembar cek", `data-id="${r.id}"`)}${act && r.status === "waiting" ? ibBtn("start", "Mulai tanpa scan", `data-id="${r.id}"`) : ""}${act ? ibBtn("urgent", r.urgent ? "Hapus prioritas" : "Jadikan prioritas", `data-id="${r.id}"`) + ibBtn("cancel", "Batalkan check in", `data-id="${r.id}"`) : ""}</div></details></div></div>`).join("");
   const ql = IB.bq.trim().toLowerCase(), shown = bills.filter((b) => !ql || [b.bill_no, b.po_no, b.supplier].some((x) => String(x || "").toLowerCase().includes(ql)));
   const bBody = shown.map((b) => {
     const a = b.arrival, d = a && a.status === "done" ? ibDiff(a, tot.get(b.arrival_id) || 0) : [];
     return `<tr><td><b>${esc(b.bill_no)}</b><div class="sub">${esc(b.po_no || "tanpa PO")} · ${esc(ibWh(b.location_id))}</div></td><td>${esc(b.supplier || "–")}</td><td>${a ? trDt(a.arrived_at) : b.arrival_id ? "–" : `<span class="badge b-mid">Tanpa check in</span>`}</td><td>${trDt(b.bill_at)}</td><td>${a ? fmtDur(ibMin(a.arrived_at, b.bill_at)) : "–"}</td><td class="num">${a ? fmtNum(a.qty_sj) : "–"}</td><td class="num"><b>${fmtNum(b.qty)}</b></td><td>${d.length ? d.map(ibDiffBadge).join(" ") : "–"}</td>
       <td><span title="${esc(b.wa_error || "")}">${ibBadge(IB_WA, b.wa_status)}</span>${b.wa_error ? `<div class="sub" style="max-width:220px">${esc(b.wa_error)}</div>` : ""}</td>
-      <td><div class="pk-row" style="gap:6px;flex-wrap:nowrap">${ibBtn("pdf", "Bukti PDF", `data-id="${b.bill_id}"`)}${can("inb.wa") ? ibBtn("send", b.wa_status === "sent" ? "Kirim ulang WA" : "Kirim WA", `data-id="${b.bill_id}" data-no="${esc(b.bill_no)}" data-loc="${b.location_id}"`) : ""}</div></td></tr>`;
+      <td><div class="pk-row" style="gap:8px;flex-wrap:nowrap">${ibBtn("pdf", "Bukti PDF", `data-id="${b.bill_id}"`)}${can("inb.wa") ? ibBtn("send", b.wa_status === "sent" ? "Kirim ulang WA" : "Kirim WA", `data-id="${b.bill_id}" data-no="${esc(b.bill_no)}" data-loc="${b.location_id}"`) : ""}</div></td></tr>`;
   }).join("");
-  return `<div class="pagehead"><p class="lede">Kerjakan PO dari urutan paling atas. Scan barangnya, lalu buat BIL ke Jubelio.</p>${ibWhSel()}</div>
-    ${warn}<section class="panel" style="margin-bottom:14px"><h3>Urutan pengerjaan</h3><div class="sub" style="margin-bottom:10px">Kerjakan dari nomor 1.</div>${qBody || `<div class="empty">Tidak ada PO yang menunggu receiving.</div>`}</section>
-    <section class="grid kpis">${kpi(que.length ? "mid" : "ok", "clock", "Antrean receiving", fmtNum(que.length), `${fmtNum(que.filter((r) => r.status === "receiving").length)} sedang dikerjakan`, "PO")}
+  return `<div class="pagehead"><p class="lede">Penerimaan barang berdasarkan prioritas kedatangan, dari scan hingga penerbitan BIL.</p>${ibWhSel()}</div>
+    ${warn}<section class="panel" style="margin-bottom:14px"><h3>Antrean Receiving</h3><div class="sub">Diurutkan berdasarkan prioritas dan waktu kedatangan.</div>${qBody || `<div class="empty">Tidak ada PO dalam antrean.</div>`}</section>
+    <section class="grid kpis">${kpi(que.length ? "mid" : "ok", "clock", "PO dalam antrean", fmtNum(que.length), `${fmtNum(que.filter((r) => r.status === "receiving").length)} dalam proses`, "PO")}
       ${kpi(old ? "bad" : "ok", "alert", "Menunggu lebih dari 24 jam", fmtNum(old), que.length ? `terlama ${trAge(que.reduce((m, r) => (r.arrived_at < m ? r.arrived_at : m), que[0].arrived_at))}` : "tidak ada antrean", "PO")}
-      ${kpi("acc", "chart", "Datang sampai BIL terbit", fmtDur(mean(lead)), `rata-rata ${fmtNum(lead.length)} BIL yang punya check in`)}
+      ${kpi("acc", "chart", "Lead time receiving", fmtDur(mean(lead)), `rata-rata ${fmtNum(lead.length)} BIL dengan check in`)}
       ${kpi("ok", "box", "Diterima", fmtNum(sum(bills, "qty")), `${fmtNum(bills.length)} BIL · ${fmtNum(noArr)} tanpa check in`, "pcs")}</section>
-    <section class="panel"><h3>Hasil receiving (BIL)</h3><div class="sub">Selisih = koli dan total pcs yang diterima (semua BIL satu kedatangan) dibanding surat jalan.</div>
+    <section class="panel"><h3>Riwayat Penerimaan (BIL)</h3><div class="sub">Selisih dihitung dari koli dan total pcs aktual seluruh BIL dalam satu kedatangan terhadap surat jalan.</div>
       <div class="toolbar" style="margin:8px 0"><input id="ib-bq" class="ac-in" style="height:34px" value="${esc(IB.bq)}" placeholder="Cari BIL, PO, atau vendor"><select id="ib-days" class="ac-role" style="height:34px">${[["1", "Hari ini"], ["7", "7 hari"], ["30", "30 hari"], ["90", "90 hari"]].map(([k, l]) => `<option value="${k}" ${IB.days === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       ${ibTable(["BIL / PO", "Vendor", "Datang", "BIL terbit", "Lama proses", "#Pcs SJ", "#Diterima", "Selisih", "WhatsApp", ""], bBody, "Belum ada BIL pada rentang ini.")}</section>${can("inb.wa") ? ibWaHtml() : ""}`;
 }
@@ -2710,10 +2716,10 @@ async function ibDocs() {
 async function ibPutaway() {
   if (IB.doc) return ibPlanHtml();
   const docs = IB.docs = await ibDocs();
-  const body = docs.map((d, i) => `<div class="ib-card"><div class="ib-main"><div class="ib-ttl">${fmtNum(d.total - d.done)} pcs belum ditaruh</div><div>${esc(d.info || d.no)}</div><div class="ib-facts"><span>${esc(d.no)}</span><span>${esc(ibWh(d.loc))}</span>${d.at ? `<span>${trDt(d.at)}</span>` : ""}${d.done ? `<span>${fmtNum(d.done)} dari ${fmtNum(d.total)} pcs selesai</span>` : ""}${d.who ? `<span>${esc(d.who)}</span>` : ""}</div></div><button class="pk-btn pri ib-big" data-ib="plan" data-i="${i}">Lihat raknya</button></div>`).join("");
-  return `<div class="pagehead"><p class="lede">Pilih barang yang mau ditaruh. Sistem menunjukkan raknya, satu artikel dikumpulkan berdekatan.</p>${ibWhSel()}</div>
-    <section class="panel" style="margin-bottom:14px"><h3>Barang yang perlu ditaruh ke rak</h3><div style="height:8px"></div>${body || '<div class="empty">Semua barang sudah ditaruh di rak.</div>'}</section>
-    <section class="grid kpis">${kpi(docs.length ? "mid" : "ok", "clock", "Menunggu putaway", fmtNum(docs.length), "belum selesai ditaruh", "dokumen")}${kpi("acc", "box", "Belum ditaruh", fmtNum(docs.reduce((n, d) => n + d.total - d.done, 0)), "dari daftar ini", "pcs")}</section>`;
+  const body = docs.map((d, i) => `<div class="ib-card"><div class="ib-main"><div class="ib-ttl">${fmtNum(d.total - d.done)} pcs belum ditempatkan</div>${d.info ? `<div>${esc(d.info)}</div>` : ""}<div class="ib-facts"><span>${esc(d.no)}</span><span>${esc(ibWh(d.loc))}</span>${d.at ? `<span>${trDt(d.at)}</span>` : ""}${d.done ? `<span>${fmtNum(d.done)} dari ${fmtNum(d.total)} pcs selesai</span>` : ""}${d.who ? `<span>${esc(d.who)}</span>` : ""}</div></div><button class="pk-btn pri ib-big" data-ib="plan" data-i="${i}">Rekomendasi Rak</button></div>`).join("");
+  return `<div class="pagehead"><p class="lede">Rekomendasi rak tujuan berdasarkan kapasitas bin dan lokasi artikel sejenis.</p>${ibWhSel()}</div>
+    <section class="panel" style="margin-bottom:14px"><h3>Antrean Putaway</h3><div class="sub">Dokumen dengan barang yang belum selesai ditempatkan.</div>${body || '<div class="empty">Seluruh barang telah ditempatkan.</div>'}</section>
+    <section class="grid kpis">${kpi(docs.length ? "mid" : "ok", "clock", "Menunggu putaway", fmtNum(docs.length), "dalam antrean", "dokumen")}${kpi("acc", "box", "Belum ditempatkan", fmtNum(docs.reduce((n, d) => n + d.total - d.done, 0)), "total antrean", "pcs")}</section>`;
 }
 async function ibOpen(d) {
   const olds = await ibData(sb.from("inb_putaway_plans").select("doc_no,lines,created_at,created_by").in("doc_no", [d.no, d.billNo].filter(Boolean)));
@@ -2721,7 +2727,7 @@ async function ibOpen(d) {
   // rencana dibuat saat dokumennya masih BIL, lalu putaway-nya muncul di Jubelio: tetap dipakai
   d = { ...d, no: old ? old.doc_no : d.no };
   const items = d.put ? (await ibCall({ action: "putaway_items", putaway_id: d.put })).items : (await ibData(sb.from("inb_bills").select("items").eq("bill_id", d.bill)))[0].items;
-  if (!items.length && !old) throw new Error(`Tidak ada barang yang perlu ditaruh di ${d.no}.`);
+  if (!items.length && !old) throw new Error(`Tidak ada barang yang perlu ditempatkan di ${d.no}.`);
   IB.items = items; IB.saved = old || null; IB.left = []; IB.q1 = 1; IB.sc = null;
   IB.pv = { bin: "", full: new Set(), scans: await ibScans("put", "doc_no", d.no) };
   if (old) IB.plan = old.lines; else await ibCalc(d);
@@ -2771,22 +2777,22 @@ const ibOpenScans = () => IB.rv.scans.filter((s) => s.sent_state !== "sent");
 const ibRest = (it) => it.qty - it.received - ibSum(ibOpenScans(), (s) => s.sku === it.sku);
 async function ibRecvScan(code) {
   const v = IB.rv, it = v.items.find((x) => x.sku.toUpperCase() === code.toUpperCase()), q = IB.q1;
-  if (!it) throw ibBad(`${code} tidak ada di PO ini`, "Pisahkan barangnya dan lapor ke admin.");
+  if (!it) throw ibBad(`${code} tidak ada di PO ini`, "Pisahkan barang dan konfirmasi ke admin.");
   const rest = ibRest(it);
-  if (q > rest) throw ibBad(rest > 0 ? `${it.sku}: sisa PO hanya ${fmtNum(rest)} pcs` : `${it.sku} sudah penuh`, `Dipesan ${fmtNum(it.qty)} pcs. Pisahkan kelebihannya.`);
+  if (q > rest) throw ibBad(rest > 0 ? `${it.sku}: sisa PO hanya ${fmtNum(rest)} pcs` : `${it.sku} sudah terpenuhi`, `Dipesan ${fmtNum(it.qty)} pcs. Pisahkan kelebihan barang.`);
   await ibAddScan(v.scans, { kind: "recv", arrival_id: v.a.id, location_id: v.loc, item_id: it.item_id, sku: it.sku, qty: q });
   if (v.a.status === "waiting") { await ibArr(v.a.id, { status: "receiving", started_at: new Date().toISOString(), started_by: S.email }); v.a.status = "receiving"; }
-  return [`${it.sku} +${fmtNum(q)}`, `${it.name} · masuk ${ibWh(v.loc)} · kurang ${fmtNum(ibRest(it))} pcs lagi`];
+  return [`${it.sku} +${fmtNum(q)}`, `${it.name} · masuk ${ibWh(v.loc)} · sisa ${fmtNum(ibRest(it))} pcs`];
 }
 async function ibPutScan(code) {
   const v = IB.pv, C = code.toUpperCase(), L = IB.plan, q = IB.q1, restOf = (l) => l.qty - ibSum(v.scans, (s) => s.bin === l.bin && s.sku === l.sku);
   const bin = L.find((l) => l.bin.toUpperCase() === C);
-  if (bin) { v.bin = bin.bin; return [`Rak ${bin.bin}`, "Sekarang scan barangnya."]; }
+  if (bin) { v.bin = bin.bin; return [`Rak ${bin.bin}`, "Lanjutkan dengan scan SKU."]; }
   const mine = L.filter((l) => l.sku.toUpperCase() === C);
   if (!mine.length) throw ibBad(`${code} tidak ada di rencana ini`, "Periksa lagi kode rak atau SKU-nya.");
-  if (!v.bin) throw ibBad("Scan raknya dulu", `${mine[0].sku} ditaruh di rak ${(mine.find((l) => restOf(l) > 0) || mine[0]).bin}.`);
+  if (!v.bin) throw ibBad("Scan kode rak terlebih dahulu", `${mine[0].sku} ditempatkan di rak ${(mine.find((l) => restOf(l) > 0) || mine[0]).bin}.`);
   const l = mine.find((x) => x.bin === v.bin), rest = l ? restOf(l) : 0;
-  if (q > rest) { const o = mine.find((x) => x.bin !== v.bin && restOf(x) > 0); throw ibBad(rest > 0 ? `Cukup ${fmtNum(rest)} pcs lagi di rak ini` : `${mine[0].sku} bukan untuk rak ini`, o ? `Taruh di rak ${o.bin}.` : rest > 0 ? "" : "Semua SKU ini sudah ditaruh."); }
+  if (q > rest) { const o = mine.find((x) => x.bin !== v.bin && restOf(x) > 0); throw ibBad(rest > 0 ? `Cukup ${fmtNum(rest)} pcs lagi di rak ini` : `${mine[0].sku} bukan untuk rak ini`, o ? `Tempatkan di rak ${o.bin}.` : rest > 0 ? "" : "Seluruh qty SKU ini telah ditempatkan."); }
   await ibAddScan(v.scans, { kind: "put", doc_no: IB.saved.doc_no, location_id: IB.doc.loc, bin: l.bin, item_id: l.item_id, sku: l.sku, qty: q });
   const more = L.some((x) => x.bin === v.bin && restOf(x) > 0), at = v.bin; if (!more) v.bin = "";
   return [`${l.sku} +${fmtNum(q)}`, more ? `Masuk rak ${at}.` : `Rak ${at} selesai. Lanjut ke rak berikutnya.`];
@@ -2813,18 +2819,18 @@ function ibCam() {
 }
 const ibProg = (n, all, what) => `<div class="ib-prog">${fmtNum(n)} <small>dari ${fmtNum(all)} pcs ${what}</small></div><div class="ib-bar"><i style="width:${all ? Math.min(100, (n / all) * 100) : 0}%"></i></div>`;
 const ibScanBox = (hint) => `${IB.sc ? `<div class="ib-fb ${IB.sc[0]}" role="status">${esc(IB.sc[1])}${IB.sc[2] ? `<small>${esc(IB.sc[2])}</small>` : ""}</div>` : ""}
-  <div class="ib-row"><input id="ib-scan" class="ac-in" style="flex:1 1 180px" placeholder="${hint}" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="${hint}"><input id="ib-q1" class="ac-in q" type="number" min="1" inputmode="numeric" value="${IB.q1}" aria-label="Jumlah pcs per scan" title="Jumlah pcs per scan"><button class="pk-btn pri ib-big" data-ib="cam">Kamera</button></div>`;
+  <div class="ib-row"><input id="ib-scan" class="ac-in" style="flex:1 1 110px" placeholder="${hint}" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="${hint}"><input id="ib-q1" class="ac-in q" type="number" min="1" inputmode="numeric" value="${IB.q1}" aria-label="Jumlah pcs per scan" title="Jumlah pcs per scan"><button class="pk-btn pri ib-big" data-ib="cam">Kamera</button></div>`;
 function ibRvHtml() {
   const v = IB.rv, open = ibOpenScans(), n = ibSum(open, () => true), locked = ["sending", "check", "sent"].includes(v.a.bill_state), all = locked ? n : v.items.reduce((s, i) => s + i.qty - i.received, 0);
   const locs = [...new Set(open.map((s) => s.location_id))], rows = [...v.items].sort((a, b) => ccNatural(a.sku, b.sku));
   const dest = S.whs.length <= 4 ? `<div class="ib-chips">${S.whs.map((w) => `<button class="${Number(w.location_id) === v.loc ? "on" : ""}" data-ib="dest" data-id="${w.location_id}">${esc(w.name)}<br><small>${fmtNum(ibSum(open, (s) => Number(s.location_id) === Number(w.location_id)))} pcs</small></button>`).join("")}</div>`
-    : `<div class="ib-row" style="margin-top:6px"><select id="ib-dest" class="ac-in" style="flex:1;height:52px;font-size:17px">${S.whs.map((w) => `<option value="${w.location_id}" ${Number(w.location_id) === v.loc ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></div>`;
+    : `<div class="ib-row" style="margin-top:6px"><select id="ib-dest" class="ac-in" style="flex:1">${S.whs.map((w) => `<option value="${w.location_id}" ${Number(w.location_id) === v.loc ? "selected" : ""}>${esc(w.name)}</option>`).join("")}</select></div>`;
   return `<div class="ib-scan"><div class="pagehead"><button class="pk-btn" data-ib="rvback">‹ Antrean</button><p class="lede"><b>${esc(v.a.po_no)}</b> · ${esc(v.a.supplier || "Tanpa nama vendor")}</p></div>
-    <div class="pk-card">${ibProg(n, all, "sudah discan")}
+    <div class="pk-card">${ibProg(n, all, "telah discan")}
       ${v.a.bill_error ? `<div class="pk-msg err" style="margin:0 0 12px">${esc(v.a.bill_error)}</div>` : ""}
-      ${locked ? `<div class="ib-fb">Hasil scan sedang dikirim atau perlu dicek<small>Tekan tombol di bawah. Sistem mengecek dulu supaya BIL tidak dobel.</small></div>` : `<b>Barang ini masuk ke gudang mana?</b>${dest}${ibScanBox("Scan atau ketik SKU")}<label class="ib-row" style="align-items:center"><b style="flex:1 1 180px">Koli yang diterima${v.a.koli != null ? ` <small style="font-weight:600;opacity:.75">(surat jalan ${fmtNum(v.a.koli)} koli)</small>` : ""}</b><input id="ib-koli" class="ac-in q" type="number" min="0" inputmode="numeric" value="${esc(v.a.koli_act ?? "")}"></label>`}
-      <div class="ib-act"><button class="pk-btn ok ib-big" data-ib="bill" ${n ? "" : "disabled"}>${locked ? "Cek dan kirim lagi" : `Selesai, buat BIL (${fmtNum(n)} pcs)`}</button>${n && !locked ? '<button class="pk-btn ib-big" data-ib="undo">Hapus scan terakhir</button>' : ""}</div></div>
-    ${locked ? "" : `<details class="pk-card ib-more" id="ib-det" ${IB.det ? "open" : ""}><summary>Lihat rincian per SKU</summary>${ibTable(["SKU", "Produk", "#Dipesan", ...(v.items.some((i) => i.received) ? ["#Sudah BIL"] : []), ...locs.map((l) => "#" + esc(ibWh(l))), "#Kurang"], rows.map((i) => { const r = ibRest(i); return `<tr><td><b>${esc(i.sku)}</b></td><td>${esc(i.name)}</td><td class="num">${fmtNum(i.qty)}</td>${v.items.some((x) => x.received) ? `<td class="num">${fmtNum(i.received)}</td>` : ""}${locs.map((l) => `<td class="num">${fmtNum(ibSum(open, (s) => s.sku === i.sku && s.location_id === l))}</td>`).join("")}<td class="num">${r ? `<b>${fmtNum(r)}</b>` : '<span class="badge b-ok">Lengkap</span>'}</td></tr>`; }).join(""), "PO ini tidak punya item.")}</details>`}</div>`;
+      ${locked ? `<div class="ib-fb">Pengiriman ke Jubelio perlu diverifikasi<small>Sistem akan memeriksa Jubelio terlebih dahulu untuk mencegah BIL ganda.</small></div>` : `<b>Gudang tujuan</b>${dest}${ibScanBox("Scan atau ketik SKU")}<label class="ib-row"><b style="flex:1 1 180px">Koli aktual${v.a.koli != null ? ` <small style="font-weight:600;opacity:.75">(surat jalan ${fmtNum(v.a.koli)} koli)</small>` : ""}</b><input id="ib-koli" class="ac-in q" type="number" min="0" inputmode="numeric" value="${esc(v.a.koli_act ?? "")}"></label>`}
+      <div class="ib-act"><button class="pk-btn ok ib-big" data-ib="bill" ${n ? "" : "disabled"}>${locked ? "Verifikasi & Kirim Ulang" : `Terbitkan BIL (${fmtNum(n)} pcs)`}</button>${n && !locked ? '<button class="pk-btn ib-big" data-ib="undo">Batalkan Scan Terakhir</button>' : ""}</div></div>
+    ${locked ? "" : `<details class="pk-card ib-more" id="ib-det" ${IB.det ? "open" : ""}><summary>Rincian per SKU</summary>${ibTable(["SKU", "Produk", "#Dipesan", ...(v.items.some((i) => i.received) ? ["#Sudah BIL"] : []), ...locs.map((l) => "#" + esc(ibWh(l))), "#Kurang"], rows.map((i) => { const r = ibRest(i); return `<tr><td><b>${esc(i.sku)}</b></td><td>${esc(i.name)}</td><td class="num">${fmtNum(i.qty)}</td>${v.items.some((x) => x.received) ? `<td class="num">${fmtNum(i.received)}</td>` : ""}${locs.map((l) => `<td class="num">${fmtNum(ibSum(open, (s) => s.sku === i.sku && s.location_id === l))}</td>`).join("")}<td class="num">${r ? `<b>${fmtNum(r)}</b>` : '<span class="badge b-ok">Lengkap</span>'}</td></tr>`; }).join(""), "PO ini tidak punya item.")}</details>`}</div>`;
 }
 async function ibRvOpen(id) {
   const a = IB.que.find((x) => x.id === id), { items } = await ibCall({ action: "po_items", po_id: a.po_id });
@@ -2854,7 +2860,7 @@ async function ibPutSend() {
   const v = IB.pv, d = IB.doc;
   try {
     const r = await ibCall({ action: "send_putaway", doc_no: IB.saved.doc_no });
-    if (!r.left) { IB.doc = IB.plan = null; ibMsg(`${r.putaway_no} selesai. Semua barang sudah tercatat di Jubelio.`); return; }
+    if (!r.left) { IB.doc = IB.plan = null; ibMsg(`${r.putaway_no} selesai. Seluruh barang telah tercatat di Jubelio.`); return; }
     ibMsg(`${fmtNum(r.sent)} pcs terkirim ke Jubelio. Sisa ${fmtNum(r.left)} pcs.`); d.no = r.putaway_no; d.put = r.putaway_id; IB.saved.doc_no = r.putaway_no;
     IB.items = (await ibCall({ action: "putaway_items", putaway_id: d.put })).items;
   } catch (e) {
@@ -2867,9 +2873,9 @@ async function ibPutSend() {
 function ibPutBox() {
   const v = IB.pv, L = IB.plan, got = (l) => ibSum(v.scans, (s) => s.bin === l.bin && s.sku === l.sku), n = L.reduce((x, l) => x + got(l), 0), uns = ibSum(v.scans, (s) => s.sent_state !== "sent");
   const bin = v.bin || (L.find((l) => got(l) < l.qty) || {}).bin, todo = L.filter((l) => l.bin === bin && got(l) < l.qty);
-  return `<div class="pk-card">${ibProg(n, sum(L, "qty"), "sudah ditaruh")}
-    ${bin ? `<div class="ib-fb"><small>${v.bin ? "Taruh barang ini di rak" : "Pergi ke rak, lalu scan kode raknya"}</small><div class="ib-rack">${esc(bin)}</div>${todo.map((l) => `<small>${esc(l.sku)} · ${esc(l.name)}: <b>${fmtNum(l.qty - got(l))} pcs</b></small>`).join("")}</div>${ibScanBox(v.bin ? "Scan SKU barang" : "Scan kode rak")}` : `<div class="ib-fb ok">Semua barang sudah ditaruh<small>Tinggal kirim ke Jubelio.</small></div>`}
-    <div class="ib-act"><button class="pk-btn ok ib-big" data-ib="putsend" ${uns ? "" : "disabled"}>Kirim ke Jubelio (${fmtNum(uns)} pcs)</button>${bin ? `<button class="pk-btn ib-big" data-ib="binfull" data-bin="${esc(bin)}">Rak ini penuh</button>` : ""}${v.scans.some((s) => !s.sent_state) ? '<button class="pk-btn ib-big" data-ib="undo">Hapus scan terakhir</button>' : ""}</div></div>`;
+  return `<div class="pk-card">${ibProg(n, sum(L, "qty"), "telah ditempatkan")}
+    ${bin ? `<div class="ib-fb"><small>${v.bin ? "Tempatkan di rak" : "Rak tujuan berikutnya, scan kode rak untuk konfirmasi"}</small><div class="ib-rack">${esc(bin)}</div>${todo.map((l) => `<small>${esc(l.sku)} · ${esc(l.name)}: <b>${fmtNum(l.qty - got(l))} pcs</b></small>`).join("")}</div>${ibScanBox(v.bin ? "Scan SKU barang" : "Scan kode rak")}` : `<div class="ib-fb ok">Seluruh barang telah ditempatkan<small>Siap dikirim ke Jubelio.</small></div>`}
+    <div class="ib-act"><button class="pk-btn ok ib-big" data-ib="putsend" ${uns ? "" : "disabled"}>Kirim ke Jubelio (${fmtNum(uns)} pcs)</button>${bin ? `<button class="pk-btn ib-big" data-ib="binfull" data-bin="${esc(bin)}">Rak Penuh</button>` : ""}${v.scans.some((s) => !s.sent_state) ? '<button class="pk-btn ib-big" data-ib="undo">Batalkan Scan Terakhir</button>' : ""}</div></div>`;
 }
 async function ibPlanSave() {
   const row = { doc_no: IB.doc.no, location_id: IB.doc.loc, lines: IB.plan, created_at: new Date().toISOString(), created_by: S.email };
@@ -2883,10 +2889,10 @@ function ibPlanHtml() {
   const body = [...arts].sort((x, y) => ccNatural(x[0], y[0])).map(([a, r]) => `<tr><td colspan="6" style="background:var(--surface2);font-weight:700">${esc(a)} · ${fmtNum(sum(r, "qty"))} pcs di ${fmtNum(new Set(r.map((x) => x.bin)).size)} bin${r[0].isNew ? ' <span class="badge b-low">Artikel baru di gudang ini</span>' : ""}</td></tr>` +
     r.map((x) => `<tr><td><b>${esc(x.bin)}</b></td><td>${esc(x.sku)}</td><td>${esc(x.name)}</td><td class="num">${fmtNum(x.qty)}</td><td>${esc(x.why)}</td></tr>`).join("")).join("");
   return `<div class="pagehead"><button class="pk-btn" data-ib="back">‹ Daftar dokumen</button><p class="lede"><b>${esc(d.no)}</b>${d.info ? " · " + esc(d.info) : ""} · ${esc(ibWh(d.loc))}</p></div>
-    ${IB.saved && can("inb.putaway") ? ibPutBox() : ""}<section class="grid kpis">${kpi("acc", "box", "Direncanakan", fmtNum(sum(L, "qty")), `${fmtNum(IB.left.length ? sum(IB.left, "qty") : 0)} pcs belum dapat rak`, "pcs")}${kpi("low", "bin", "Bin tujuan", fmtNum(bins.size), "sesuai kapasitas bin", "bin")}${kpi(one === arts.size ? "ok" : "mid", "check", "Artikel dalam satu zona", `${fmtNum(one)} / ${fmtNum(arts.size)}`, "sisanya butuh lebih dari satu zona")}</section>
-    ${IB.left.length ? `<div class="pk-msg err" style="margin:0 0 12px">${fmtNum(sum(IB.left, "qty"))} pcs belum dapat rak karena tidak ada bin kosong yang cocok: ${esc(IB.left.map((x) => `${x.sku} (${fmtNum(x.qty)})`).join(", "))}</div>` : ""}
-    <section class="panel"><h3>Rak tujuan</h3><div class="sub">${IB.saved ? `Rencana tersimpan ${trDt(IB.saved.created_at)} oleh ${esc(uName(IB.saved.created_by))}. Bila raknya ternyata penuh, tekan Rak ini penuh.` : `Dihitung dari stok per bin ${trDt(IB.stockAt)}. Simpan agar bin ini tidak ditawarkan ke dokumen lain.`}</div>
-      <div class="pk-row" style="margin:10px 0">${can("inb.putaway") ? `${IB.saved ? "" : '<button class="pk-btn pri ib-big" data-ib="saveplan">Pakai rak ini, mulai taruh</button>'}<button class="pk-btn" data-ib="recalc">Hitung ulang</button>` : ""}<button class="pk-btn" data-ib="printplan">Cetak lembar</button><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ib-pallet" ${IB.pallet ? "checked" : ""}> Sertakan area pallet (STG)</label></div>
+    ${IB.saved && can("inb.putaway") ? ibPutBox() : ""}<section class="grid kpis">${kpi("acc", "box", "Direncanakan", fmtNum(sum(L, "qty")), `${fmtNum(IB.left.length ? sum(IB.left, "qty") : 0)} pcs belum memperoleh rak`, "pcs")}${kpi("low", "bin", "Bin tujuan", fmtNum(bins.size), "sesuai kapasitas bin", "bin")}${kpi(one === arts.size ? "ok" : "mid", "check", "Artikel dalam satu zona", `${fmtNum(one)} / ${fmtNum(arts.size)}`, "sisanya butuh lebih dari satu zona")}</section>
+    ${IB.left.length ? `<div class="pk-msg err" style="margin:0 0 12px">${fmtNum(sum(IB.left, "qty"))} pcs belum memperoleh rak karena tidak ada bin kosong yang cocok: ${esc(IB.left.map((x) => `${x.sku} (${fmtNum(x.qty)})`).join(", "))}</div>` : ""}
+    <section class="panel"><h3>Rak tujuan</h3><div class="sub">${IB.saved ? `Rencana tersimpan ${trDt(IB.saved.created_at)} oleh ${esc(uName(IB.saved.created_by))}. Jika rak sudah penuh, gunakan tombol Rak Penuh.` : `Berdasarkan stok per bin ${trDt(IB.stockAt)}. Bin akan direservasi untuk dokumen ini setelah putaway dimulai.`}</div>
+      <div class="pk-row" style="margin:10px 0">${can("inb.putaway") ? `${IB.saved ? "" : '<button class="pk-btn pri ib-big" data-ib="saveplan">Mulai Putaway</button>'}<button class="pk-btn" data-ib="recalc">Hitung Ulang</button>` : ""}<button class="pk-btn" data-ib="printplan">Cetak Lembar</button><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ib-pallet" ${IB.pallet ? "checked" : ""}> Sertakan area pallet (STG)</label></div>
       ${ibTable(["Rak tujuan", "SKU", "Nama produk", "#Qty", "Alasan"], body, "Tidak ada rak yang cocok di gudang ini.")}</section>`;
 }
 function ibPlanPrint() {
@@ -2910,19 +2916,19 @@ document.addEventListener("click", (e) => {
   if (t) { if (IB.busy) return; IB.tab = t.dataset.ibtab; ibMsg(null); return render(); }
   const b = e.target.closest("[data-ib]"); if (!b) return;
   const a = b.dataset.ib, id = Number(b.dataset.id);
-  if (a === "find" || a === "findlive") { IB.q = $("ib-q").value.trim(); if (IB.q.length < 3) { ibMsg("Ketik minimal 3 huruf nomor PO atau vendor.", true); return render(); } return ibRun("Mencari PO…", async () => { IB.found = await ibFind(IB.q, a === "findlive"); }); }
+  if (a === "find" || a === "findlive") { IB.q = $("ib-q").value.trim(); if (IB.q.length < 3) { ibMsg("Masukkan minimal 3 karakter nomor PO atau nama vendor.", true); return render(); } return ibRun("Mencari PO…", async () => { IB.found = await ibFind(IB.q, a === "findlive"); }); }
   if (a === "pick") { IB.po = IB.found[+b.dataset.i]; IB.form = {}; ibMsg(null); return render(); }
   if (a === "pocam") return ccCam((raw) => { IB.q = ccScanNorm(raw).replace(/^["']|["']$/g, ""); $("ib-q").value = IB.q; document.querySelector('[data-ib="find"]').click(); });
   if (a === "cam") return ibCam();
   if (a === "dest") { IB.rv.loc = id; IB.sc = null; return ibPaint(); }
   if (a === "rvback") { IB.rv = null; ibMsg(null); return render(); }
   if (a === "scan") return ibRun("Mengambil isi PO dari Jubelio…", () => ibRvOpen(id));
-  if (a === "undo") { const l = IB.tab === "receiving" ? IB.rv : IB.pv, s = l.scans.filter((x) => !x.sent_state && x.scanned_by === S.email).pop(); if (!s) { IB.sc = ["err", "Tidak ada scan Anda yang bisa dihapus", ""]; return ibPaint(); } return ibRun("Menghapus…", async () => { const r = await ibData(sb.from("inb_scans").delete().eq("id", s.id).select("id")); if (!r.length) throw new Error("Scan ini sudah dikirim, jadi tidak bisa dihapus."); l.scans = l.scans.filter((x) => x !== s); IB.sc = ["ok", `${s.sku} -${fmtNum(s.qty)}`, "Scan terakhir dihapus."]; }); }
+  if (a === "undo") { const l = IB.tab === "receiving" ? IB.rv : IB.pv, s = l.scans.filter((x) => !x.sent_state && x.scanned_by === S.email).pop(); if (!s) { IB.sc = ["err", "Tidak ada scan Anda yang dapat dibatalkan", ""]; return ibPaint(); } return ibRun("Membatalkan scan…", async () => { const r = await ibData(sb.from("inb_scans").delete().eq("id", s.id).select("id")); if (!r.length) throw new Error("Scan ini sudah terkirim dan tidak dapat dibatalkan."); l.scans = l.scans.filter((x) => x !== s); IB.sc = ["ok", `${s.sku} -${fmtNum(s.qty)}`, "Scan terakhir dibatalkan."]; }); }
   if (a === "bill") return ibQ.then(() => {
-    if (IB.rv.a.bill_state !== "check" && IB.rv.a.koli != null && String(IB.rv.a.koli_act ?? "").trim() === "") { IB.sc = ["err", "Isi dulu koli yang diterima", `Di surat jalan tertulis ${fmtNum(IB.rv.a.koli)} koli.`]; ibPaint(); $("ib-koli").focus(); return; }
+    if (IB.rv.a.bill_state !== "check" && IB.rv.a.koli != null && String(IB.rv.a.koli_act ?? "").trim() === "") { IB.sc = ["err", "Koli aktual wajib diisi", `Koli pada surat jalan: ${fmtNum(IB.rv.a.koli)} koli.`]; ibPaint(); $("ib-koli").focus(); return; }
     const bad = ibNowDiff();
     const o = ibOpenScans(), locs = [...new Set(o.map((s) => Number(s.location_id)))], short = IB.rv.items.reduce((n, i) => n + ibRest(i), 0);
-    if (!confirm(`Buat ${locs.length} BIL di Jubelio untuk ${IB.rv.a.po_no}?\n\n${locs.map((l) => `${ibWh(l)}: ${fmtNum(ibSum(o, (s) => Number(s.location_id) === l))} pcs`).join("\n")}${short > 0 && IB.rv.a.bill_state !== "check" ? `\n\nMasih kurang ${fmtNum(short)} pcs dari PO.` : ""}${bad.length ? `\n\nPERHATIAN, selisih dengan surat jalan:\n${bad.map(ibDiffText).join("\n")}` : ""}`)) return;
+    if (!confirm(`Terbitkan ${locs.length} BIL di Jubelio untuk ${IB.rv.a.po_no}?\n\n${locs.map((l) => `${ibWh(l)}: ${fmtNum(ibSum(o, (s) => Number(s.location_id) === l))} pcs`).join("\n")}${short > 0 && IB.rv.a.bill_state !== "check" ? `\n\nSisa PO yang belum diterima: ${fmtNum(short)} pcs.` : ""}${bad.length ? `\n\nPERHATIAN: terdapat selisih dengan surat jalan\n${bad.map(ibDiffText).join("\n")}` : ""}`)) return;
     return ibRun("Mengirim ke Jubelio…", ibBill);
   });
   if (a === "putsend") return ibQ.then(() => { if (confirm(`Kirim ${fmtNum(ibSum(IB.pv.scans, (s) => s.sent_state !== "sent"))} pcs hasil putaway ${IB.saved.doc_no} ke Jubelio?`)) return ibRun("Mengirim ke Jubelio…", ibPutSend); });
@@ -2930,17 +2936,17 @@ document.addEventListener("click", (e) => {
   if (a === "save") return ibRun("Menyimpan check in…", ibSave);
   if (a === "start") return ibRun("Memulai receiving…", () => ibArr(id, { status: "receiving", started_at: new Date().toISOString(), started_by: S.email }));
   if (a === "urgent") { const r = IB.que.find((x) => x.id === id); return ibRun("Menyimpan…", () => ibArr(id, { urgent: !r.urgent })); }
-  if (a === "cancel") { const r = IB.que.find((x) => x.id === id), why = prompt(`Batalkan check in ${r.po_no}? Tulis alasannya:`); if (!why || !why.trim()) return; return ibRun("Membatalkan…", () => ibArr(id, { status: "cancelled", cancel_reason: why.trim().slice(0, 200) })); }
+  if (a === "cancel") { const r = IB.que.find((x) => x.id === id), why = prompt(`Batalkan check in ${r.po_no}? Masukkan alasan pembatalan:`); if (!why || !why.trim()) return; return ibRun("Membatalkan…", () => ibArr(id, { status: "cancelled", cancel_reason: why.trim().slice(0, 200) })); }
   if (a === "sheet") return ibRun("Mengambil item PO dari Jubelio…", () => ibSheet(id));
   if (a === "pdf") return ibRun("Membuat bukti PDF…", () => ibPdf(id));
   if (a === "send") { const g = IB.groups.find((x) => Number(x.location_id) === Number(b.dataset.loc)); if (!g) { ibMsg("Grup WhatsApp untuk gudang ini belum diatur. Buka Pengaturan grup WhatsApp di bawah.", true); return render(); } if (!confirm(`Kirim bukti ${b.dataset.no} ke grup "${g.group_name || g.group_id}"?`)) return; return ibRun("Mengirim ke WhatsApp…", async () => { await ibCall({ action: "send", bill_id: id }); ibMsg(`Bukti ${b.dataset.no} terkirim.`); }); }
   if (a === "groups" || a === "groupsnew") { IB.waOpen = true; return ibRun("Memuat daftar grup…", async () => { IB.wa = (await ibCall({ action: "groups", refresh: a === "groupsnew" })).groups; ibMsg(`${fmtNum(IB.wa.length)} grup ditemukan.`); }); }
-  if (a === "plan") return ibRun("Menentukan rak tujuan…", () => ibOpen(IB.docs[+b.dataset.i]));
+  if (a === "plan") return ibRun("Menyusun rekomendasi rak…", () => ibOpen(IB.docs[+b.dataset.i]));
   if (a === "back") { IB.doc = IB.plan = null; ibMsg(null); return render(); }
   if (a === "recalc") return ibRun("Menghitung ulang…", () => ibCalc(IB.doc));
   if (a === "printplan") return ibPlanPrint();
   if (a === "saveplan") return ibRun("Menyimpan rencana…", ibPlanSave);
-  if (a === "binfull") return ibRun("Mencari rak lain…", async () => { const x = b.dataset.bin; IB.pv.full.add(x); IB.pv.bin = ""; await ibCalc(IB.doc); await ibPlanSave(); IB.sc = ["ok", `Rak ${x} dilewati`, "Rak penggantinya sudah dipilih."]; });
+  if (a === "binfull") return ibRun("Mencari rak lain…", async () => { const x = b.dataset.bin; IB.pv.full.add(x); IB.pv.bin = ""; await ibCalc(IB.doc); await ibPlanSave(); IB.sc = ["ok", `Rak ${x} dilewati`, "Rak pengganti telah ditentukan."]; });
 });
 document.addEventListener("change", (e) => {
   if (S.page !== "inbproc") return; const t = e.target;
