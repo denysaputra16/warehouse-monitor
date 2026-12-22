@@ -758,7 +758,8 @@ const navList = () => NAV.filter((n) => navOk(n[0]));
 const S = { pkind: "marketplace", pstep: 1, osub: "ship", fpg: 1, wh: "", whs: [], sq: "", sk: "cust", spg: 1, page: "outbound", per: "day", from: "", to: "", bloc: "", bq: "", bcat: "", bst: "", bpg: 1, cache: {}, role: "", email: "", perms: [] };
 
 // ---------- tanggal (WIB) ----------
-const wibToday = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });   // YYYY-MM-DD
+const WIB_YMD = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" });   // pemformat dibuat sekali (membuatnya mahal), dipakai ulang tiap baris
+const wibToday = () => WIB_YMD.format(new Date());   // YYYY-MM-DD
 const addDays = (ymd, n) => { const [y, m, d] = ymd.split("-").map(Number); const t = new Date(Date.UTC(y, m - 1, d + n)); return t.toISOString().slice(0, 10); };
 const monthKey = (ymd) => ymd.slice(0, 7) + "-01";
 const addMonths = (ymd, n) => { const [y, m] = ymd.split("-").map(Number); const t = new Date(Date.UTC(y, m - 1 + n, 1)); return t.toISOString().slice(0, 10); };
@@ -1245,7 +1246,7 @@ async function renderProd() {
   S.whs = await warehouses();
   const el = $("view"); if (!S.silent) el.innerHTML = controls() + loading();
   const [p0, p1] = prevRange();
-  const all = await stepRows(p0 < S.from ? p0 : S.from, p1 > S.to ? p1 : S.to);
+  const [all, createdD] = await Promise.all([stepRows(p0 < S.from ? p0 : S.from, p1 > S.to ? p1 : S.to), S.pkind === "transfer" ? sttbCreated() : null]);
   const rows = all.filter((r) => r.day >= S.from && r.day <= S.to), prev = all.filter((r) => r.day >= p0 && r.day <= p1);
   const vals = (arr, k) => arr.filter((r) => r.step === k).map((r) => Number(r.minutes));
   const pcsOf = (arr, k) => arr.filter((r) => r.step === k).reduce((n, r) => n + (Number(r.qty) || 0), 0);
@@ -1276,7 +1277,7 @@ async function renderProd() {
   const pcsBody = b.keys.map((k, i) => ({ k, r: b.rows[i] })).reverse().map(({ k, r }) =>
     `<tr><td>${esc(b.long(k))}</td>${psteps().map((s) => `<td class="num">${r["n" + s.k] ? `<b>${fmtNum(r["p" + s.k])}</b> <small style="opacity:.6">(${fmtNum(r["n" + s.k])} order)</small>` : "–"}</td>`).join("")}</tr>`).join("");
   S.prows = rows;
-  const created = S.pkind === "transfer" ? sttbCreatedHtml(await sttbCreated()) : "";
+  const created = createdD ? sttbCreatedHtml(createdD) : "";
   el.innerHTML = controls() + `
     <section class="grid kpis">
       ${st.map((s) => kpi(s.tone, s.ic, `${s.k}. ${s.name}`, fmtDur(s.avg), s.cnt ? `median ${fmtDur(s.med)} · ${fmtNum(s.cnt)} order${cmp(s.avg, s.pavg) ? " · " + cmp(s.avg, s.pavg) : ""}` : "belum ada data", "")).join("")}
@@ -1709,14 +1710,11 @@ async function trAll(make) {
   }
   return out;
 }
+// daftar panjang dipecah per bagian dan diambil BERSAMAAN (bukan antre), supaya waktu muat tidak naik seiring jumlah STTB
+const chunkAll = (list, size, fn) => { const p = []; for (let i = 0; i < list.length; i += size) p.push(fn(list.slice(i, i + size))); return Promise.all(p); };
 async function trIn(table, sel, nos) {
-  const out = [];
-  for (let i = 0; i < nos.length; i += 100) {
-    const { data, error } = await sb.from(table).select(sel).in("order_no", nos.slice(i, i + 100));
-    if (error) return out;   // tabel tanpa izin baca: lewati
-    out.push(...(data || []));
-  }
-  return out;
+  const res = await chunkAll(nos, 100, (part) => sb.from(table).select(sel).in("order_no", part));
+  return res.flatMap((r) => (r.error ? [] : r.data || []));   // tabel tanpa izin baca: lewati
 }
 function trStatus(o, p) {
   if (o.stage === "done") return "shipped";
@@ -1729,6 +1727,7 @@ function trStatus(o, p) {
 // STTB-<brand>-<store>-<jenis>-<tanggal>-<urut>
 const trParts = (no) => { const s = String(no || "").split("-"); return { brand: s[1] || "", store: s[2] || "" }; };
 async function trLoad() {
+  const tok = (TR.tok = (TR.tok || 0) + 1);
   const since = addDays(wibToday(), -(Number(TR.days) - 1)) + "T00:00:00+07:00";
   const sel = "order_id,order_no,location_id,warehouse_name,stage,jubelio_status,stage_changed_at,ordered_at,qty";
   const base = () => { let x = sb.from("orders").select(sel).or("order_no.like.STTB-*,order_no.like.ACB-*"); return whQ(x); };
@@ -1744,25 +1743,26 @@ async function trLoad() {
   ]);
   // Nomor STTB yang sama bisa tercatat dua kali (order lama dihapus / dibuat ulang di Jubelio tetapi barisnya tidak ikut
   // terhapus di sinkron). Yang dipakai hanya order_id terbaru per nomor, termasuk bila order terbaru di luar rentang tampilan.
-  const raw = act.concat(done), newest = new Map();
-  for (const r of await trIn("orders", "order_id,order_no", [...new Set(raw.map((o) => o.order_no))])) if (!newest.has(r.order_no) || r.order_id > newest.get(r.order_no)) newest.set(r.order_no, r.order_id);
-  const all = raw.filter((o) => !newest.has(o.order_no) || o.order_id === newest.get(o.order_no));
-  TR.ghosts = raw.length - all.length;
-  const nos = all.map((o) => o.order_no);
-  const [ps, docs, mine] = await Promise.all([
-    trIn("pack_sessions", "id,order_no,status,created_at,created_by,confirmed_at,confirmed_by", nos),
+  // Semua data pendukung diambil bersamaan; jumlah box menyusul segera setelah sesi packing diketahui.
+  const raw = act.concat(done), newest = new Map(), nos = [...new Set(raw.map((o) => o.order_no))];
+  const doneIds = trFull() ? raw.filter((o) => o.stage === "ready_to_ship" || o.stage === "done").map((o) => o.order_id) : [];
+  const pm = new Map();
+  const [same, docs, mine, hist, bx] = await Promise.all([
+    trIn("orders", "order_id,order_no", nos),
     trIn("sttb_docs", "order_no,store:detail->head->>shipping_full_name", nos),
     can("sttb.order") ? trIn("sttb_orders", "order_no,store_name,status", nos) : [],
+    // waktu pertama kali berstatus siap kirim (FINISH_PACK), untuk SLA STTB yang sudah siap kirim / dikirim
+    chunkAll(doneIds, 150, (part) => sb.from("order_stage_history").select("order_id,changed_at").eq("to_stage", "ready_to_ship").in("order_id", part)),
+    trIn("pack_sessions", "id,order_no,status,created_at,created_by,confirmed_at,confirmed_by", nos).then((ps) => {
+      for (const p of ps) { const c = pm.get(p.order_no); if (!c || p.id > c.id) pm.set(p.order_no, p); }
+      return packBoxes([...pm.values()].map((p) => p.id)).catch(() => new Map());   // total box dari sesi Packing STTB terakhir tiap nomor (opsional)
+    }),
   ]);
-  // waktu pertama kali berstatus siap kirim (FINISH_PACK), untuk SLA STTB yang sudah siap kirim / dikirim
-  const rm = new Map(), ids = trFull() ? all.filter((o) => o.stage === "ready_to_ship" || o.stage === "done").map((o) => o.order_id) : [];
-  for (let i = 0; i < ids.length; i += 150) {
-    const { data } = await sb.from("order_stage_history").select("order_id,changed_at").eq("to_stage", "ready_to_ship").in("order_id", ids.slice(i, i + 150));
-    for (const h of data || []) { const c = rm.get(h.order_id); if (!c || h.changed_at < c) rm.set(h.order_id, h.changed_at); }
-  }
-  const pm = new Map(); for (const p of ps) { const c = pm.get(p.order_no); if (!c || p.id > c.id) pm.set(p.order_no, p); }
-  // total box dari sesi Packing STTB terakhir tiap nomor
-  let bx = new Map(); try { bx = await packBoxes([...pm.values()].map((p) => p.id)); } catch (_) { /* jumlah box opsional */ }
+  if (tok !== TR.tok) return false;   // filter / menu sudah berganti: hasil ini basi
+  for (const r of same) if (!newest.has(r.order_no) || r.order_id > newest.get(r.order_no)) newest.set(r.order_no, r.order_id);
+  const all = raw.filter((o) => !newest.has(o.order_no) || o.order_id === newest.get(o.order_no));
+  TR.ghosts = raw.length - all.length;
+  const rm = new Map(); for (const { data } of hist) for (const h of data || []) { const c = rm.get(h.order_id); if (!c || h.changed_at < c) rm.set(h.order_id, h.changed_at); }
   const sm = new Map(); for (const m of mine) if (m.store_name) sm.set(m.order_no, m.store_name); for (const d of docs) if (d.store) sm.set(d.order_no, d.store);
   TR.rows = all.map((o) => {
     const p = pm.get(o.order_no) || null, st = trStatus(o, p), pt = trParts(o.order_no);
@@ -1772,6 +1772,7 @@ async function trLoad() {
     const b = p ? bx.get(p.id) : null;
     return { ...o, p, st, since, brand: pt.brand, store: sm.get(o.order_no) || TR_STORES[pt.store] || "", code: pt.store, readyAt, sla: trSla(o, st, readyAt), boxes: b ? b.boxes : null };
   });
+  return true;
 }
 // ---- SLA proses STTB: dari order dibuat sampai siap kirim (FINISH_PACK) maksimal 48 jam kerja ----
 // - dibuat sebelum 12.00 WIB pada hari kerja: dihitung mulai hari itu (00.00); dibuat 12.00 atau lewat (atau pada hari libur):
@@ -1808,7 +1809,10 @@ function trSla(o, st, readyAt) {
   return { k: end > deadline ? "over" : !done && left < TR_SLA_WARN_H ? "warn" : "ok", h, left, late, done, start, deadline, notYet: end < start };
 }
 const trHrs = (h) => (h < 24 ? `${Math.max(0, Math.round(h))} j` : `${Math.floor(h / 24)} h ${Math.round(h % 24)} j`);
-const trDl = (ms) => new Date(ms - 60000).toLocaleString("id-ID", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
+const TR_FDL = new Intl.DateTimeFormat("id-ID", { weekday: "short", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
+const TR_FDT = new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
+const TR_FDAY = new Intl.DateTimeFormat("id-ID", { weekday: "short", day: "2-digit", month: "short", timeZone: "Asia/Jakarta" });
+const trDl = (ms) => TR_FDL.format(new Date(ms - 60000));
 function trSlaHtml(s) {
   const red = "color:#dc2626;background:#dc262622;margin-left:0", amb = "margin-left:0";
   if (s.k === "na") return `<span class="sub" title="Waktu siap kirim tidak terekam (sebelum pencatatan tahap dimulai)">tidak terekam</span>`;
@@ -1890,7 +1894,7 @@ function trPlan() {
   for (const p of out) for (const it of p.items) it.r.prio = it.prio;
   return out;
 }
-const trDayLbl = (ymd) => (ymd === wibToday() ? "Hari ini" : ymd === trNextWork(wibToday()) ? "Hari kerja berikutnya" : new Date(ymd + "T00:00:00+07:00").toLocaleDateString("id-ID", { weekday: "short", day: "2-digit", month: "short", timeZone: "Asia/Jakarta" }));
+const trDayLbl = (ymd) => (ymd === wibToday() ? "Hari ini" : ymd === trNextWork(wibToday()) ? "Hari kerja berikutnya" : TR_FDAY.format(new Date(ymd + "T00:00:00+07:00")));
 function trPlanHtml(plans) {
   return plans.map((p) => {
     const days = new Set(p.items.map((i) => i.finish)).size, todayList = p.items.filter((i) => i.finish === wibToday());
@@ -2001,7 +2005,7 @@ function trFiltered() {
     (!q || r.order_no.toLowerCase().includes(q) || r.store.toLowerCase().includes(q) || r.code.toLowerCase() === q));
 }
 const trAge = (t) => { if (!t) return "–"; const m = Math.max(0, (Date.now() - new Date(t).getTime()) / 60000); return m < 60 ? `${Math.round(m)} mnt` : m < 1440 ? `${Math.floor(m / 60)} j ${Math.round(m % 60)} mnt` : `${Math.floor(m / 1440)} h ${Math.floor((m % 1440) / 60)} j`; };
-const trDt = (v) => (v ? new Date(v).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }) : "–");
+const trDt = (v) => (v ? TR_FDT.format(new Date(v)) : "–");
 const TR_TAG = { new: "", picking: "wip", packing: "wip", packed: "ok", ready: "ok", shipped: "ok" };
 function trListHtml() {
   const rows = trFiltered(), size = 20, pages = Math.max(1, Math.ceil(rows.length / size)), full = trFull();
@@ -2029,9 +2033,17 @@ function trPaintBody() {
   const k = $("tr-kpis"), l = $("trlist"); if (k) k.innerHTML = trKpis(); if (l) l.innerHTML = trListHtml();
 }
 async function renderTransfer() {
-  S.whs = await warehouses();
   const el = $("view"); if (!S.silent) el.innerHTML = loading();
-  await trLoad();
+  // muat pertama: gudang default harus diketahui dulu; sesudahnya daftar gudang diambil bersamaan dengan data
+  if (!S.whInit) S.whs = await warehouses();
+  const [whs, fresh] = await Promise.all([warehouses(), trLoad()]);
+  S.whs = whs;
+  if (fresh === false || S.page !== "transfer") return;   // pengguna sudah pindah menu / ganti filter
+  trPaint();
+}
+// gambar ulang dari data yang sudah ada, tanpa mengambil ulang ke server
+function trPaint() {
+  const el = $("view");
   const brands = [...new Set(TR.rows.map((r) => r.brand).filter(Boolean))].sort();
   if (TR.brand && !brands.includes(TR.brand)) TR.brand = "";
   const inB = (r) => !TR.brand || r.brand === TR.brand;
@@ -2112,7 +2124,7 @@ async function trXlsx(btn) {
 }
 document.addEventListener("change", (e) => {
   if (S.page !== "transfer") return;
-  if (e.target.id === "tr-brand") { TR.brand = e.target.value; TR.pg = 1; return render(); }
+  if (e.target.id === "tr-brand") { TR.brand = e.target.value; TR.pg = 1; return trPaint(); }
   if (e.target.id === "tr-sla") { TR.sla = e.target.value; TR.pg = 1; return trPaintBody(); }
   if (e.target.id === "tr-days") { TR.days = e.target.value; return render(); }
   if (e.target.id === "tr-from" || e.target.id === "tr-to") {
@@ -2986,11 +2998,12 @@ const PKH = { page: 0, size: 20, total: 0, q: "", st: "", err: "", tok: 0, inv: 
 const PKB = { viewOk: true };
 async function packBoxes(ids) {
   const out = new Map(); ids = [...new Set(ids.filter((x) => x != null))];
-  for (let i = 0; i < ids.length; i += 100) {
-    const part = ids.slice(i, i + 100);
+  await chunkAll(ids, 100, async (part) => {
     if (PKB.viewOk) {
       const { data, error } = await sb.from("v_pack_boxes").select("session_id,boxes,pcs").in("session_id", part);
-      if (!error) { for (const r of data || []) out.set(r.session_id, { boxes: Number(r.boxes) || 0, pcs: Number(r.pcs) || 0 }); continue; }
+      if (!error) { for (const r of data || []) out.set(r.session_id, { boxes: Number(r.boxes) || 0, pcs: Number(r.pcs) || 0 }); return; }
+      // hanya bila view memang belum ada: pakai hitungan dari pack_scans. Gangguan sesaat tidak mengubah ke cara lambat.
+      if (!/^(42P01|PGRST205)$/.test(error.code || "")) return;
       PKB.viewOk = false;
     }
     const agg = new Map();
@@ -3001,7 +3014,7 @@ async function packBoxes(ids) {
       if (!data || data.length < 1000) break;
     }
     for (const [k, a] of agg) out.set(k, { boxes: a.b.size, pcs: a.pcs });
-  }
+  });
   return out;
 }
 async function pkRecent() {
@@ -3016,6 +3029,7 @@ async function pkRecent() {
   PKH.total = count == null ? (data || []).length : count;
   if (!error && PKH.page > 0 && !(data || []).length) { PKH.page = Math.max(0, Math.ceil(PKH.total / PKH.size) - 1); return pkRecent(); }
   PK.recent = data || [];
+  const boxesP = packBoxes(PK.recent.map((r) => r.id)).catch(() => null);   // total box per STTB, diambil bersamaan dengan invoice
   // nomor invoice per STTB (dari dokumen STTB yang tersimpan)
   try {
     const nos = PK.recent.map((r) => r.order_no).filter(Boolean);
@@ -3025,8 +3039,7 @@ async function pkRecent() {
       PKH.inv = new Map(); for (const d of docs || []) if (d.inv) PKH.inv.set(d.order_no, String(d.inv));
     }
   } catch (_) { /* penanda invoice opsional */ }
-  // total box per STTB
-  try { const bx = await packBoxes(PK.recent.map((r) => r.id)); if (tok !== PKH.tok) return; PKH.box = bx; } catch (_) { /* jumlah box opsional */ }
+  { const bx = await boxesP; if (tok !== PKH.tok) return; if (bx) PKH.box = bx; }
   const e = document.getElementById("pk-recent"); if (e) e.innerHTML = pkRecentHtml();
   pkInvCheck(tok);
 }
