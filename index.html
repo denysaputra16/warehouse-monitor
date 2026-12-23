@@ -2455,7 +2455,7 @@ document.addEventListener("toggle", (e) => { const d = e.target; if (!d || !d.da
 // Check In  : petugas mendaftarkan PO yang datang (inb_arrivals); jam datang = urutan pengerjaan.
 // Receiving : antrean menurut jam datang + BIL dari Jubelio (inb_bills, diisi edge function inbound-proses tiap 2 menit) + bukti ke WhatsApp.
 // Putaway   : rak tujuan per SKU dihitung dari stok per bin, supaya satu artikel berkumpul di bin yang berdekatan.
-const IB = { tab: "checkin", q: "", found: null, busy: "", msg: null, po: null, form: {}, days: "7", bq: "", doc: null, items: null, plan: null, left: [], saved: null, pallet: false, wa: null, waOpen: false, rv: null, pv: null, det: false, q1: 1, sc: null };
+const IB = { tab: "checkin", q: "", found: null, busy: "", msg: null, po: null, form: {}, days: "7", bq: "", dq: "", doc: null, items: null, plan: null, left: [], saved: null, pallet: false, wa: null, waOpen: false, rv: null, pv: null, det: false, q1: 1, sc: null };
 const IB_TABS = [["checkin", "1. Check In"], ["receiving", "2. Receiving"], ["putaway", "3. Putaway"]];
 const ibMsg = (t, err) => { IB.msg = t ? [t, err] : null; };
 const ibMsgHtml = () => (IB.msg ? `<div class="pk-msg ${IB.msg[1] ? "err" : "ok"}" style="margin:0 0 12px">${esc(IB.msg[0])}</div>` : "");
@@ -2501,7 +2501,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .ib-fb { border-radius:12px; padding:14px 18px; margin-bottom:16px; font-size:14.5px; line-height:1.45; font-weight:700; background:var(--surface2); overflow-wrap:anywhere; } .ib-fb small { display:block; font-size:12.5px; font-weight:500; margin-top:5px; }
   .ib-fb.ok { background:#15803d; color:#fff; } .ib-fb.err { background:#b91c1c; color:#fff; }
   .ib-chips { display:flex; gap:12px; flex-wrap:wrap; margin:10px 0 18px; } .ib-chips button { flex:1; min-width:150px; border:1.5px solid var(--line); background:var(--card); color:var(--ink); border-radius:10px; padding:10px 14px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; } .ib-chips button.on { border-color:#15803d; background:#15803d; color:#fff; } .ib-chips small { font-size:12px; font-weight:500; }
-  .ib-row { display:flex; gap:12px; margin-bottom:16px; align-items:center; flex-wrap:wrap; } #ib-root .ib-row .ac-in { height:40px; font-size:14px; padding:0 12px; border-radius:10px; min-width:0; } #ib-root .ib-row .q { flex:0 0 76px; text-align:center; } #ib-root .ac-in::placeholder { font-size:13px; }
+  .ib-card[hidden], #ib-d0[hidden] { display:none; } .ib-row { display:flex; gap:12px; margin-bottom:16px; align-items:center; flex-wrap:wrap; } #ib-root .ib-row .ac-in { height:40px; font-size:14px; padding:0 12px; border-radius:10px; min-width:0; } #ib-root .ib-row .q { flex:0 0 76px; text-align:center; } #ib-root .ac-in::placeholder { font-size:13px; }
   .ib-rack { font-size:21px; font-weight:800; line-height:1.3; margin:4px 0 8px; overflow-wrap:anywhere; }
   @media (max-width:700px) { #ib-root .panel, #ib-root .pk-card { padding:16px; } #ib-root .pk-btn { min-height:38px; } #ib-root .pk-btn.ib-big { height:44px; min-height:44px; } #ib-root .ib-row .ac-in { height:44px; } .ib-card { padding:14px 16px; } .ib-card > .ib-big { width:100%; } #ib-root .kpis { gap:12px; } }
 </style>`);
@@ -2606,7 +2606,7 @@ function ibWaHtml() {
     return `<tr><td>${esc(w.name)}</td><td><select class="ac-role" style="max-width:280px" data-ibwa="${l}"><option value="">– belum diatur –</option>${opts.map((x) => `<option value="${esc(x.id)}" ${x.id === g.group_id ? "selected" : ""}>${esc(x.name || x.id)}</option>`).join("")}</select></td>
       <td><input type="checkbox" data-ibwaon="${l}" ${g.active ? "checked" : ""} ${g.group_id ? "" : "disabled"}></td><td><input type="checkbox" data-ibwapdf="${l}" ${g.send_pdf ? "checked" : ""} ${g.group_id ? "" : "disabled"}></td></tr>`;
   }).join("");
-  return `<details class="gloss" id="ib-wa" ${IB.waOpen ? "open" : ""}><summary>Pengaturan grup WhatsApp</summary><div class="sub" style="margin:8px 0">Pilih grup penerima bukti untuk tiap gudang. Hanya BIL yang terbit setelah pengiriman diaktifkan yang dikirim otomatis. Lampiran PDF membutuhkan paket Fonnte super ke atas; tanpa itu bukti dikirim sebagai teks lengkap.</div>
+  return `<details class="gloss" id="ib-wa" ${IB.waOpen ? "open" : ""}><summary>Pengaturan grup WhatsApp</summary><div class="sub" style="margin:8px 0">Pilih grup penerima bukti untuk tiap gudang. Hanya BIL yang terbit setelah pengiriman diaktifkan yang dikirim otomatis. Aktifkan lampiran PDF agar bukti penerimaan ikut terkirim sebagai dokumen.</div>
     <div class="pk-row" style="margin-bottom:8px">${ibBtn("groups", "Muat daftar grup")}${ibBtn("groupsnew", "Perbarui dari WhatsApp")}</div>
     ${ibTable(["Gudang", "Grup tujuan", "Kirim otomatis", "Lampirkan PDF"], rows, "Tidak ada gudang.")}</details>`;
 }
@@ -2713,12 +2713,19 @@ async function ibDocs() {
   return bills.filter((b) => !b.putaway_no).map((b) => ({ no: b.bill_no, bill: b.bill_id, loc: b.location_id, info: [b.po_no, b.supplier].filter(Boolean).join(" · "), at: b.bill_at, total: Number(b.qty), done: 0, who: "" }))
     .concat(puts.map((p) => { const b = by.get(p.putaway_no); return { no: p.putaway_no, billNo: b && b.bill_no, put: p.putaway_id, loc: p.location_id, info: b ? [b.bill_no, b.po_no, b.supplier].filter(Boolean).join(" · ") : "", at: b ? b.bill_at : p.start_at, total: Number(p.qty_put), done: Number(p.qty_in), who: p.doing_name }; }));
 }
+// pencarian antrean putaway: semua kata harus cocok dengan nomor BIL, PUT, PO, atau vendor
+const ibDocHit = (d) => { const s = `${d.no} ${d.info}`.toLowerCase(); return IB.dq.toLowerCase().split(/\s+/).every((k) => s.includes(k)); };
+function ibDocFilter() {
+  const hit = IB.docs.map(ibDocHit), n = hit.filter(Boolean).length;
+  document.querySelectorAll("[data-ibdoc]").forEach((el) => { el.hidden = !hit[+el.dataset.ibdoc]; });
+  $("ib-dn").textContent = IB.dq.trim() ? `${fmtNum(n)} dari ${fmtNum(hit.length)} dokumen` : ""; $("ib-d0").hidden = n > 0 || !hit.length;
+}
 async function ibPutaway() {
   if (IB.doc) return ibPlanHtml();
   const docs = IB.docs = await ibDocs();
-  const body = docs.map((d, i) => `<div class="ib-card"><div class="ib-main"><div class="ib-ttl">${fmtNum(d.total - d.done)} pcs belum ditempatkan</div>${d.info ? `<div>${esc(d.info)}</div>` : ""}<div class="ib-facts"><span>${esc(d.no)}</span><span>${esc(ibWh(d.loc))}</span>${d.at ? `<span>${trDt(d.at)}</span>` : ""}${d.done ? `<span>${fmtNum(d.done)} dari ${fmtNum(d.total)} pcs selesai</span>` : ""}${d.who ? `<span>${esc(d.who)}</span>` : ""}</div></div><button class="pk-btn pri ib-big" data-ib="plan" data-i="${i}">Rekomendasi Rak</button></div>`).join("");
+  const hit = docs.map(ibDocHit), nHit = hit.filter(Boolean).length, body = docs.map((d, i) => `<div class="ib-card" data-ibdoc="${i}" ${hit[i] ? "" : "hidden"}><div class="ib-main"><div class="ib-ttl">${fmtNum(d.total - d.done)} pcs belum ditempatkan</div>${d.info ? `<div>${esc(d.info)}</div>` : ""}<div class="ib-facts"><span>${esc(d.no)}</span><span>${esc(ibWh(d.loc))}</span>${d.at ? `<span>${trDt(d.at)}</span>` : ""}${d.done ? `<span>${fmtNum(d.done)} dari ${fmtNum(d.total)} pcs selesai</span>` : ""}${d.who ? `<span>${esc(d.who)}</span>` : ""}</div></div><button class="pk-btn pri ib-big" data-ib="plan" data-i="${i}">Rekomendasi Rak</button></div>`).join("");
   return `<div class="pagehead"><p class="lede">Rekomendasi rak tujuan berdasarkan kapasitas bin dan lokasi artikel sejenis.</p>${ibWhSel()}</div>
-    <section class="panel" style="margin-bottom:14px"><h3>Antrean Putaway</h3><div class="sub">Dokumen dengan barang yang belum selesai ditempatkan.</div>${body || '<div class="empty">Seluruh barang telah ditempatkan.</div>'}</section>
+    <section class="panel" style="margin-bottom:14px"><h3>Antrean Putaway</h3><div class="sub">Dokumen dengan barang yang belum selesai ditempatkan.</div>${docs.length ? `<div class="ib-row" style="margin:12px 0"><input id="ib-dq" type="search" class="ac-in" style="flex:1 1 180px" value="${esc(IB.dq)}" placeholder="Cari nomor BIL, PUT, PO, atau vendor" aria-label="Cari dokumen putaway" autocomplete="off"><span class="sub" id="ib-dn" role="status">${IB.dq.trim() ? `${fmtNum(nHit)} dari ${fmtNum(docs.length)} dokumen` : ""}</span></div><div class="empty" id="ib-d0" ${nHit ? "hidden" : ""}>Dokumen tidak ditemukan. Periksa nomor dan pilihan gudangnya. Dokumen yang telah selesai ditempatkan tidak ditampilkan di sini.</div>` : ""}${body || '<div class="empty">Seluruh barang telah ditempatkan.</div>'}</section>
     <section class="grid kpis">${kpi(docs.length ? "mid" : "ok", "clock", "Menunggu putaway", fmtNum(docs.length), "dalam antrean", "dokumen")}${kpi("acc", "box", "Belum ditempatkan", fmtNum(docs.reduce((n, d) => n + d.total - d.done, 0)), "total antrean", "pcs")}</section>`;
 }
 async function ibOpen(d) {
@@ -2964,6 +2971,7 @@ document.addEventListener("input", (e) => {
   if (S.page !== "inbproc") return; const t = e.target;
   if (t.dataset.ibf) IB.form[t.dataset.ibf] = t.type === "checkbox" ? t.checked : t.value;
   if (t.id === "ib-q") IB.q = t.value;
+  if (t.id === "ib-dq") { IB.dq = t.value; ibDocFilter(); }
   if (t.id === "ib-koli") IB.rv.a.koli_act = t.value;
   if (t.id === "ib-q1") IB.q1 = Math.min(10000, Math.max(1, Math.round(Number(t.value)) || 1));
   if (t.id === "ib-bq") { IB.bq = t.value; clearTimeout(ibT); ibT = setTimeout(async () => { await render(); const i = $("ib-bq"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 350); }
