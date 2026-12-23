@@ -2709,8 +2709,12 @@ async function ibDocs() {
     ibData(whQ(sb.from("putaways").select("putaway_id,putaway_no,start_at,location_id,qty_in,qty_put,pct,doing_name")).lt("pct", 100).or(`start_at.is.null,start_at.gte.${from}`).order("putaway_id", { ascending: false }).limit(100)),
     ibData(whQ(sb.from("inb_bills").select("bill_id,bill_no,po_no,supplier,location_id,bill_at,qty,putaway_no")).gte("bill_at", from).order("bill_at", { ascending: false }).limit(500))]);
   const by = new Map(bills.filter((b) => b.putaway_no).map((b) => [b.putaway_no, b]));
+  // nomor PUT yang tidak ada di daftar putaway (mis. di-rollback di Jubelio): BIL-nya tetap masuk antrean
+  const nos = [...by.keys()], part = []; for (let i = 0; i < nos.length; i += 100) part.push(nos.slice(i, i + 100));
+  const known = new Set((await Promise.all(part.map((p) => ibData(sb.from("putaways").select("putaway_no").in("putaway_no", p))))).flat().map((p) => p.putaway_no));
+  const lost = (b) => b.putaway_no && !known.has(b.putaway_no);
   // Jubelio: from_no (qty_in) = sudah ditempatkan, to_no (qty_put) = total
-  return bills.filter((b) => !b.putaway_no).map((b) => ({ no: b.bill_no, bill: b.bill_id, loc: b.location_id, info: [b.po_no, b.supplier].filter(Boolean).join(" · "), at: b.bill_at, total: Number(b.qty), done: 0, who: "" }))
+  return bills.filter((b) => !b.putaway_no || lost(b)).map((b) => ({ no: b.bill_no, bill: b.bill_id, loc: b.location_id, info: [b.po_no, b.supplier, lost(b) && `${b.putaway_no} tidak ada di daftar putaway`].filter(Boolean).join(" · "), at: b.bill_at, total: Number(b.qty), done: 0, who: "" }))
     .concat(puts.map((p) => { const b = by.get(p.putaway_no); return { no: p.putaway_no, billNo: b && b.bill_no, put: p.putaway_id, loc: p.location_id, info: b ? [b.bill_no, b.po_no, b.supplier].filter(Boolean).join(" · ") : "", at: b ? b.bill_at : p.start_at, total: Number(p.qty_put), done: Number(p.qty_in), who: p.doing_name }; }));
 }
 // pencarian antrean putaway: semua kata harus cocok dengan nomor BIL, PUT, PO, atau vendor
