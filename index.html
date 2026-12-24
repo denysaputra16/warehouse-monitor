@@ -3303,7 +3303,9 @@ function pkBeep(ok) {
 function pkRoute() {
   const h = (PK.doc && PK.doc.detail && PK.doc.detail.head) || {};
   const ik = h.invoice_no ? "invoice_no" : Object.keys(h).find((k) => /invoice.*(no|number)$/i.test(k) && h[k]);
-  return { from: h.location_name || PK.doc?.warehouse_name || "-", to: h.note || h.shipping_full_name || "-", addr: h.shipping_address || "", invoice: ik ? String(h[ik]) : "" };
+  // STTB: Catatan berisi nama store. ACB: Catatan berisi keterangan barang / memo, jadi tujuan = nama penerima
+  const to = String(PK.no || "").startsWith("ACB-") ? h.shipping_full_name : h.note || h.shipping_full_name;
+  return { from: h.location_name || PK.doc?.warehouse_name || "-", to: to || "-", addr: h.shipping_address || "", invoice: ik ? String(h[ik]) : "" };
 }
 // ---- hitung ringkasan dari item + scan ----
 function pkCalc() {
@@ -4282,6 +4284,9 @@ function moKind(k) {
   if (MO.kind === k) return;
   Object.assign(MO, { kind: k, step: "upload", loading: "", err: "", memo: null, dup: null, rows: [], cust: null, custList: null, result: null, hist: null, file: null });
 }
+// stok ACB hanya ada di gudang ini, jadi order ACB dikunci ke sana
+const MO_ACB_WH = /aksesoris\s+dan\s+raw\s+material/i;
+const moWhList = () => (MO.kind === "ACB" ? MO.whs.filter((w) => MO_ACB_WH.test(w.name || "")) : MO.whs);
 const MO_ACB_OK = /^ACB-[A-Z0-9][A-Z0-9\/._-]*$/;
 // nomor ACB di memo: baris berlabel "No. ACB : ..." diutamakan, lalu tulisan ACB-... di mana saja, lalu nama file
 function moFindAcb(txt, fileName) {
@@ -4460,7 +4465,12 @@ async function moParse(file) {
     MO.rows = memo.items.map((it) => ({ src: it, qty: Math.max(1, Number(it.qty) || 1), sel: null, candidates: [], how: "", removed: false }));
     const hint = String(memo.warehouse_hint || "").toLowerCase().trim();
     const hw = hint ? MO.whs.find((w) => String(w.name || "").toLowerCase() === hint) || MO.whs.find((w) => String(w.name || "").toLowerCase().includes(hint)) : null;
-    MO.loc = hw ? hw.location_id : moDefaultLoc(); MO.cust = null; MO.custList = null; MO.custQ = memo.recipient_name || memo.brand || ""; MO.step = "review";
+    MO.loc = hw ? hw.location_id : moDefaultLoc();
+    if (MO.kind === "ACB") {
+      const aw = moWhList()[0];
+      if (!aw) throw new Error("Order ACB hanya dari gudang Aksesoris dan Raw Material Storage, dan akun Anda belum diberi akses ke gudang itu. Hubungi admin (Manajemen Akses).");
+      MO.loc = aw.location_id;
+    } MO.cust = null; MO.custList = null; MO.custQ = memo.recipient_name || memo.brand || ""; MO.step = "review";
     await moMatchNow();
     if (MO.custQ) await moCustSearch(MO.custQ, true);
   });
@@ -4502,6 +4512,7 @@ function moProblems() {
   const miss = moMissing(); if (miss.length) p.push(`Kolom wajib kosong: ${miss.join(", ")}.`);
   if (MO.kind === "ACB" && !MO_ACB_OK.test((MO.memo && MO.memo.acb_no) || "")) p.push("Nomor ACB wajib diisi dan diawali ACB-.");
   if (MO.loc == null) p.push("Gudang belum dipilih.");
+  else if (MO.kind === "ACB" && !moWhList().some((w) => w.location_id === MO.loc)) p.push("Order ACB hanya bisa dari gudang Aksesoris dan Raw Material Storage.");
   if (!MO.cust || !String(MO.cust.contact_name || "").trim()) p.push("Customer belum dipilih (isi Nama penerima atau pilih customer Jubelio).");
   if (!act.length) p.push("Tidak ada produk.");
   const unmatched = act.filter((r) => !r.sel).length; if (unmatched) p.push(`${unmatched} produk belum terhubung ke item Jubelio.`);
@@ -4566,7 +4577,7 @@ function moPaint() {
   }
   const m = MO.memo, probs = moProblems();
   const dup = MO.dup ? `<div class="pk-msg err">Memo ini sudah pernah dibuatkan order${MO.dup.salesorder_no ? ` (${esc(MO.dup.salesorder_no)})` : ""} oleh ${esc(uName(MO.dup.created_by))}. Order baru tidak bisa dibuat untuk nomor memo yang sama.</div>` : "";
-  const whOpts = MO.whs.map((w) => `<option value="${w.location_id}" ${w.location_id === MO.loc ? "selected" : ""}>${esc(w.name)}</option>`).join("");
+  const whOpts = moWhList().map((w) => `<option value="${w.location_id}" ${w.location_id === MO.loc ? "selected" : ""}>${esc(w.name)}</option>`).join("");
   const nc = moExactCust() ? null : moNewCust();
   const custOpts = (nc ? `<option value="new" ${MO.cust && MO.cust.isNew ? "selected" : ""}>+ Buat baru: ${esc(nc.contact_name)}</option>` : "") +
     (MO.custList || []).map((c) => `<option value="${c.contact_id}" ${MO.cust && !MO.cust.isNew && MO.cust.contact_id === c.contact_id ? "selected" : ""}>${esc(c.contact_name)}</option>`).join("");
@@ -4583,7 +4594,7 @@ function moPaint() {
     <label style="display:flex;flex-direction:column;gap:3px"><span class="pk-lbl">Gudang pengirim</span><select id="mo-loc" class="ac-role" style="height:36px;min-width:240px">${whOpts}</select></label>
     <label style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:200px"><span class="pk-lbl">Cari customer di Jubelio</span><div class="pk-row"><input id="mo-custq" class="ac-in" style="height:36px" value="${esc(MO.custQ)}" placeholder="nama penerima, GIVEAWAY, atau nama brand"><button class="pk-btn" data-mo="cust">Cari</button></div></label>
     <label style="display:flex;flex-direction:column;gap:3px"><span class="pk-lbl">Customer <b style="color:#dc2626">*</b></span><select id="mo-cust" class="ac-role" style="height:36px;min-width:220px"><option value="">${MO.custList == null && !nc ? "— cari dulu —" : "— pilih customer —"}</option>${custOpts}</select></label>
-  </div><div class="sub" style="margin-top:6px">Customer otomatis = Nama penerima: dipakai kontak Jubelio yang namanya persis sama, atau dibuat kontak baru (nama, HP, alamat) saat order dibuat. Order dibuat dengan harga 0 dan status sudah dibayar, sumber Internal.${MO.kind === "ACB" ? " Nomor order = Nomor ACB di atas." : ""} Nomor memo, brand, dan total RSP dicatat di keterangan order.</div></div>
+  </div><div class="sub" style="margin-top:6px">Customer otomatis = Nama penerima: dipakai kontak Jubelio yang namanya persis sama, atau dibuat kontak baru (nama, HP, alamat) saat order dibuat. Order dibuat dengan harga 0 dan status sudah dibayar, sumber Internal.${MO.kind === "ACB" ? " Nomor order = Nomor ACB di atas, gudang selalu Aksesoris dan Raw Material Storage." : ""} Nomor memo, brand, dan total RSP dicatat di keterangan order.</div></div>
   <div class="pk-card"><h3>Produk</h3><div id="mo-items">${moItemsHtml()}</div></div>
   <div class="pk-card pk-actions" style="align-items:center"><button class="pk-btn ok" data-mo="create" ${probs.length || MO.dup ? "disabled" : ""}>Buat order di Jubelio</button>${probs.length ? `<span class="sub pk-left">${probs.map(esc).join(" · ")}</span>` : `<span class="sub">Siap dibuat: ${fmtNum(moRowsActive().length)} SKU, ${fmtNum(moRowsActive().reduce((n, r) => n + r.qty, 0))} pcs.</span>`}</div>`;
 }
