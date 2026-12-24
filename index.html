@@ -3315,12 +3315,12 @@ function pkBeep(ok) {
 // asal = gudang pengirim di detail STTB Jubelio; tujuan = nama store penerima (shipping_full_name / catatan)
 // kiriman ke Jl. Ampera Raya No.22 = Head Office, apa pun isi Catatan / nama penerimanya di Jubelio
 const isHeadOffice = (addr) => /ampera\s+raya\s*,?\s*(no\.?\s*)?22(?!\d)/i.test(String(addr || ""));
-function pkRoute() {
-  const h = (PK.doc && PK.doc.detail && PK.doc.detail.head) || {};
+function pkRoute(doc = PK.doc, no = PK.no) {
+  const h = (doc && doc.detail && doc.detail.head) || {};
   const ik = h.invoice_no ? "invoice_no" : Object.keys(h).find((k) => /invoice.*(no|number)$/i.test(k) && h[k]);
   // STTB: Catatan berisi nama store. ACB: Catatan berisi keterangan barang / memo, jadi tujuan = nama penerima
-  const to = String(PK.no || "").startsWith("ACB-") ? h.shipping_full_name : h.note || h.shipping_full_name;
-  return { from: h.location_name || PK.doc?.warehouse_name || "-", to: isHeadOffice(h.shipping_address) ? "Head Office" : to || "-", addr: h.shipping_address || "", invoice: ik ? String(h[ik]) : "" };
+  const to = String(no || "").startsWith("ACB-") ? h.shipping_full_name : h.note || h.shipping_full_name;
+  return { from: h.location_name || doc?.warehouse_name || "-", to: isHeadOffice(h.shipping_address) ? "Head Office" : to || "-", addr: h.shipping_address || "", invoice: ik ? String(h[ik]) : "" };
 }
 // ---- hitung ringkasan dari item + scan ----
 function pkCalc() {
@@ -3466,17 +3466,24 @@ async function pkReopen() {
   PK.sess = upd.data; PK.short = []; pkPaint();
 }
 const SLIP_MALATEK = { name: "Gudang Malatek", lines: ["Komplek Pergudangan Malatek Blok G07A.", "Jl. Raya Jakarta-Bogor No. 27,", "Cimanggis, Depok, Jawa Barat 16451"] };
-const SLIP_FROM_NOTE = { "OFFLINE ALLOCATION WAREHOUSE": SLIP_MALATEK, "GENERAL WAREHOUSE": SLIP_MALATEK };
+const SLIP_CIBINONG = { name: "Warehouse Cibinong", lines: ["Jl. KSR Dadi Kusmayadi No.50,", "Kec. Cibinong, Bogor, Jawa Barat"] };
+const SLIP_FROM_NOTE = { "OFFLINE ALLOCATION WAREHOUSE": SLIP_MALATEK, "GENERAL WAREHOUSE": SLIP_MALATEK, "AKSESORIS DAN RAW MATERIAL STORAGE": SLIP_CIBINONG };
 const slipNote = (n) => SLIP_FROM_NOTE[String(n || "").trim().toUpperCase()] || null;
 const slipFromHtml = (n) => { const i = slipNote(n); return i ? `<div class="fad"><div class="fnm"><svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="#111" d="M12 2C8.1 2 5 5.1 5 9c0 5.2 7 13 7 13s7-7.8 7-13c0-3.9-3.1-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"/></svg>${esc(i.name)}</div>${i.lines.map(esc).join("<br>")}</div>` : ""; };
-function pkSlipHtml() {
-  const c = pkCalc(), now = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "long", timeStyle: "short" });
-  const rt = pkRoute();
+// acb (opsional): surat jalan ACB = template yang sama, tetapi barang diringkas (tidak dipecah per box, karena ACB tidak di-scan)
+function pkSlipHtml(acb) {
+  const c = acb ? null : pkCalc(), now = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "long", timeStyle: "short" });
+  const rt = acb ? acb.route : pkRoute();
+  const no = acb ? acb.no : PK.no;
+  const totBox = acb ? acb.boxes : c.boxes.length, totPcs = acb ? acb.items.reduce((n, i) => n + i.qty, 0) : c.totScan;
+  const packer = acb ? acb.by : PK.sess?.confirmed_by || PK.sess?.created_by;
   const pnow = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", "") + " WIB";
   // Halaman disusun oleh skrip di dalam dokumen cetak (mengukur tinggi baris) agar jumlah lembar pasti dan bisa diberi nomor "Lembar x dari y".
-  const data = { now: pnow, user: uName(S.email), no: PK.no, boxes: c.boxes.map((b) => ({ no: b.no, total: fmtNum(b.total), rows: b.lines.map((l) => [l.it?.sku || "", l.it?.name || "", fmtNum(l.qty)]) })) };
+  const data = { now: pnow, user: uName(S.email), no, boxes: acb
+    ? [{ title: "RINGKASAN BARANG · " + fmtNum(totBox) + " BOX", total: fmtNum(totPcs), rows: acb.items.map((i) => [i.sku, i.name, fmtNum(i.qty)]) }]
+    : c.boxes.map((b) => ({ no: b.no, total: fmtNum(b.total), rows: b.lines.map((l) => [l.it?.sku || "", l.it?.name || "", fmtNum(l.qty)]) })) };
   const json = JSON.stringify(data).replace(/</g, "\\u003c");
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Surat Jalan ${esc(PK.no)}</title><style>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Surat Jalan ${esc(no)}</title><style>
   *{box-sizing:border-box}body{font:12px/1.45 Arial,Helvetica,sans-serif;color:#111;margin:0}
   .hd{display:flex;justify-content:space-between;align-items:stretch;gap:16px;border-bottom:3px solid #111;padding-bottom:12px}
   .hd .ttl{font-size:26px;font-weight:800;letter-spacing:.04em;line-height:1.1}.hd .sub{font-size:12px;color:#555;margin-top:4px;letter-spacing:.02em}
@@ -3503,10 +3510,10 @@ function pkSlipHtml() {
   </style></head><body>
   <div id="pages"></div>
   <div id="hdsrc" style="display:none"><div class="hd"><div><div class="ttl">SURAT JALAN</div><div class="sub">Transfer antar gudang / store</div></div>
-    <div class="doc"><div class="lbl">No. ${PK.kind}</div><div class="no">${esc(PK.no)}</div><div class="lbl" style="margin-top:6px">No. Invoice</div><div class="no">${esc(rt.invoice || "-")}</div><div class="dt">Dicetak ${esc(now)} WIB</div></div></div>
+    <div class="doc"><div class="lbl">No. ${PK.kind}</div><div class="no">${esc(no)}</div><div class="lbl" style="margin-top:6px">No. Invoice</div><div class="no">${esc(rt.invoice || "-")}</div><div class="dt">Dicetak ${esc(now)} WIB</div></div></div>
   <div class="route"><div class="pt"><div class="lbl">Gudang asal</div><div class="nm">${esc(rt.from)}</div>${slipFromHtml(rt.from)}</div><div class="arr">&rarr;</div>
     <div class="pt"><div class="lbl">Store tujuan</div><div class="nm">${esc(rt.to)}</div>${rt.addr ? `<div class="ad">${esc(rt.addr)}</div>` : ""}</div></div>
-  <div class="stats"><div><div class="lbl">Total box</div><b>${fmtNum(c.boxes.length)}</b></div><div><div class="lbl">Total pcs dikirim</div><b>${fmtNum(c.totScan)}</b></div><div style="flex:1.4"><div class="lbl">Dipacking oleh</div><div class="tx">${esc(uName(PK.sess?.confirmed_by || PK.sess?.created_by))}</div></div></div></div>
+  <div class="stats"><div><div class="lbl">Total box</div><b>${fmtNum(totBox)}</b></div><div><div class="lbl">Total pcs dikirim</div><b>${fmtNum(totPcs)}</b></div><div style="flex:1.4"><div class="lbl">Dipacking oleh</div><div class="tx">${esc(uName(packer))}</div></div></div></div>
   <div id="sgsrc" class="sign" style="display:none">${["Pengirim", "Kurir", "Penerima"].map((r) => `<div class="sg"><div class="t">${r}</div><div class="sp"></div><div class="ln">Nama</div><div class="ln">Tanggal / jam</div></div>`).join("")}</div>
   <script type="application/json" id="d">${json}<\/script>
   <script>
@@ -3525,7 +3532,7 @@ function pkSlipHtml() {
       var cont = false, w, tb;
       function start() {
         w = el("div", "bx"); var t = el("table"); t.style.cssText = "table-layout:fixed;width:100%";
-        t.innerHTML = '<colgroup><col style="width:26%"><col><col style="width:12%"></colgroup><thead><tr class="bh"><th colspan="3"><span>BOX #' + b.no + (cont ? " (lanjutan)" : "") + "</span><span>" + b.total + ' pcs</span></th></tr><tr><th>SKU</th><th>Produk</th><th class="n">Qty</th></tr></thead>';
+        t.innerHTML = '<colgroup><col style="width:26%"><col><col style="width:12%"></colgroup><thead><tr class="bh"><th colspan="3"><span>' + esc(b.title || "BOX #" + b.no) + (cont ? " (lanjutan)" : "") + "</span><span>" + b.total + ' pcs</span></th></tr><tr><th>SKU</th><th>Produk</th><th class="n">Qty</th></tr></thead>';
         tb = el("tbody"); t.appendChild(tb); w.appendChild(t); c.appendChild(w);
       }
       function row(r) { var tr = el("tr", null, "<td>" + esc(r[0]) + "</td><td>" + esc(r[1]) + '</td><td class="n">' + esc(r[2]) + "</td>"); tb.appendChild(tr); return tr; }
@@ -3874,7 +3881,7 @@ function acbListHtml() {
     const no = r.order_no, done = acbDone(r), val = ACB.n[no] != null ? ACB.n[no] : done ? r.ses.box_count : "";
     const info = [r.to || "Penerima diambil saat cetak", r.from, r.qty ? fmtNum(r.qty) + " pcs" : "", done ? "dicetak " + pkWhen(r.ses.confirmed_at) + (r.ses.confirmed_by ? " · " + uName(r.ses.confirmed_by) : "") : pkWhen(r.ordered_at)].filter(Boolean);
     const act = canPrint
-      ? `<span class="sub">Jumlah box</span><button class="pk-btn" data-acb="dec" data-no="${esc(no)}" aria-label="Kurangi box">−</button><input class="pk-in pk-num acb-n" data-no="${esc(no)}" type="number" min="1" max="99" inputmode="numeric" value="${esc(val)}"><button class="pk-btn" data-acb="inc" data-no="${esc(no)}" aria-label="Tambah box">+</button><button class="pk-btn ${done ? "" : "pri"}" data-acb="print" data-no="${esc(no)}" ${ACB.busy ? "disabled" : ""}>${ACB.busy === no ? "Menyiapkan…" : done ? "🖨 Cetak ulang" : "🖨 Konfirmasi &amp; cetak"}</button>`
+      ? `<span class="sub">Jumlah box</span><button class="pk-btn" data-acb="dec" data-no="${esc(no)}" aria-label="Kurangi box">−</button><input class="pk-in pk-num acb-n" data-no="${esc(no)}" type="number" min="1" max="99" inputmode="numeric" value="${esc(val)}"><button class="pk-btn" data-acb="inc" data-no="${esc(no)}" aria-label="Tambah box">+</button><button class="pk-btn ${done ? "" : "pri"}" data-acb="print" data-no="${esc(no)}" ${ACB.busy ? "disabled" : ""}>${ACB.busy === no ? "Menyiapkan…" : done ? "🖨 Cetak ulang" : "🖨 Konfirmasi &amp; cetak"}</button>${done ? `<button class="pk-btn pri" data-acb="slip" data-no="${esc(no)}" ${ACB.busy ? "disabled" : ""}>📄 Cetak surat jalan</button>` : ""}`
       : done ? `<span class="pk-tag ok">📦 ${fmtNum(r.ses.box_count)} box</span>` : "";
     return `<div class="pk-rrow" style="flex-wrap:wrap;align-items:center;gap:8px;border-bottom:1px solid var(--line,#8883);padding:8px 0"><div style="flex:1;min-width:220px"><b>${esc(no)}</b><div class="sub">${info.map(esc).join(" · ")}</div></div><div class="pk-row" style="align-items:center">${act}</div></div>`;
   }).join("");
@@ -3886,7 +3893,7 @@ function acbList() {
   const m = document.getElementById("acb-msg"); if (m) m.innerHTML = ACB.msg ? `<div class="pk-msg ${ACB.msg.t}">${esc(ACB.msg.text)}</div>` : "";
 }
 function acbPaint(root) {
-  root.innerHTML = `<div class="pk-card"><h3>Packing Transfer ACB</h3><div class="sub">Isi jumlah box yang dipakai, lalu cetak shipping label (A5 landscape, satu lembar per box). ACB tidak perlu scan produk.</div>
+  root.innerHTML = `<div class="pk-card"><h3>Packing Transfer ACB</h3><div class="sub">Isi jumlah box yang dipakai, lalu cetak shipping label (A5 landscape, satu lembar per box). Surat jalan dicetak dari tab "Sudah dicetak". ACB tidak perlu scan produk.</div>
     <div class="pk-row" style="margin:12px 0 8px"><button class="pk-btn" data-acb="tab" data-t="todo">Belum dicetak</button><button class="pk-btn" data-acb="tab" data-t="done">Sudah dicetak</button><input id="acb-q" class="pk-in" style="flex:1;min-width:150px" placeholder="Cari nomor ACB…" autocomplete="off" value="${esc(ACB.q)}"></div>
     ${isMob() ? `<div class="sub">Cetak label dari versi web (komputer).</div>` : ""}<div id="acb-msg"></div><div id="acb-list"></div></div>`;
   acbList();
@@ -3971,6 +3978,28 @@ function pkLabel() {
   if (!c.boxes.length) return alert("Belum ada box berisi produk di " + PK.no + ".");
   printHtml(acbLabelHtml({ kind: PK.kind, no: PK.no, to: rt.to, addr: rt.addr, from: rt.from, boxNos: c.boxes.map((b) => b.no) }, c.boxes.length));
 }
+// surat jalan ACB: template STTB, barang diringkas per SKU, total box = jumlah box yang dikonfirmasi. Tidak mengubah data.
+async function acbSlip(no) {
+  if (ACB.busy || isMob() || !can("pack.print")) return;
+  const r = (ACB.rows || []).find((x) => x.order_no === no); if (!r || !acbDone(r)) return;
+  ACB.busy = no; ACB.msg = null; acbList();
+  try {
+    let doc = await pkFetchDoc(no, false, true);
+    if (!pkHasInv(doc)) { try { const d = await pkFetchDoc(no, true, true); if (d && d.detail) doc = d; } catch (_) { /* pakai data tersimpan */ } }
+    const { data: its, error } = await sb.from("sttb_items").select("*").eq("order_id", doc.order_id).order("line_no");
+    if (error) throw new Error(error.message);
+    const m = new Map();
+    for (const x of its || []) {
+      const key = String(x.sku).toUpperCase(), cur = m.get(key) || { sku: x.sku, name: x.item_name, qty: 0 };
+      cur.qty += Number(x.qty) || 0; m.set(key, cur);
+    }
+    const items = [...m.values()].filter((i) => i.qty > 0);
+    if (!items.length) throw new Error("ACB ini tidak punya produk.");
+    printHtml(pkSlipHtml({ no, boxes: r.ses.box_count, by: r.ses.confirmed_by, items, route: pkRoute(doc, no) }));
+    ACB.msg = { t: "ok", text: `${no}: surat jalan disiapkan.` };
+  } catch (e) { ACB.msg = { t: "err", text: `${no}: ${String(e.message || e)}` }; }
+  ACB.busy = ""; acbList();
+}
 async function acbPrint(no) {
   if (ACB.busy || isMob() || !can("pack.print")) return;
   const r = (ACB.rows || []).find((x) => x.order_no === no); if (!r) return;
@@ -4002,6 +4031,7 @@ document.addEventListener("click", (e) => {
   const a = b.dataset.acb, no = b.dataset.no;
   if (a === "tab") { ACB.tab = b.dataset.t; ACB.msg = null; return acbList(); }
   if (a === "print") return acbPrint(no);
+  if (a === "slip") return acbSlip(no);
   const i = b.parentNode.querySelector(".acb-n"), v = Math.min(99, Math.max(1, (Number(i.value) || 0) + (a === "inc" ? 1 : -1)));
   i.value = v; ACB.n[no] = v;
 });
