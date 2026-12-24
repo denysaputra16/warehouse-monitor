@@ -2666,8 +2666,8 @@ const ibWalk = (x, y) => { const a = ibPos(x), b = ibPos(y); return a.g.localeCo
 // lalu isi bin terdekat yang berisi artikel sama atau kosong. Bin berisi artikel lain tidak pernah dipakai; kapasitas bin tidak dilewati.
 function ibPlan(items, data, pallet, full = new Set()) {
   const bins = new Map();
-  for (const [code, cat, qty, cap] of data.bins) if (!/^(LX|PRE)/i.test(code) && (pallet || !/^STG/i.test(code))) bins.set(code, { code, cat, free: Number(cap) - Math.max(0, Number(qty)), empty: Number(qty) <= 0, arts: new Map(), skus: new Set() });
-  const add = (b, sku, q) => { const a = ibArt(sku); b.arts.set(a, (b.arts.get(a) || 0) + q); b.skus.add(sku); b.empty = false; };
+  for (const [code, cat, qty, cap] of data.bins) if (!/^(LX|PRE)/i.test(code) && (pallet || !/^STG/i.test(code))) bins.set(code, { code, cat, free: Number(cap) - Math.max(0, Number(qty)), empty: Number(qty) <= 0, arts: new Map() });
+  const add = (b, sku, q) => { const a = ibArt(sku); b.arts.set(a, (b.arts.get(a) || 0) + q); b.empty = false; };
   for (const [code, sku, q] of data.stock) { const b = bins.get(code); if (b) add(b, sku, Number(q)); }
   for (const [code, sku, q] of data.reserved) { const b = bins.get(code); if (b) { b.free -= Number(q); add(b, sku, Number(q)); } }
   const all = [...bins.values()]; for (const b of all) if (full.has(b.code)) b.free = 0;
@@ -2690,11 +2690,11 @@ function ibPlan(items, data, pallet, full = new Set()) {
         let best = null, bs = Infinity;
         for (const b of all) {
           if (b.free < Math.min(3, need) || b.cat !== at.cat || !(b.empty || b.arts.has(art))) continue;
-          const s = ibDist(at.code, b.code) + (b.skus.has(it.sku) ? -40 : b.empty ? 60 : 0);
+          const s = ibDist(at.code, b.code) + (b.empty ? 60 : 0);
           if (s < bs) { bs = s; best = b; }
         }
         if (!best) break;
-        const q = Math.min(need, best.free), why = best.skus.has(it.sku) ? "SKU sama" : best.empty ? "Bin kosong terdekat" : "Artikel sama";
+        const q = Math.min(need, best.free), why = best.empty ? "Bin kosong terdekat" : "Artikel sama";
         lines.push({ bin: best.code, item_id: it.item_id, sku: it.sku, name: it.name, qty: q, why, isNew: !own });
         best.free -= q; add(best, it.sku, q); need -= q;
       }
@@ -2741,21 +2741,52 @@ async function ibOpen(d) {
   if (!items.length && !old) throw new Error(`Tidak ada barang yang perlu ditempatkan di ${d.no}.`);
   IB.items = items; IB.saved = old || null; IB.left = []; IB.q1 = 1; IB.sc = null;
   IB.pv = { bin: "", full: new Set(), scans: await ibScans("put", "doc_no", d.no) };
-  if (old) IB.plan = old.lines; else await ibCalc(d);
+  // total per SKU di dokumen: sisa di Jubelio + yang sudah terkirim dari sini
+  IB.tot = new Map(); for (const x of [...items, ...IB.pv.scans.filter((s) => s.sent_state === "sent")]) IB.tot.set(x.sku, (IB.tot.get(x.sku) || 0) + Number(x.qty));
+  if (old) { IB.base = old.lines; ibSync(); } else await ibCalc(d);
   IB.doc = d;
+}
+const ibRestSku = (sku) => (IB.tot.get(sku) || 0) - ibSum(IB.pv.scans, (s) => s.sku === sku);
+// Rak hanya rekomendasi dan jatahnya per ARTIKEL per rak: ukuran mana pun dari artikel itu boleh mengisinya.
+// Rencana tampil = jatah awal yang disesuaikan dengan scan sebenarnya; barang di rak pilihan petugas mengurangi jatah rak lain.
+function ibSync() {
+  const key = (x) => x.bin + "|" + x.sku, L = new Map(), arts = new Map(), left = [], S1 = IB.pv.scans;
+  const info = new Map([...S1, ...IB.base, ...IB.items].map((i) => [i.sku, { item_id: i.item_id, sku: i.sku, name: i.name || "" }]));
+  for (const sku of new Set([...IB.tot.keys(), ...info.keys()])) { const a = ibArt(sku); (arts.get(a) || arts.set(a, []).get(a)).push(sku); }
+  const put = (bin, sku, qty, l) => { const o = L.get(key({ bin, sku })); if (o) o.qty += qty; else L.set(key({ bin, sku }), { bin, ...info.get(sku), qty, why: l ? l.why : "Pilihan petugas", isNew: !!(l && l.isNew) }); };
+  for (const [art, skus] of arts) {
+    const base = IB.base.filter((l) => ibArt(l.sku) === art), first = new Map(), quota = new Map(), rest = new Map(skus.map((s) => [s, Math.max(0, ibRestSku(s))]));
+    for (const l of base) { if (!first.has(l.bin)) first.set(l.bin, l); quota.set(l.bin, (quota.get(l.bin) || 0) + l.qty); }
+    for (const s of S1) if (ibArt(s.sku) === art) { put(s.bin, s.sku, s.qty, first.get(s.bin)); if (quota.has(s.bin)) quota.set(s.bin, quota.get(s.bin) - s.qty); }
+    const total = [...rest.values()].reduce((n, q) => n + q, 0), bins = [...quota.keys()];
+    let cut = bins.reduce((n, b) => n + Math.max(0, quota.get(b)), 0) - total;
+    for (const b of bins.reverse()) { const free = Math.max(0, quota.get(b)), x = Math.max(0, Math.min(cut, free)); quota.set(b, free - x); cut -= x; }
+    const fill = (bin, sku, max) => { const q = Math.min(max, quota.get(bin), rest.get(sku) || 0); if (q > 0) { put(bin, sku, q, first.get(bin)); quota.set(bin, quota.get(bin) - q); rest.set(sku, rest.get(sku) - q); } };
+    // ukuran mengikuti rencana awal selama masih ada, sisanya diisi ukuran lain dari artikel yang sama
+    for (const l of base) fill(l.bin, l.sku, l.qty - ibSum(S1, (s) => s.bin === l.bin && s.sku === l.sku));
+    for (const b of quota.keys()) for (const s of skus) fill(b, s, Infinity);
+    for (const [sku, qty] of rest) if (qty > 0) left.push({ sku, name: info.get(sku).name, qty });
+  }
+  IB.plan = [...L.values()].sort((x, y) => ibWalk(x.bin, y.bin) || ccNatural(x.sku, y.sku)); IB.left = left;
+}
+// gabungkan baris per rak dan artikel untuk ditampilkan
+function ibByArt(L) {
+  const m = new Map();
+  for (const x of L) { const art = ibArt(x.sku), k = x.bin + "|" + art, o = m.get(k) || m.set(k, { bin: x.bin, art, name: x.name, qty: 0, why: x.why, isNew: x.isNew, skus: [] }).get(k); o.qty += x.qty; o.skus.push(`${x.sku} (${fmtNum(x.qty)})`); }
+  return [...m.values()];
 }
 // Yang sudah discan tetap di raknya; hanya sisanya yang dihitung ulang.
 async function ibCalc(d) {
-  const S1 = IB.pv.scans, key = (x) => x.bin + "|" + x.sku, keep = new Map(), un = new Map(), names = new Map([...IB.items, ...(IB.plan || [])].map((i) => [i.sku, i.name]));
-  for (const s of S1) { const k = keep.get(key(s)); if (k) k.qty += s.qty; else keep.set(key(s), { bin: s.bin, item_id: s.item_id, sku: s.sku, name: names.get(s.sku) || "", qty: s.qty, why: "Sudah discan" }); if (s.sent_state !== "sent") un.set(s.sku, (un.get(s.sku) || 0) + s.qty); }
+  const S1 = IB.pv.scans, key = (x) => x.bin + "|" + x.sku, keep = new Map(), names = new Map([...IB.items, ...(IB.plan || [])].map((i) => [i.sku, i.name]));
+  for (const s of S1) { const k = keep.get(key(s)); if (k) k.qty += s.qty; else keep.set(key(s), { bin: s.bin, item_id: s.item_id, sku: s.sku, name: names.get(s.sku) || "", qty: s.qty, why: "Sudah discan" }); }
   const by = new Map(); for (const i of IB.items) { const x = by.get(i.sku); if (x) x.qty += i.qty; else by.set(i.sku, { ...i }); }
-  const rest = [...by.values()].map((i) => ({ ...i, qty: i.qty - (un.get(i.sku) || 0) })).filter((i) => i.qty > 0);
+  const rest = [...by.values()].map((i) => ({ ...i, qty: ibRestSku(i.sku) })).filter((i) => i.qty > 0);
   const { data, error } = await sb.rpc("inb_bin_data", { p_loc: d.loc, p_doc: d.no, p_prefixes: [...new Set(IB.items.map((i) => i.sku.slice(0, 2)))] });
   if (error) throw new Error(error.message);
   data.reserved = data.reserved.concat([...keep.values()].map((k) => [k.bin, k.sku, k.qty]));
   const p = ibPlan(rest, data, IB.pallet, IB.pv.full);
   for (const l of p.lines) { const k = keep.get(key(l)); if (k) k.qty += l.qty; else keep.set(key(l), l); }
-  IB.plan = [...keep.values()].sort((x, y) => ibWalk(x.bin, y.bin) || ccNatural(x.sku, y.sku)); IB.left = p.left; IB.saved = null; IB.stockAt = data.synced_at;
+  IB.base = [...keep.values()]; ibSync(); IB.saved = null; IB.stockAt = data.synced_at;
 }
 
 // ---------- scan (scanner fisik, ketik, atau kamera HP) ----------
@@ -2795,18 +2826,43 @@ async function ibRecvScan(code) {
   if (v.a.status === "waiting") { await ibArr(v.a.id, { status: "receiving", started_at: new Date().toISOString(), started_by: S.email }); v.a.status = "receiving"; }
   return [`${it.sku} +${fmtNum(q)}`, `${it.name} · masuk ${ibWh(v.loc)} · sisa ${fmtNum(ibRest(it))} pcs`];
 }
+const ibLike = (s, sep) => (sep ? s.trim().replace(/(\d)(?=[a-z])/gi, "$1-").split(/[\s\-_.\/]+/).map((x) => x.replace(/[\\%]/g, "\\$&")).join(sep) : s.replace(/[\\%_]/g, "\\$&"));
+// Ketik manual saat barcode bin rusak: tampilkan kode bin yang cocok untuk dipilih
+let ibSugT = 0;
+function ibSuggest(raw) {
+  clearTimeout(ibSugT); const box = $("ib-sug"), s = raw.trim(); if (!box) return;
+  if (s.replace(/[\s\-_.\/]/g, "").length < 2) { box.innerHTML = ""; return; }
+  ibSugT = setTimeout(async () => {
+    const { data } = await sb.from("bins").select("code").eq("location_id", IB.doc.loc).eq("is_inbound", false).ilike("code", `${ibLike(s, "%")}%`).order("code").limit(8);
+    const i = $("ib-scan"), el = $("ib-sug"); if (!i || !el || i.value.trim() !== s) return;
+    el.innerHTML = (data || []).map((b) => `<button class="pk-btn" data-ib="pickbin" data-bin="${esc(b.code)}">${esc(b.code)}</button>`).join("");
+  }, 300);
+}
 async function ibPutScan(code) {
-  const v = IB.pv, C = code.toUpperCase(), L = IB.plan, q = IB.q1, restOf = (l) => l.qty - ibSum(v.scans, (s) => s.bin === l.bin && s.sku === l.sku);
-  const bin = L.find((l) => l.bin.toUpperCase() === C);
-  if (bin) { v.bin = bin.bin; return [`Rak ${bin.bin}`, "Lanjutkan dengan scan SKU."]; }
-  const mine = L.filter((l) => l.sku.toUpperCase() === C);
-  if (!mine.length) throw ibBad(`${code} tidak ada di rencana ini`, "Periksa lagi kode rak atau SKU-nya.");
-  if (!v.bin) throw ibBad("Scan kode rak terlebih dahulu", `${mine[0].sku} ditempatkan di rak ${(mine.find((l) => restOf(l) > 0) || mine[0]).bin}.`);
-  const l = mine.find((x) => x.bin === v.bin), rest = l ? restOf(l) : 0;
-  if (q > rest) { const o = mine.find((x) => x.bin !== v.bin && restOf(x) > 0); throw ibBad(rest > 0 ? `Cukup ${fmtNum(rest)} pcs lagi di rak ini` : `${mine[0].sku} bukan untuk rak ini`, o ? `Tempatkan di rak ${o.bin}.` : rest > 0 ? "" : "Seluruh qty SKU ini telah ditempatkan."); }
-  await ibAddScan(v.scans, { kind: "put", doc_no: IB.saved.doc_no, location_id: IB.doc.loc, bin: l.bin, item_id: l.item_id, sku: l.sku, qty: q });
-  const more = L.some((x) => x.bin === v.bin && restOf(x) > 0), at = v.bin; if (!more) v.bin = "";
-  return [`${l.sku} +${fmtNum(q)}`, more ? `Masuk rak ${at}.` : `Rak ${at} selesai. Lanjut ke rak berikutnya.`];
+  const v = IB.pv, C = code.toUpperCase(), q = IB.q1, restOf = (l) => l.qty - ibSum(v.scans, (s) => s.bin === l.bin && s.sku === l.sku), open = (bin) => IB.plan.some((l) => l.bin === bin && restOf(l) > 0);
+  const it = [...IB.plan, ...IB.items].find((l) => l.sku.toUpperCase() === C);
+  if (!it) {
+    // bukan SKU dokumen ini: kode rak, baik rekomendasi maupun rak lain di gudang yang sama
+    let b = (IB.plan.find((l) => l.bin.toUpperCase() === C) || {}).bin;
+    if (!b) {
+      const find = (p) => ibData(sb.from("bins").select("code,is_inbound").eq("location_id", IB.doc.loc).ilike("code", p).limit(2));
+      let r = (await find(ibLike(C)))[0];
+      if (!r) { const near = await find(ibLike(C, "_")); if (near.length === 1) r = near[0]; }   // diketik dengan spasi atau tanda pemisah lain
+      if (!r) throw ibBad(`${code} tidak dikenali`, `Bukan SKU di dokumen ini dan bukan kode rak di ${ibWh(IB.doc.loc)}. Bila diketik, pilih kode dari daftar yang muncul.`);
+      if (r.is_inbound) throw ibBad(`${r.code} adalah rak inbound`, "Scan rak penyimpanan sebagai tujuan putaway.");
+      b = r.code;
+    }
+    v.bin = b;
+    return [`Rak ${b}`, open(b) ? "Lanjutkan dengan scan SKU." : "Di luar rekomendasi, tetap dapat digunakan. Lanjutkan dengan scan SKU."];
+  }
+  const art = ibArt(it.sku), same = (l) => ibArt(l.sku) === art, rec = IB.plan.find((l) => same(l) && restOf(l) > 0), rest = ibRestSku(it.sku);
+  if (q > rest) throw ibBad(rest > 0 ? `${it.sku}: sisa hanya ${fmtNum(rest)} pcs` : `${it.sku} sudah selesai ditempatkan`, `Total di dokumen ini ${fmtNum(IB.tot.get(it.sku) || 0)} pcs.`);
+  if (!v.bin) throw ibBad("Scan kode rak terlebih dahulu", rec ? `Rekomendasi untuk artikel ${art}: rak ${rec.bin}.` : `Artikel ${art} belum memiliki rekomendasi. Pilih rak yang tersedia.`);
+  const at = v.bin, ok = q <= IB.plan.filter((l) => l.bin === at && same(l)).reduce((n, l) => n + restOf(l), 0);
+  await ibAddScan(v.scans, { kind: "put", doc_no: IB.saved.doc_no, location_id: IB.doc.loc, bin: at, item_id: it.item_id, sku: it.sku, qty: q }); ibSync();
+  const done = ![...IB.tot.keys()].some((s) => ibRestSku(s) > 0);
+  if (done || (ok && !open(at))) v.bin = "";   // rak pilihan sendiri tetap aktif sampai rak lain discan
+  return [`${it.sku} +${fmtNum(q)}`, !ok ? `Masuk rak ${at}, di luar rekomendasi.` : v.bin ? `Masuk rak ${at}.` : done ? `Masuk rak ${at}. Seluruh barang selesai.` : `Rak ${at} selesai. Lanjut ke rak berikutnya.`];
 }
 function ibCam() {
   const fn = ibOnScan(); if (!fn) return;
@@ -2830,7 +2886,7 @@ function ibCam() {
 }
 const ibProg = (n, all, what) => `<div class="ib-prog">${fmtNum(n)} <small>dari ${fmtNum(all)} pcs ${what}</small></div><div class="ib-bar"><i style="width:${all ? Math.min(100, (n / all) * 100) : 0}%"></i></div>`;
 const ibScanBox = (hint) => `${IB.sc ? `<div class="ib-fb ${IB.sc[0]}" role="status">${esc(IB.sc[1])}${IB.sc[2] ? `<small>${esc(IB.sc[2])}</small>` : ""}</div>` : ""}
-  <div class="ib-row"><input id="ib-scan" class="ac-in" style="flex:1 1 110px" placeholder="${hint}" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="${hint}"><input id="ib-q1" class="ac-in q" type="number" min="1" inputmode="numeric" value="${IB.q1}" aria-label="Jumlah pcs per scan" title="Jumlah pcs per scan"><button class="pk-btn pri ib-big" data-ib="cam">Kamera</button></div>`;
+  <div class="ib-row"><input id="ib-scan" class="ac-in" style="flex:1 1 110px" placeholder="${hint}" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="${hint}"><input id="ib-q1" class="ac-in q" type="number" min="1" inputmode="numeric" value="${IB.q1}" aria-label="Jumlah pcs per scan" title="Jumlah pcs per scan"><button class="pk-btn ib-big" data-ib="typed">OK</button><button class="pk-btn pri ib-big" data-ib="cam">Kamera</button></div>${IB.tab === "putaway" ? `<div class="sub" style="margin-top:8px">Barcode bin rusak? Ketik kodenya, lalu pilih dari daftar.</div><div id="ib-sug" class="ib-row" style="margin-top:6px"></div>` : ""}`;
 function ibRvHtml() {
   const v = IB.rv, open = ibOpenScans(), n = ibSum(open, () => true), locked = ["sending", "check", "sent"].includes(v.a.bill_state), all = locked ? n : v.items.reduce((s, i) => s + i.qty - i.received, 0);
   const locs = [...new Set(open.map((s) => s.location_id))], rows = [...v.items].sort((a, b) => ccNatural(a.sku, b.sku));
@@ -2879,14 +2935,17 @@ async function ibPutSend() {
     const b = d.bill && (await ibData(sb.from("inb_bills").select("putaway_no").eq("bill_id", d.bill)))[0];
     if (b && b.putaway_no) { const s = await ibScans("put", "doc_no", b.putaway_no); if (s.length) IB.saved.doc_no = d.no = b.putaway_no; }
     throw e;
-  } finally { if (IB.doc) v.scans = await ibScans("put", "doc_no", IB.saved.doc_no); }
+  } finally { if (IB.doc) { v.scans = await ibScans("put", "doc_no", IB.saved.doc_no); ibSync(); } }
 }
 function ibPutBox() {
-  const v = IB.pv, L = IB.plan, got = (l) => ibSum(v.scans, (s) => s.bin === l.bin && s.sku === l.sku), n = L.reduce((x, l) => x + got(l), 0), uns = ibSum(v.scans, (s) => s.sent_state !== "sent");
-  const bin = v.bin || (L.find((l) => got(l) < l.qty) || {}).bin, todo = L.filter((l) => l.bin === bin && got(l) < l.qty);
-  return `<div class="pk-card">${ibProg(n, sum(L, "qty"), "telah ditempatkan")}
-    ${bin ? `<div class="ib-fb"><small>${v.bin ? "Tempatkan di rak" : "Rak tujuan berikutnya, scan kode rak untuk konfirmasi"}</small><div class="ib-rack">${esc(bin)}</div>${todo.map((l) => `<small>${esc(l.sku)} · ${esc(l.name)}: <b>${fmtNum(l.qty - got(l))} pcs</b></small>`).join("")}</div>${ibScanBox(v.bin ? "Scan SKU barang" : "Scan kode rak")}` : `<div class="ib-fb ok">Seluruh barang telah ditempatkan<small>Siap dikirim ke Jubelio.</small></div>`}
-    <div class="ib-act"><button class="pk-btn ok ib-big" data-ib="putsend" ${uns ? "" : "disabled"}>Kirim ke Jubelio (${fmtNum(uns)} pcs)</button>${bin ? `<button class="pk-btn ib-big" data-ib="binfull" data-bin="${esc(bin)}">Rak Penuh</button>` : ""}${v.scans.some((s) => !s.sent_state) ? '<button class="pk-btn ib-big" data-ib="undo">Batalkan Scan Terakhir</button>' : ""}</div></div>`;
+  const v = IB.pv, L = IB.plan, got = (l) => ibSum(v.scans, (s) => s.bin === l.bin && s.sku === l.sku), n = ibSum(v.scans, () => true), all = [...IB.tot.values()].reduce((x, q) => x + q, 0), uns = ibSum(v.scans, (s) => s.sent_state !== "sent");
+  const bin = v.bin || (L.find((l) => got(l) < l.qty) || {}).bin, todo = ibByArt(L.filter((l) => l.bin === bin && got(l) < l.qty).map((l) => ({ ...l, qty: l.qty - got(l) }))), line = (l) => `<small>Artikel ${esc(l.art)} · ${esc(l.name)}: <b>${fmtNum(l.qty)} pcs</b></small>`;
+  const box = v.bin ? `<small>${todo.length ? "Tempatkan di rak" : "Rak pilihan Anda, di luar rekomendasi. Scan SKU yang ditempatkan."}</small><div class="ib-rack">${esc(bin)}</div>${todo.map(line).join("")}`
+    : bin ? `<small>Rekomendasi rak berikutnya</small><div class="ib-rack">${esc(bin)}</div>${todo.map(line).join("")}<small>Scan kode rak ini, atau rak lain bila barang ditempatkan di tempat berbeda.</small>`
+    : `Belum ada rekomendasi rak<small>Scan kode rak yang Anda pilih untuk barang berikut.</small>${ibByArt(IB.left).map(line).join("")}`;
+  return `<div class="pk-card">${ibProg(n, all, "telah ditempatkan")}
+    ${n < all ? `<div class="ib-fb">${box}</div>${ibScanBox(v.bin ? "Scan atau ketik SKU" : "Scan atau ketik kode bin")}` : `${IB.sc ? `<div class="ib-fb ${IB.sc[0]}" role="status">${esc(IB.sc[1])}${IB.sc[2] ? `<small>${esc(IB.sc[2])}</small>` : ""}</div>` : ""}<div class="ib-fb ok">Seluruh barang telah ditempatkan<small>Siap dikirim ke Jubelio.</small></div>`}
+    <div class="ib-act"><button class="pk-btn ok ib-big" data-ib="putsend" ${uns ? "" : "disabled"}>Kirim ke Jubelio (${fmtNum(uns)} pcs)</button>${todo.length ? `<button class="pk-btn ib-big" data-ib="binfull" data-bin="${esc(bin)}">Rak Penuh</button>` : ""}${v.scans.some((s) => !s.sent_state) ? '<button class="pk-btn ib-big" data-ib="undo">Batalkan Scan Terakhir</button>' : ""}</div></div>`;
 }
 async function ibPlanSave() {
   const row = { doc_no: IB.doc.no, location_id: IB.doc.loc, lines: IB.plan, created_at: new Date().toISOString(), created_by: S.email };
@@ -2895,21 +2954,21 @@ async function ibPlanSave() {
 }
 function ibPlanHtml() {
   const d = IB.doc, L = IB.plan, bins = new Set(L.map((x) => x.bin)), arts = new Map();
-  for (const x of L) { const a = ibArt(x.sku); (arts.get(a) || arts.set(a, []).get(a)).push(x); }
+  for (const x of ibByArt(L)) (arts.get(x.art) || arts.set(x.art, []).get(x.art)).push(x);
   const zones = (r) => new Set(r.map((x) => ibPos(x.bin).zone)).size, one = [...arts.values()].filter((r) => zones(r) === 1).length;
-  const body = [...arts].sort((x, y) => ccNatural(x[0], y[0])).map(([a, r]) => `<tr><td colspan="6" style="background:var(--surface2);font-weight:700">${esc(a)} · ${fmtNum(sum(r, "qty"))} pcs di ${fmtNum(new Set(r.map((x) => x.bin)).size)} bin${r[0].isNew ? ' <span class="badge b-low">Artikel baru di gudang ini</span>' : ""}</td></tr>` +
-    r.map((x) => `<tr><td><b>${esc(x.bin)}</b></td><td>${esc(x.sku)}</td><td>${esc(x.name)}</td><td class="num">${fmtNum(x.qty)}</td><td>${esc(x.why)}</td></tr>`).join("")).join("");
+  const body = [...arts].sort((x, y) => ccNatural(x[0], y[0])).map(([a, r]) => `<tr><td colspan="5" style="background:var(--surface2);font-weight:700">${esc(a)} · ${fmtNum(sum(r, "qty"))} pcs di ${fmtNum(new Set(r.map((x) => x.bin)).size)} bin${r[0].isNew ? ' <span class="badge b-low">Artikel baru di gudang ini</span>' : ""}</td></tr>` +
+    r.map((x) => `<tr><td><b>${esc(x.bin)}</b></td><td>${esc(x.name)}</td><td>${esc(x.skus.join(", "))}</td><td class="num">${fmtNum(x.qty)}</td><td>${esc(x.why)}</td></tr>`).join("")).join("");
   return `<div class="pagehead"><button class="pk-btn" data-ib="back">‹ Daftar dokumen</button><p class="lede"><b>${esc(d.no)}</b>${d.info ? " · " + esc(d.info) : ""} · ${esc(ibWh(d.loc))}</p></div>
     ${IB.saved && can("inb.putaway") ? ibPutBox() : ""}<section class="grid kpis">${kpi("acc", "box", "Direncanakan", fmtNum(sum(L, "qty")), `${fmtNum(IB.left.length ? sum(IB.left, "qty") : 0)} pcs belum memperoleh rak`, "pcs")}${kpi("low", "bin", "Bin tujuan", fmtNum(bins.size), "sesuai kapasitas bin", "bin")}${kpi(one === arts.size ? "ok" : "mid", "check", "Artikel dalam satu zona", `${fmtNum(one)} / ${fmtNum(arts.size)}`, "sisanya butuh lebih dari satu zona")}</section>
     ${IB.left.length ? `<div class="pk-msg err" style="margin:0 0 12px">${fmtNum(sum(IB.left, "qty"))} pcs belum memperoleh rak karena tidak ada bin kosong yang cocok: ${esc(IB.left.map((x) => `${x.sku} (${fmtNum(x.qty)})`).join(", "))}</div>` : ""}
-    <section class="panel"><h3>Rak tujuan</h3><div class="sub">${IB.saved ? `Rencana tersimpan ${trDt(IB.saved.created_at)} oleh ${esc(uName(IB.saved.created_by))}. Jika rak sudah penuh, gunakan tombol Rak Penuh.` : `Berdasarkan stok per bin ${trDt(IB.stockAt)}. Bin akan direservasi untuk dokumen ini setelah putaway dimulai.`}</div>
+    <section class="panel"><h3>Rak tujuan</h3><div class="sub">${IB.saved ? `Rencana tersimpan ${trDt(IB.saved.created_at)} oleh ${esc(uName(IB.saved.created_by))}. Rak direkomendasikan per artikel, ukuran apa pun boleh mengisinya. Petugas juga dapat scan rak lain di gudang ini, dan daftar akan menyesuaikan.` : `Berdasarkan stok per bin ${trDt(IB.stockAt)}. Bin akan direservasi untuk dokumen ini setelah putaway dimulai.`}</div>
       <div class="pk-row" style="margin:10px 0">${can("inb.putaway") ? `${IB.saved ? "" : '<button class="pk-btn pri ib-big" data-ib="saveplan">Mulai Putaway</button>'}<button class="pk-btn" data-ib="recalc">Hitung Ulang</button>` : ""}<button class="pk-btn" data-ib="printplan">Cetak Lembar</button><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="ib-pallet" ${IB.pallet ? "checked" : ""}> Sertakan area pallet (STG)</label></div>
-      ${ibTable(["Rak tujuan", "SKU", "Nama produk", "#Qty", "Alasan"], body, "Tidak ada rak yang cocok di gudang ini.")}</section>`;
+      ${ibTable(["Rak tujuan", "Nama produk", "Perkiraan SKU", "#Qty", "Alasan"], body, "Tidak ada rak yang cocok di gudang ini.")}</section>`;
 }
 function ibPlanPrint() {
-  const d = IB.doc, L = IB.plan;
-  ibPrint(ibDoc("LEMBAR PERINTAH PUTAWAY", `<b>${esc(d.no)}</b>${d.info ? " · " + esc(d.info) : ""} · ${esc(ibWh(d.loc))}`, [["Total", fmtNum(sum(L, "qty")) + " pcs"], ["Bin tujuan", fmtNum(new Set(L.map((x) => x.bin)).size)], ["SKU", fmtNum(new Set(L.map((x) => x.sku)).size)], ["Petugas", d.who || " "]],
-    `<table><thead><tr><th>No</th><th>Rak tujuan</th><th>SKU</th><th>Nama produk</th><th class="num">Qty</th><th class="w">Aktual</th><th>✓</th></tr></thead><tbody>${L.map((x, i) => `<tr><td>${i + 1}</td><td class="big">${esc(x.bin)}</td><td><b>${esc(x.sku)}</b></td><td>${esc(x.name)}</td><td class="num big">${fmtNum(x.qty)}</td><td></td><td>&nbsp;&nbsp;&nbsp;</td></tr>`).join("")}${IB.left.map((x) => `<tr class="g"><td></td><td>BELUM ADA RAK</td><td>${esc(x.sku)}</td><td>${esc(x.name)}</td><td class="num">${fmtNum(x.qty)}</td><td></td><td></td></tr>`).join("")}</tbody></table>`, ["Petugas putaway", "Checker"]));
+  const d = IB.doc, L = IB.plan, A = ibByArt(L);
+  ibPrint(ibDoc("LEMBAR PERINTAH PUTAWAY", `<b>${esc(d.no)}</b>${d.info ? " · " + esc(d.info) : ""} · ${esc(ibWh(d.loc))}`, [["Total", fmtNum(sum(L, "qty")) + " pcs"], ["Bin tujuan", fmtNum(new Set(L.map((x) => x.bin)).size)], ["Artikel", fmtNum(new Set(A.map((x) => x.art)).size)], ["Petugas", d.who || " "]],
+    `<table><thead><tr><th>No</th><th>Rak tujuan</th><th>Artikel</th><th>Nama produk dan perkiraan SKU</th><th class="num">Qty</th><th class="w">Aktual</th><th>✓</th></tr></thead><tbody>${A.map((x, i) => `<tr><td>${i + 1}</td><td class="big">${esc(x.bin)}</td><td><b>${esc(x.art)}</b></td><td>${esc(x.name)}<br>${esc(x.skus.join(", "))}</td><td class="num big">${fmtNum(x.qty)}</td><td></td><td>&nbsp;&nbsp;&nbsp;</td></tr>`).join("")}${ibByArt(IB.left).map((x) => `<tr class="g"><td></td><td>BELUM ADA RAK</td><td>${esc(x.art)}</td><td>${esc(x.name)}</td><td class="num">${fmtNum(x.qty)}</td><td></td><td></td></tr>`).join("")}</tbody></table>`, ["Petugas putaway", "Checker"]));
 }
 async function ibPdf(id) {
   const w = window.open("", "_blank");   // dibuka saat klik supaya tidak diblokir browser
@@ -2931,10 +2990,12 @@ document.addEventListener("click", (e) => {
   if (a === "pick") { IB.po = IB.found[+b.dataset.i]; IB.form = {}; ibMsg(null); return render(); }
   if (a === "pocam") return ccCam((raw) => { IB.q = ccScanNorm(raw).replace(/^["']|["']$/g, ""); $("ib-q").value = IB.q; document.querySelector('[data-ib="find"]').click(); });
   if (a === "cam") return ibCam();
+  if (a === "typed") { const i = $("ib-scan"), v = i.value; clearTimeout(ibSugT); ibTyped = true; if (!v.trim()) return i.focus(); i.value = ""; return ibScan(v); }
+  if (a === "pickbin") { clearTimeout(ibSugT); ibTyped = true; return ibScan(b.dataset.bin); }
   if (a === "dest") { IB.rv.loc = id; IB.sc = null; return ibPaint(); }
   if (a === "rvback") { IB.rv = null; ibMsg(null); return render(); }
   if (a === "scan") return ibRun("Mengambil isi PO dari Jubelio…", () => ibRvOpen(id));
-  if (a === "undo") { const l = IB.tab === "receiving" ? IB.rv : IB.pv, s = l.scans.filter((x) => !x.sent_state && x.scanned_by === S.email).pop(); if (!s) { IB.sc = ["err", "Tidak ada scan Anda yang dapat dibatalkan", ""]; return ibPaint(); } return ibRun("Membatalkan scan…", async () => { const r = await ibData(sb.from("inb_scans").delete().eq("id", s.id).select("id")); if (!r.length) throw new Error("Scan ini sudah terkirim dan tidak dapat dibatalkan."); l.scans = l.scans.filter((x) => x !== s); IB.sc = ["ok", `${s.sku} -${fmtNum(s.qty)}`, "Scan terakhir dibatalkan."]; }); }
+  if (a === "undo") { const l = IB.tab === "receiving" ? IB.rv : IB.pv, s = l.scans.filter((x) => !x.sent_state && x.scanned_by === S.email).pop(); if (!s) { IB.sc = ["err", "Tidak ada scan Anda yang dapat dibatalkan", ""]; return ibPaint(); } return ibRun("Membatalkan scan…", async () => { const r = await ibData(sb.from("inb_scans").delete().eq("id", s.id).select("id")); if (!r.length) throw new Error("Scan ini sudah terkirim dan tidak dapat dibatalkan."); l.scans = l.scans.filter((x) => x !== s); if (l === IB.pv) ibSync(); IB.sc = ["ok", `${s.sku} -${fmtNum(s.qty)}`, "Scan terakhir dibatalkan."]; }); }
   if (a === "bill") return ibQ.then(() => {
     if (IB.rv.a.bill_state !== "check" && IB.rv.a.koli != null && String(IB.rv.a.koli_act ?? "").trim() === "") { IB.sc = ["err", "Koli aktual wajib diisi", `Koli pada surat jalan: ${fmtNum(IB.rv.a.koli)} koli.`]; ibPaint(); $("ib-koli").focus(); return; }
     const bad = ibNowDiff();
@@ -2976,12 +3037,13 @@ document.addEventListener("input", (e) => {
   if (t.dataset.ibf) IB.form[t.dataset.ibf] = t.type === "checkbox" ? t.checked : t.value;
   if (t.id === "ib-q") IB.q = t.value;
   if (t.id === "ib-dq") { IB.dq = t.value; ibDocFilter(); }
+  if (t.id === "ib-scan") ibSuggest(t.value);
   if (t.id === "ib-koli") IB.rv.a.koli_act = t.value;
   if (t.id === "ib-q1") IB.q1 = Math.min(10000, Math.max(1, Math.round(Number(t.value)) || 1));
   if (t.id === "ib-bq") { IB.bq = t.value; clearTimeout(ibT); ibT = setTimeout(async () => { await render(); const i = $("ib-bq"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 350); }
 });
 document.addEventListener("keydown", (e) => { if (S.page === "inbproc" && e.key === "Enter" && e.target.id === "ib-q") { e.preventDefault(); document.querySelector('[data-ib="find"]').click(); }
-  if (S.page === "inbproc" && e.key === "Enter" && e.target.id === "ib-scan") { e.preventDefault(); ibTyped = true; const v = e.target.value; e.target.value = ""; ibScan(v); }
+  if (S.page === "inbproc" && e.key === "Enter" && e.target.id === "ib-scan") { e.preventDefault(); clearTimeout(ibSugT); ibTyped = true; const v = e.target.value; e.target.value = ""; ibScan(v); }
   if (S.page === "inbproc" && e.key === "Enter" && e.target.id === "ib-q1") { e.preventDefault(); $("ib-scan").focus(); } });
 document.addEventListener("toggle", (e) => { if (e.target.id === "ib-wa") IB.waOpen = e.target.open; if (e.target.id === "ib-det") IB.det = e.target.open; }, true);
 
