@@ -1,6 +1,6 @@
 {
-  "name": "Warehouse Monitor",
-  "short_name": "WH Monitor",
+  "name": "NADI Warehouse App",
+  "short_name": "NADI",
   "description": "Pantau order, stok, inbound, dan packing gudang Jubelio.",
   "id": "./",
   "start_url": "./",
