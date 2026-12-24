@@ -671,6 +671,22 @@
   .nav-sub a::before { display:none; }
   .nav-sub .nav-sub { margin:1px 0 3px 8px; }
   .nav-sub .nav-sub button.on { background:#ffffff14; }
+  @media (max-width:900px) { #view > .subtabs { flex-wrap:wrap; border-radius:16px; } }
+  /* menu akun: ikon profil di pojok kanan atas */
+  .prof { position:relative; flex:none; }
+  header.top .tools { margin-left:auto; }
+  .prof-btn { all:unset; box-sizing:border-box; cursor:pointer; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg,#6d5efc,#8b5cf6); color:#fff; font-size:13px; font-weight:700; min-height:0; }
+  .prof-btn:hover { filter:brightness(1.12); }
+  .prof-btn:focus-visible { outline:2px solid #2dd4bf; outline-offset:2px; }
+  .prof-menu { position:absolute; right:0; top:calc(100% + 8px); z-index:25; width:220px; max-width:80vw; display:flex; flex-direction:column; gap:8px; padding:12px; border-radius:14px; background:var(--card); border:1px solid var(--line); box-shadow:0 18px 40px -14px #000a; font-size:12.5px; }
+  .prof-menu[hidden] { display:none; }
+  .prof-menu .me { font-weight:700; overflow-wrap:anywhere; padding-bottom:6px; border-bottom:1px solid var(--line); }
+  .prof-menu .sync { color:var(--mute); }
+  .prof-menu .btn { justify-content:center; width:100%; }
+  @media (max-width:900px) {
+    header.top .prof { margin-left:auto; order:1; }
+    header.top .tools { order:2; margin-left:0; }
+  }
   /* warna sorot: menu utama ungu, sub menu toska */
   nav a:hover, nav a.grp:hover { background:#8b5cf626; color:#fff; }
   nav a.on:hover { background:linear-gradient(90deg,#6366f18c,#a855f755); }
@@ -722,13 +738,6 @@
   <aside>
     <div class="brand"><span class="logo" id="brand-logo"></span><div><b>NADI Warehouse App</b><small>Jubelio WMS</small></div></div>
     <nav id="nav"></nav>
-    <div class="side-foot">
-      <div class="sync"><span class="dot" id="sync-dot"></span><span id="sync-txt">Sinkron: –</span></div>
-      <div class="me" id="me"></div>
-      <button class="btn" id="btn-theme" title="Ganti tema terang/gelap">Ganti tema</button>
-      <button class="btn" id="btn-install" hidden>Pasang aplikasi</button>
-      <button class="btn" id="btn-out">Keluar</button>
-    </div>
   </aside>
   <div class="scrim" id="scrim"></div>
   <div class="main">
@@ -738,6 +747,16 @@
       <div class="tools">
         <span class="stamp" id="stamp"></span>
         <button class="btn sq" id="btn-refresh" title="Muat ulang data" aria-label="Muat ulang data"></button>
+      </div>
+      <div class="prof" id="prof">
+        <button type="button" class="prof-btn" id="btn-prof" aria-label="Akun" title="Akun" aria-haspopup="true" aria-expanded="false"><span id="prof-ini">?</span></button>
+        <div class="prof-menu" id="prof-menu" hidden>
+          <div class="me" id="me"></div>
+          <div class="sync"><span class="dot" id="sync-dot"></span><span id="sync-txt">Sinkron: –</span></div>
+          <button class="btn" id="btn-theme" title="Ganti tema terang/gelap">Ganti tema</button>
+          <button class="btn" id="btn-install" hidden>Pasang aplikasi</button>
+          <button class="btn" id="btn-out">Keluar</button>
+        </div>
       </div>
     </header>
     <main id="view"></main>
@@ -2121,7 +2140,7 @@ document.addEventListener("click", (e) => {
   }
   const sl = e.target.closest("[data-tr-sla]"); if (sl) { e.preventDefault(); TR.sla = sl.dataset.trSla; TR.st = ""; TR.pg = 1; const s = $("tr-sla"); if (s) s.value = TR.sla; trPaintBody(); const l = $("trlist"); if (l) l.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
   const pg = e.target.closest("[data-tr-pg]"); if (pg) { TR.pg = Math.max(1, TR.pg + Number(pg.dataset.trPg)); return trPaintBody(); }
-  const op = e.target.closest("[data-tr-open]"); if (op) { PK_PENDING = op.dataset.trOpen; S.tsub = "pk"; location.hash = "tools"; return; }
+  const op = e.target.closest("[data-tr-open]"); if (op) { PK_PENDING = op.dataset.trOpen; S.tsub = PK_PENDING.startsWith("ACB-") ? "pkacb" : "pk"; location.hash = "tools"; return; }
   const ha = e.target.closest("[data-tr-hol-add]"); if (ha) {
     const d = ($("tr-hol-d") || {}).value, n = (($("tr-hol-n") || {}).value || "").trim();
     if (!d || !n) return alert("Isi tanggal dan nama hari libur.");
@@ -3260,8 +3279,14 @@ $("btn-login").onclick = () => sb.auth.signInWithOAuth({ provider: "google", opt
 // Alur: nomor STTB -> daftar item ditarik dari Jubelio (lewat request_sttb + edge function) -> pilih box -> scan produk
 // -> tolak produk di luar STTB / qty berlebih -> konfirmasi (stok kosong bila ada yang kurang) -> cetak surat jalan.
 // Semua scan langsung disimpan ke pack_scans, jadi sesi bisa dilanjutkan dari HP / komputer lain.
-const PK = { no: "", orderId: null, doc: null, items: [], byCode: new Map(), sess: null, scans: [], short: [], box: 1, cap: 0, qty: 1,
+const PK = { kind: "STTB", no: "", orderId: null, doc: null, items: [], byCode: new Map(), sess: null, scans: [], short: [], box: 1, cap: 0, qty: 1,
   msg: null, q: Promise.resolve(), loading: "", err: "", confirming: false, recent: null, cam: null };
+// dua sub menu memakai layar yang sama: STTB dan ACB, masing-masing dengan riwayatnya sendiri
+function pkKind(k) {
+  if (PK.kind === k) return;
+  PK.kind = k; PKH.page = 0; PKH.q = ""; PKH.st = ""; PKH.tok++; PK.recent = null; PK.err = "";
+  if (PK.no && !PK.no.startsWith(k + "-")) Object.assign(PK, { no: "", orderId: null, doc: null, sess: null, items: [], scans: [], short: [], msg: null, confirming: false });
+}
 const pkSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let _pkAc;
 function pkBeep(ok) {
@@ -3318,8 +3343,8 @@ async function pkFetchDoc(no, force, quiet) {
 async function pkLoad(raw, force) {
   const no = String(raw || "").trim().toUpperCase();
   PK.err = "";
-  if (!/^(STTB|ACB)-/.test(no)) { PK.err = "Nomor harus diawali STTB- (atau ACB-)."; return pkPaint(); }
-  PK.loading = "Memuat STTB…"; pkPaint();
+  if (!no.startsWith(PK.kind + "-")) { PK.err = /^(STTB|ACB)-/.test(no) ? `Nomor ${no.split("-")[0]} dibuka di sub menu Packing Transfer ${no.split("-")[0]}.` : `Nomor harus diawali ${PK.kind}-.`; return pkPaint(); }
+  PK.loading = "Memuat " + PK.kind + "…"; pkPaint();
   try {
     // akses gudang: STTB dari gudang yang tidak diizinkan untuk akun ini ditolak
     const { data: ol } = await sb.from("orders").select("location_id,warehouse_name").eq("order_no", no).limit(1);
@@ -3333,7 +3358,7 @@ async function pkLoad(raw, force) {
       cur.qty += Number(r.qty) || 0; if (!cur.barcode && r.barcode) cur.barcode = r.barcode; m.set(key, cur);
     }
     PK.items = [...m.values()].filter((i) => i.qty > 0);
-    if (!PK.items.length) throw new Error("STTB ini tidak punya produk.");
+    if (!PK.items.length) throw new Error(PK.kind + " ini tidak punya produk.");
     PK.byCode = new Map();
     for (const i of PK.items) { PK.byCode.set(i.key, i); if (i.barcode) PK.byCode.set(String(i.barcode).toUpperCase(), i); }
     PK.no = doc.order_no; PK.orderId = doc.order_id; PK.doc = doc;
@@ -3371,7 +3396,7 @@ async function pkScan(raw) {
   const qty = Math.max(1, parseInt(PK.qty, 10) || 1);
   if (!it) return pkMsg("err", `Produk "${code}" TIDAK ADA di ${PK.no}. Scan ditolak.`);
   const c = pkCalc(), have = c.scanned.get(it.key) || 0;
-  if (have + qty > it.qty) return pkMsg("err", `${it.sku}: qty melebihi STTB (sudah ${have} dari ${it.qty}${qty > 1 ? `, tambah ${qty}` : ""}). Scan ditolak.`);
+  if (have + qty > it.qty) return pkMsg("err", `${it.sku}: qty melebihi ${PK.kind} (sudah ${have} dari ${it.qty}${qty > 1 ? `, tambah ${qty}` : ""}). Scan ditolak.`);
   if (PK.cap > 0 && (c.boxTot.get(PK.box) || 0) + qty > PK.cap) return pkMsg("err", `Box #${PK.box} penuh (kapasitas ${PK.cap} pcs). Pilih / buat box baru.`);
   const { data, error } = await sb.from("pack_scans").insert({ session_id: PK.sess.id, box_no: PK.box, sku: it.sku, qty, scanned_by: S.email }).select().single();
   if (error) return pkMsg("err", "Gagal menyimpan scan: " + error.message);
@@ -3461,7 +3486,7 @@ function pkSlipHtml() {
   </style></head><body>
   <div id="pages"></div>
   <div id="hdsrc" style="display:none"><div class="hd"><div><div class="ttl">SURAT JALAN</div><div class="sub">Transfer antar gudang / store</div></div>
-    <div class="doc"><div class="lbl">No. STTB</div><div class="no">${esc(PK.no)}</div><div class="lbl" style="margin-top:6px">No. Invoice</div><div class="no">${esc(rt.invoice || "-")}</div><div class="dt">Dicetak ${esc(now)} WIB</div></div></div>
+    <div class="doc"><div class="lbl">No. ${PK.kind}</div><div class="no">${esc(PK.no)}</div><div class="lbl" style="margin-top:6px">No. Invoice</div><div class="no">${esc(rt.invoice || "-")}</div><div class="dt">Dicetak ${esc(now)} WIB</div></div></div>
   <div class="route"><div class="pt"><div class="lbl">Gudang asal</div><div class="nm">${esc(rt.from)}</div>${slipFromHtml(rt.from)}</div><div class="arr">&rarr;</div>
     <div class="pt"><div class="lbl">Store tujuan</div><div class="nm">${esc(rt.to)}</div>${rt.addr ? `<div class="ad">${esc(rt.addr)}</div>` : ""}</div></div>
   <div class="stats"><div><div class="lbl">Total box</div><b>${fmtNum(c.boxes.length)}</b></div><div><div class="lbl">Total pcs dikirim</div><b>${fmtNum(c.totScan)}</b></div><div style="flex:1.4"><div class="lbl">Dipacking oleh</div><div class="tx">${esc(uName(PK.sess?.confirmed_by || PK.sess?.created_by))}</div></div></div></div>
@@ -3566,7 +3591,7 @@ async function pkExport(which, btn) {
   try {
     let rows, fname;
     if (which === "cur") { rows = pkExportBuild(PK.no, PK.items.map((i) => ({ sku: i.sku, item_name: i.name, qty: i.qty })), PK.scans); fname = `Hasil-Scan-${PK.no}.xlsx`; }
-    else if (which === "all") { rows = []; for (const s of (PK.recent || []).filter((r) => r.order_id)) rows.push(...(await pkExportFetch(s))); fname = `Hasil-Scan-STTB-${new Date().toISOString().slice(0, 10)}.xlsx`; }
+    else if (which === "all") { rows = []; for (const s of (PK.recent || []).filter((r) => r.order_id)) rows.push(...(await pkExportFetch(s))); fname = `Hasil-Scan-${PK.kind}-${new Date().toISOString().slice(0, 10)}.xlsx`; }
     else { const s = (PK.recent || []).find((r) => String(r.id) === String(which)); if (!s) throw new Error("Sesi tidak ditemukan."); rows = await pkExportFetch(s); fname = `Hasil-Scan-${s.order_no}.xlsx`; }
     if (!rows.length) throw new Error("Belum ada data untuk diekspor.");
     pkDownload(pkXlsx(PK_XH, rows, "Hasil Scan"), fname);
@@ -3655,7 +3680,7 @@ function pkProgressHtml(c) {
 function pkItemsHtml(c) {
   const open = PK.sess.status === "open";
   const body = c.rows.map((r) => `<tr class="${r.left === 0 ? "pk-done" : ""}"><td>${esc(r.it.sku)}</td><td>${esc(r.it.name || "")}</td><td class="num">${fmtNum(r.it.qty)}</td><td class="num">${fmtNum(r.sc)}</td><td class="num">${r.left ? `<b class="pk-left">${fmtNum(r.left)}</b>` : "✔"}</td></tr>`).join("");
-  return `<div class="tablewrap scroll"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Qty STTB</th><th class="num">Ter-scan</th><th class="num">Sisa</th></tr></thead><tbody>${body}</tbody></table></div>${open ? "" : ""}`;
+  return `<div class="tablewrap scroll"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Qty ${PK.kind}</th><th class="num">Ter-scan</th><th class="num">Sisa</th></tr></thead><tbody>${body}</tbody></table></div>${open ? "" : ""}`;
 }
 function pkBoxesHtml(c) {
   const open = PK.sess.status === "open";
@@ -3699,7 +3724,7 @@ async function packBoxes(ids) {
 }
 async function pkRecent() {
   const tok = ++PKH.tok;
-  let q = sb.from("pack_sessions").select("id,order_id,order_no,status,created_at,confirmed_at,created_by", { count: "exact" });
+  let q = sb.from("pack_sessions").select("id,order_id,order_no,status,created_at,confirmed_at,created_by", { count: "exact" }).like("order_no", PK.kind + "-%");
   if (PKH.q) q = q.ilike("order_no", "%" + PKH.q.replace(/[%_\\,()]/g, "") + "%");
   if (PKH.st) q = q.eq("status", PKH.st);
   const from = PKH.page * PKH.size;
@@ -3742,29 +3767,29 @@ function pkBoxBadge(r) {
 function pkInvBadge(r) {
   const inv = PKH.inv.get(r.order_no);
   if (inv) return `<span class="pk-tag ok pk-inv" title="No. invoice: ${esc(inv)}">✓ ${esc(inv)}</span>`;
-  return `<span class="pk-tag pk-inv pk-inv-warn" title="STTB ini belum memiliki nomor invoice di Jubelio">⚠ Belum ada invoice</span>`;
+  return `<span class="pk-tag pk-inv pk-inv-warn" title="${PK.kind} ini belum memiliki nomor invoice di Jubelio">⚠ Belum ada invoice</span>`;
 }
 // tanggal + jam (WIB) untuk riwayat packing, mis. "2026-12-10 14:35"
 function pkWhen(v) { if (!v) return ""; const d = new Date(v); if (isNaN(d)) return String(v).slice(0, 10); const o = {}; new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).forEach((p) => { o[p.type] = p.value; }); return o.year + "-" + o.month + "-" + o.day + " " + o.hour + ":" + o.minute; }
 function pkPagerHtml() {
   const pages = Math.max(1, Math.ceil(PKH.total / PKH.size)), a = PKH.page * PKH.size;
-  return `<div class="pk-rrow pk-pager"><button class="pk-btn" data-pk="hpage" data-d="-1" ${PKH.page <= 0 ? "disabled" : ""}>← Sebelumnya</button><span class="sub" style="align-self:center;flex:1;text-align:center">${fmtNum(a + 1)}–${fmtNum(Math.min(a + PKH.size, PKH.total))} dari ${fmtNum(PKH.total)} STTB · Hal ${fmtNum(PKH.page + 1)}/${fmtNum(pages)}</span><button class="pk-btn" data-pk="hpage" data-d="1" ${PKH.page + 1 >= pages ? "disabled" : ""}>Berikutnya →</button></div>`;
+  return `<div class="pk-rrow pk-pager"><button class="pk-btn" data-pk="hpage" data-d="-1" ${PKH.page <= 0 ? "disabled" : ""}>← Sebelumnya</button><span class="sub" style="align-self:center;flex:1;text-align:center">${fmtNum(a + 1)}–${fmtNum(Math.min(a + PKH.size, PKH.total))} dari ${fmtNum(PKH.total)} ${PK.kind} · Hal ${fmtNum(PKH.page + 1)}/${fmtNum(pages)}</span><button class="pk-btn" data-pk="hpage" data-d="1" ${PKH.page + 1 >= pages ? "disabled" : ""}>Berikutnya →</button></div>`;
 }
 function pkRecentHtml() {
   if (PK.recent == null) return `<div class="sub">Memuat riwayat…</div>`;
   if (PKH.err) return `<div class="pk-msg err">Gagal memuat riwayat: ${esc(PKH.err)}</div>`;
-  if (!PK.recent.length) return `<div class="sub">${PKH.q || PKH.st ? "Tidak ada STTB yang cocok." : "Belum ada sesi packing."}</div>`;
+  if (!PK.recent.length) return `<div class="sub">${PKH.q || PKH.st ? `Tidak ada ${PK.kind} yang cocok.` : "Belum ada sesi packing."}</div>`;
   const canPrint = can("pack.print") && !isMob();
-  return `<div class="pk-rrow" style="justify-content:flex-end"><button class="pk-btn pk-xls" data-pk="exportall" title="Export semua STTB di halaman ini">⬇ Export halaman ini (Excel)</button></div>` + PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span>${pkBoxBadge(r)}${pkInvBadge(r)}<small>${esc(pkWhen(r.confirmed_at || r.created_at))} · ${esc(r.created_by ? uName(r.created_by) : "")}</small></button>${r.status === "confirmed" && canPrint ? `<button class="pk-btn pk-prt" data-pk="printrow" data-no="${esc(r.order_no)}" title="Cetak surat jalan">🖨 Cetak</button>` : ""}${r.status === "confirmed" && can("pack.print") ? `<button class="pk-btn" data-pk="pdfrow" data-no="${esc(r.order_no)}" title="Unduh PDF surat jalan">⬇ PDF</button>` : ""}<button class="pk-btn pk-xls" data-pk="export" data-id="${r.id}" title="Export hasil scan (Excel)">⬇ Excel</button>${r.status !== "confirmed" && can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("") + pkPagerHtml();
+  return `<div class="pk-rrow" style="justify-content:flex-end"><button class="pk-btn pk-xls" data-pk="exportall" title="Export semua ${PK.kind} di halaman ini">⬇ Export halaman ini (Excel)</button></div>` + PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span>${pkBoxBadge(r)}${pkInvBadge(r)}<small>${esc(pkWhen(r.confirmed_at || r.created_at))} · ${esc(r.created_by ? uName(r.created_by) : "")}</small></button>${r.status === "confirmed" && canPrint ? `<button class="pk-btn pk-prt" data-pk="printrow" data-no="${esc(r.order_no)}" title="Cetak surat jalan">🖨 Cetak</button>` : ""}${r.status === "confirmed" && can("pack.print") ? `<button class="pk-btn" data-pk="pdfrow" data-no="${esc(r.order_no)}" title="Unduh PDF surat jalan">⬇ PDF</button>` : ""}<button class="pk-btn pk-xls" data-pk="export" data-id="${r.id}" title="Export hasil scan (Excel)">⬇ Excel</button>${r.status !== "confirmed" && can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("") + pkPagerHtml();
 }
 function pkPaint() {
   const root = document.getElementById("pk-root"); if (!root) return;
   if (PK.loading) { root.innerHTML = `<div class="pk-card"><div class="pk-loading"><span class="pk-spin"></span>${esc(PK.loading)}</div></div>`; return; }
   if (!PK.sess) {
-    root.innerHTML = `<div class="pk-card"><h3>Packing Transfer STTB</h3><div class="sub">Langkah 1: masukkan nomor STTB (atau ACB), lalu scan produk ke dalam box satu per satu.</div>
-      <div class="pk-row" style="margin-top:12px"><input id="pk-no" class="pk-in" placeholder="STTB-HSC-…" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="pk-btn pri" data-pk="load">Mulai packing</button></div>
+    root.innerHTML = `<div class="pk-card"><h3>Packing Transfer ${PK.kind}</h3><div class="sub">Langkah 1: masukkan nomor ${PK.kind}, lalu scan produk ke dalam box satu per satu.</div>
+      <div class="pk-row" style="margin-top:12px"><input id="pk-no" class="pk-in" placeholder="${PK.kind}-…" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="pk-btn pri" data-pk="load">Mulai packing</button></div>
       ${PK.err ? `<div class="pk-msg err">${esc(PK.err)}</div>` : ""}</div>
-      <div class="pk-card"><h3>Riwayat packing STTB</h3><div class="pk-row" style="margin:8px 0 10px"><input id="pk-hq" class="pk-in" style="flex:1;min-width:150px" placeholder="Cari nomor STTB…" autocomplete="off" value="${esc(PKH.q)}"><select id="pk-hst" class="pk-in" style="max-width:170px"><option value="">Semua status</option><option value="confirmed" ${PKH.st === "confirmed" ? "selected" : ""}>Selesai</option><option value="open" ${PKH.st === "open" ? "selected" : ""}>Sedang packing</option></select></div><div id="pk-recent" class="pk-recents">${pkRecentHtml()}</div></div>`;
+      <div class="pk-card"><h3>Riwayat packing ${PK.kind}</h3><div class="pk-row" style="margin:8px 0 10px"><input id="pk-hq" class="pk-in" style="flex:1;min-width:150px" placeholder="Cari nomor ${PK.kind}…" autocomplete="off" value="${esc(PKH.q)}"><select id="pk-hst" class="pk-in" style="max-width:170px"><option value="">Semua status</option><option value="confirmed" ${PKH.st === "confirmed" ? "selected" : ""}>Selesai</option><option value="open" ${PKH.st === "open" ? "selected" : ""}>Sedang packing</option></select></div><div id="pk-recent" class="pk-recents">${pkRecentHtml()}</div></div>`;
     const i = document.getElementById("pk-no"); if (i) { i.value = PK.no || ""; i.focus(); }
     if (PK.recent == null) pkRecent();
     return;
@@ -3772,12 +3797,12 @@ function pkPaint() {
   const open = PK.sess.status === "open", c = pkCalc();
   root.innerHTML = `
   <div class="pk-card"><div class="pk-row" style="justify-content:space-between"><div><b style="font-size:16px">${esc(PK.no)}</b> <span class="pk-tag ${open ? "wip" : "ok"}">${open ? "Sedang packing" : "Sudah dikonfirmasi"}</span><div class="sub">Gudang asal: <b>${esc(pkRoute().from)}</b> &nbsp;→&nbsp; Store tujuan: <b>${esc(pkRoute().to)}</b></div></div>
-    <div class="pk-row"><button class="pk-btn" data-pk="reset">← Ganti STTB</button></div></div><div id="pk-prog" style="margin-top:10px">${pkProgressHtml(c)}</div></div>
+    <div class="pk-row"><button class="pk-btn" data-pk="reset">← Ganti ${PK.kind}</button></div></div><div id="pk-prog" style="margin-top:10px">${pkProgressHtml(c)}</div></div>
   ${open ? `<div class="pk-card pk-scan">
     <div class="pk-row pk-scanrow"><input id="pk-scan" class="pk-in" placeholder="Scan barcode / SKU produk lalu Enter" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text">${"BarcodeDetector" in window ? `<button class="pk-btn" data-pk="camon">📷 Kamera</button>` : ""}<button class="pk-btn" data-pk="undolast">↶ Batalkan terakhir</button></div>
     <div class="pk-row pk-opts"><label class="pk-lbl">Box</label><button class="pk-btn" data-pk="boxdec">−</button><input id="pk-box" class="pk-in pk-num" type="number" min="1" inputmode="numeric" value="${PK.box}"><button class="pk-btn" data-pk="boxinc">+</button><button class="pk-btn pri" data-pk="boxnew">Box baru</button><span id="pk-boxtot" class="sub"></span><span class="pk-sp"></span><label class="pk-lbl">Qty/scan</label><input id="pk-qty" class="pk-in pk-num" type="number" min="1" inputmode="numeric" value="${PK.qty}"><label class="pk-lbl">Kapasitas</label><input id="pk-cap" class="pk-in pk-num" type="number" min="0" inputmode="numeric" placeholder="∞" title="Kapasitas box (pcs), kosong = tanpa batas" value="${PK.cap || ""}"></div>
     <div id="pk-msg" class="pk-msg hide"></div></div>` : ""}
-  <div class="pk-card"><h3>Daftar produk STTB</h3><div id="pk-items">${pkItemsHtml(c)}</div></div>
+  <div class="pk-card"><h3>Daftar produk ${PK.kind}</h3><div id="pk-items">${pkItemsHtml(c)}</div></div>
   <div class="pk-card"><h3>Isi box</h3><div id="pk-boxes">${pkBoxesHtml(c)}</div></div>
   ${!open && PK.short.length ? `<div class="pk-card pk-warn"><h3>&#9888; Stok kosong tercatat</h3><div class="sub">Produk ini tidak ikut dikirim dan tersimpan permanen di sistem dan tetap bisa dilihat di halaman ini.</div><div class="tablewrap scroll" style="margin-top:8px"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Kurang</th></tr></thead><tbody>${PK.short.map((s) => { const it = PK.items.find((i) => i.key === String(s.sku).toUpperCase()); return `<tr><td>${esc(s.sku)}</td><td>${esc(it?.name || "")}</td><td class="num"><b class="pk-badge-bad">${fmtNum(s.qty_short)}</b></td></tr>`; }).join("")}</tbody></table></div></div>` : ""}
   <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button><button class="pk-btn pk-xls" data-pk="exportcur">⬇ Export (Excel)</button>${can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${PK.sess.id}" data-no="${esc(PK.no)}">Batalkan packing</button>` : ""}` : `${can("pack.print") ? `<button class="pk-btn pri pk-printbtn" data-pk="print">🖨 Cetak surat jalan</button><button class="pk-btn" data-pk="pdf">⬇ PDF surat jalan</button>` : ""}<button class="pk-btn pk-xls" data-pk="exportcur">⬇ Export hasil scan (Excel)</button><button class="pk-btn" data-pk="reopen">Buka kembali packing</button>${can("pack.print") ? `<div class="sub pk-webnote">Packing selesai. Cetak surat jalan dari versi web (komputer), atau unduh PDF surat jalan.</div>` : ""}`}</div>
@@ -4185,17 +4210,20 @@ document.addEventListener("keydown", (e) => {
 });
 
 function toolSubs() {
-  const subs = []; if (can("pack.scan")) subs.push(["pk", "Packing Transfer STTB"]); if (ccAny()) subs.push(["cc", "Cycle Count"]); if (can("memo.order")) subs.push(["mo", "Order dari Memo"]); if (can("sttb.order")) subs.push(["so", "Order STTB dari Excel"]);
+  const subs = []; if (can("pack.scan")) subs.push(["pk", "Packing Transfer STTB"], ["pkacb", "Packing Transfer ACB"]); if (ccAny()) subs.push(["cc", "Cycle Count"]); if (can("memo.order")) subs.push(["mo", "Order dari Memo"], ["moacb", "Order dari Memo ACB"]); if (can("sttb.order")) subs.push(["so", "Order STTB dari Excel"]);
   return subs;
 }
 async function renderTools() {
   const subs = toolSubs();
   if (!subs.length) { $("view").innerHTML = `<div class="err">Akun Anda belum diberi izin fitur apa pun di menu Tools. Hubungi admin.</div>`; return; }
   const sub = subs.some((s) => s[0] === S.tsub) ? S.tsub : subs[0][0];
-  if (sub !== "pk") pkCam(false);
+  const isPk = sub === "pk" || sub === "pkacb";
+  if (!isPk) pkCam(false); else pkKind(sub === "pkacb" ? "ACB" : "STTB");
+  const isMo = sub === "mo" || sub === "moacb";
+  if (isMo) moKind(sub === "moacb" ? "ACB" : "");
   ccStopPoll();
-  $("view").innerHTML = (subs.length > 1 ? `<div class="subtabs">${subs.map(([k, l]) => `<button class="${sub === k ? "on" : ""}" data-tsub="${k}">${l}</button>`).join("")}</div>` : "") + `<div id="${sub}-root"></div>`;
-  if (sub === "pk") { pkPaint(); if (PK_PENDING) { const n = PK_PENDING; PK_PENDING = ""; if (n !== PK.no) pkLoad(n, false); } }
+  $("view").innerHTML = (subs.length > 1 ? `<div class="subtabs">${subs.map(([k, l]) => `<button class="${sub === k ? "on" : ""}" data-tsub="${k}">${l}</button>`).join("")}</div>` : "") + `<div id="${isPk ? "pk" : isMo ? "mo" : sub}-root"></div>`;
+  if (isPk) { pkPaint(); if (PK_PENDING) { const n = PK_PENDING; PK_PENDING = ""; if (n !== PK.no) pkLoad(n, false); } }
   else if (sub === "cc") ccPaint(); else if (sub === "so") soPaint(); else moPaint();
 }
 let PK_PENDING = "";   // nomor STTB yang dibuka dari menu Store Transfer
@@ -4246,9 +4274,25 @@ document.addEventListener("change", (e) => {
 // ===== Tools > Order dari Memo =====
 // Alur: upload PDF memo -> dibaca di browser (pdf.js + aturan pola, tanpa AI) -> item dicocokkan ke Jubelio lewat edge function memo-order
 // -> user cek & koreksi di preview -> Buat order (Sales Order Jubelio, harga 0, sudah dibayar) -> tercatat di memo_orders.
-const MO = { step: "upload", loading: "", err: "", memo: null, fileHash: "", fileName: "", dup: null, whs: [], loc: null,
+const MO = { kind: "", step: "upload", loading: "", err: "", memo: null, fileHash: "", fileName: "", dup: null, whs: [], loc: null,
   rows: [], cust: null, custQ: "", custList: null, result: null, hist: null };
 const MO_CAT = { giveaway: "Giveaway", brand_request: "Request brand", store_need: "Kebutuhan store", event: "Event", photoshoot: "Photoshoot", other: "Lainnya" };
+// Order dari Memo punya dua sub menu: biasa (nomor SO dari Jubelio) dan ACB (nomor SO = nomor ACB di memo)
+function moKind(k) {
+  if (MO.kind === k) return;
+  Object.assign(MO, { kind: k, step: "upload", loading: "", err: "", memo: null, dup: null, rows: [], cust: null, custList: null, result: null, hist: null, file: null });
+}
+const MO_ACB_OK = /^ACB-[A-Z0-9][A-Z0-9\/._-]*$/;
+// nomor ACB di memo: baris berlabel "No. ACB : ..." diutamakan, lalu tulisan ACB-... di mana saja, lalu nama file
+function moFindAcb(txt, fileName) {
+  const re = /\bACB\s?-\s?[A-Z0-9][A-Z0-9\/._-]*/i;
+  const labelled = txt.find((t) => /(?:no\.?|nomor)\s*acb\s*:/i.test(t));
+  for (const s of [labelled, ...txt, String(fileName || "").replace(/\.pdf$/i, "")]) {
+    const m = String(s || "").match(re);
+    if (m) return m[0].replace(/\s/g, "").replace(/[\/._-]+$/, "").toUpperCase();
+  }
+  return null;
+}
 async function moCall(body) {
   const { data, error } = await sb.functions.invoke("memo-order", { body });
   if (error) {
@@ -4382,6 +4426,7 @@ function moExtract(lines, fileName) {
       .map((i) => i.s).join(" ").replace(/\s+/g, " ").trim();
     memo.items.push({ sku, name: name || sku, variant: null, qty: qIt ? parseInt(qIt.s, 10) : 1, qty_guess: !qIt, rsp: rspM ? Number(rspM[1].replace(/[.,]/g, "")) : null });
   }
+  memo.acb_no = moFindAcb(txt, fileName);
   return memo;
 }
 async function moWhs() {
@@ -4405,6 +4450,7 @@ async function moParse(file) {
     let memo;
     try { memo = moExtract(await moPdfLines(await moPdfjs(), buf.slice(0)), file.name); }
     catch (e) { throw new Error("PDF tidak bisa dibaca: " + (e.message || e)); }
+    if (MO.kind === "ACB" && !memo.memo_no) memo.memo_no = memo.acb_no;
     if (!memo.items.length) throw new Error("Tidak ada SKU yang terbaca di PDF ini. Pastikan PDF berisi teks (bukan hasil scan/foto) dan tabel produknya memuat kolom SKU.");
     // memo yang sama (file atau nomor memo) sudah pernah dibuatkan order?
     let dq = sb.from("memo_orders").select("memo_no,salesorder_no,created_by,created_at").in("status", ["created", "processing"]).limit(1);
@@ -4437,14 +4483,15 @@ async function moCustSearch(q, auto) {
 function moVal(id) { const el = document.getElementById(id); return el ? el.value.trim() : ""; }
 function moCollect() {
   const m = MO.memo; if (!m) return;
-  ["memo_no", "brand", "purpose", "recipient_name", "recipient_phone", "recipient_address", "postal_code", "delivery_note", "delivery_method"].forEach((k) => { const el = document.getElementById("mo-" + k); if (el) m[k] = el.value.trim(); });
+  ["acb_no", "memo_no", "brand", "purpose", "recipient_name", "recipient_phone", "recipient_address", "postal_code", "delivery_note", "delivery_method"].forEach((k) => { const el = document.getElementById("mo-" + k); if (el) m[k] = el.value.trim(); });
+  if (m.acb_no) m.acb_no = m.acb_no.replace(/\s/g, "").toUpperCase();
   const cat = document.getElementById("mo-category"); if (cat) m.category = cat.value;
   document.querySelectorAll("[data-mo-qty]").forEach((el) => { const r = MO.rows[+el.dataset.moQty]; if (r) r.qty = Math.max(0, parseInt(el.value, 10) || 0); });
 }
 function moRowsActive() { return MO.rows.filter((r) => !r.removed); }
 const moPickup = () => /ambil/i.test(String((MO.memo && MO.memo.delivery_method) || ""));
 const MO_REQ = [["memo_no", "Nomor memo"], ["brand", "Brand"], ["category", "Kategori"], ["purpose", "Tujuan"], ["delivery_method", "Pengiriman"], ["recipient_name", "Nama penerima"], ["recipient_phone", "No. HP"], ["recipient_address", "Alamat"]];
-function moIsReq(k) { return MO_REQ.some((r) => r[0] === k) && !(k === "recipient_address" && moPickup()); }
+function moIsReq(k) { if (k === "acb_no") return MO.kind === "ACB"; return MO_REQ.some((r) => r[0] === k) && !(k === "recipient_address" && moPickup()); }
 function moMissing() {
   const m = MO.memo || {};
   return MO_REQ.filter(([k]) => moIsReq(k) && !String(k === "purpose" ? m.purpose || m.subject || "" : m[k] || "").trim() && !(k === "recipient_address" && /^-+$/.test(String(m[k] || "").trim()))).map((r) => r[1]);
@@ -4453,6 +4500,7 @@ function moProblems() {
   const p = [], act = moRowsActive();
   // kolom wajib (sama dengan tanda * di template memo): kosong = order tidak bisa dibuat
   const miss = moMissing(); if (miss.length) p.push(`Kolom wajib kosong: ${miss.join(", ")}.`);
+  if (MO.kind === "ACB" && !MO_ACB_OK.test((MO.memo && MO.memo.acb_no) || "")) p.push("Nomor ACB wajib diisi dan diawali ACB-.");
   if (MO.loc == null) p.push("Gudang belum dipilih.");
   if (!MO.cust || !String(MO.cust.contact_name || "").trim()) p.push("Customer belum dipilih (isi Nama penerima atau pilih customer Jubelio).");
   if (!act.length) p.push("Tidak ada produk.");
@@ -4490,7 +4538,11 @@ function moHistHtml() {
   return `<div class="tablewrap scroll"><table><thead><tr><th>Waktu</th><th>No. memo</th><th>Brand</th><th>Sales Order</th><th>Customer</th><th class="num">Pcs</th><th>Status</th><th>Oleh</th><th>Memo</th></tr></thead><tbody>${MO.hist.map((h) => `<tr><td>${esc(new Date(h.created_at).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" }))}</td><td>${esc(h.memo_no)}</td><td>${esc(h.brand || "")}</td><td><b>${esc(h.salesorder_no || (h.salesorder_id ? "#" + h.salesorder_id : "–"))}</b></td><td>${esc(h.customer_name || "")}</td><td class="num">${fmtNum((h.items || []).reduce((n, i) => n + (Number(i.qty) || 0), 0))}</td><td>${st[h.status] || esc(h.status)}${h.error ? `<div class="sub" title="${esc(h.error)}">${esc(h.error.slice(0, 60))}</div>` : ""}</td><td>${esc(h.created_by ? uName(h.created_by) : "")}</td><td>${h.pdf_path ? `<button class="pk-btn" style="padding:4px 10px;font-size:12px;white-space:nowrap" data-mo="pdf" data-id="${h.id}" title="${esc(h.file_name || "memo.pdf")}">⬇ PDF</button>` : `<span class="sub">–</span>`}</td></tr>`).join("")}</tbody></table></div>`;
 }
 async function moHist() {
-  const { data, error } = await sb.from("memo_orders").select("id,created_at,memo_no,brand,salesorder_id,salesorder_no,customer_name,items,status,error,created_by,pdf_path,file_name").order("created_at", { ascending: false }).limit(30);
+  const kind = MO.kind;
+  let q = sb.from("memo_orders").select("id,created_at,memo_no,brand,salesorder_id,salesorder_no,customer_name,items,status,error,created_by,pdf_path,file_name");
+  q = kind === "ACB" ? q.like("salesorder_no", "ACB-%") : q.or("salesorder_no.is.null,salesorder_no.not.like.ACB-*");
+  const { data, error } = await q.order("created_at", { ascending: false }).limit(30);
+  if (kind !== MO.kind) return;
   MO.hist = error ? [] : (data || []);
   const el = document.getElementById("mo-hist"); if (el) el.innerHTML = moHistHtml();
 }
@@ -4501,15 +4553,15 @@ function moPaint() {
   if (MO.step === "done" && MO.result) {
     root.innerHTML = `<div class="pk-card"><h3>&#10003; Order berhasil dibuat di Jubelio</h3>
       <div class="pk-big" style="margin:8px 0">${esc(MO.result.salesorder_no || "Sales Order #" + MO.result.salesorder_id)}</div>
-      <div class="sub">Memo <b>${esc(MO.memo.memo_no)}</b> · ${fmtNum(moRowsActive().reduce((n, r) => n + r.qty, 0))} pcs · customer <b>${esc(MO.result.customer_name || MO.cust.contact_name)}</b>${MO.result.customer_created ? " (kontak baru dibuat di Jubelio)" : ""}. Order masuk antrean gudang seperti order biasa.</div>
+      <div class="sub">Memo <b>${esc(MO.memo.memo_no)}</b> · ${fmtNum(moRowsActive().reduce((n, r) => n + r.qty, 0))} pcs · customer <b>${esc(MO.result.customer_name || MO.cust.contact_name)}</b>${MO.result.customer_created ? " (kontak baru dibuat di Jubelio)" : ""}. Order masuk antrean gudang seperti order biasa.</div>${err}
       <div class="pk-actions" style="margin-top:14px"><button class="pk-btn pri" data-mo="reset">Upload memo lain</button></div></div>
-      <div class="pk-card"><h3>Riwayat order dari memo</h3><div id="mo-hist">${moHistHtml()}</div></div>`;
+      <div class="pk-card"><h3>Riwayat order dari memo${MO.kind ? " " + MO.kind : ""}</h3><div id="mo-hist">${moHistHtml()}</div></div>`;
     moHist(); return;
   }
   if (MO.step === "upload" || !MO.memo) {
-    root.innerHTML = `<div class="pk-card"><h3>Order dari Memo</h3><div class="sub">Upload PDF memo internal (giveaway, kebutuhan marketing, request brand/store). Isi memo dibaca otomatis, lalu Anda cek dulu sebelum order dibuat di Jubelio.</div>
+    root.innerHTML = `<div class="pk-card"><h3>Order dari Memo${MO.kind ? " " + MO.kind : ""}</h3><div class="sub">${MO.kind === "ACB" ? "Upload PDF memo request ACB. Nomor order di Jubelio memakai nomor ACB yang tertulis di memo. Isi memo dibaca otomatis, lalu Anda cek dulu sebelum order dibuat." : "Upload PDF memo internal (giveaway, kebutuhan marketing, request brand/store). Isi memo dibaca otomatis, lalu Anda cek dulu sebelum order dibuat di Jubelio."}</div>
       <label class="pk-recent" style="margin-top:12px;justify-content:center;padding:28px;border-style:dashed;cursor:pointer" id="mo-drop"><input id="mo-file" type="file" accept="application/pdf,.pdf" hidden><span style="font-weight:700">📄 Pilih atau seret file PDF memo ke sini</span></label>${err}</div>
-      <div class="pk-card"><h3>Riwayat order dari memo</h3><div id="mo-hist">${moHistHtml()}</div></div>`;
+      <div class="pk-card"><h3>Riwayat order dari memo${MO.kind ? " " + MO.kind : ""}</h3><div id="mo-hist">${moHistHtml()}</div></div>`;
     moHist(); return;
   }
   const m = MO.memo, probs = moProblems();
@@ -4521,7 +4573,7 @@ function moPaint() {
   root.innerHTML = `
   <div class="pk-card"><div class="pk-row" style="justify-content:space-between"><div><b style="font-size:16px">${esc(MO.fileName)}</b> <span class="pk-tag wip">Preview, belum dibuat</span><div class="sub">Periksa hasil baca di bawah. Semua kolom bisa dikoreksi.</div></div><button class="pk-btn" data-mo="reset">← Ganti file</button></div>${dup}${err}</div>
   <div class="pk-card"><h3>Data memo</h3><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px 14px;margin-top:8px">
-    ${moField("memo_no", "Nomor memo", m.memo_no)}${moField("brand", "Brand / divisi", m.brand)}
+    ${MO.kind === "ACB" ? moField("acb_no", "Nomor ACB (jadi nomor order)", m.acb_no) : ""}${moField("memo_no", "Nomor memo", m.memo_no)}${moField("brand", "Brand / divisi", m.brand)}
     <label style="display:flex;flex-direction:column;gap:3px"><span class="pk-lbl">Kategori <b style="color:#dc2626">*</b></span><select id="mo-category" class="ac-role" style="height:34px${m.category ? "" : ";border-color:#dc2626"}"><option value="">— pilih kategori —</option>${Object.entries(MO_CAT).map(([k, l]) => `<option value="${k}" ${m.category === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
     ${moField("purpose", "Tujuan", m.purpose || m.subject, true)}
     ${moField("recipient_name", "Nama penerima", m.recipient_name)}${moField("recipient_phone", "No. HP penerima", m.recipient_phone)}${moField("delivery_method", "Pengiriman", m.delivery_method)}
@@ -4531,7 +4583,7 @@ function moPaint() {
     <label style="display:flex;flex-direction:column;gap:3px"><span class="pk-lbl">Gudang pengirim</span><select id="mo-loc" class="ac-role" style="height:36px;min-width:240px">${whOpts}</select></label>
     <label style="display:flex;flex-direction:column;gap:3px;flex:1;min-width:200px"><span class="pk-lbl">Cari customer di Jubelio</span><div class="pk-row"><input id="mo-custq" class="ac-in" style="height:36px" value="${esc(MO.custQ)}" placeholder="nama penerima, GIVEAWAY, atau nama brand"><button class="pk-btn" data-mo="cust">Cari</button></div></label>
     <label style="display:flex;flex-direction:column;gap:3px"><span class="pk-lbl">Customer <b style="color:#dc2626">*</b></span><select id="mo-cust" class="ac-role" style="height:36px;min-width:220px"><option value="">${MO.custList == null && !nc ? "— cari dulu —" : "— pilih customer —"}</option>${custOpts}</select></label>
-  </div><div class="sub" style="margin-top:6px">Customer otomatis = Nama penerima: dipakai kontak Jubelio yang namanya persis sama, atau dibuat kontak baru (nama, HP, alamat) saat order dibuat. Order dibuat dengan harga 0 dan status sudah dibayar, sumber Internal. Nomor memo, brand, dan total RSP dicatat di keterangan order.</div></div>
+  </div><div class="sub" style="margin-top:6px">Customer otomatis = Nama penerima: dipakai kontak Jubelio yang namanya persis sama, atau dibuat kontak baru (nama, HP, alamat) saat order dibuat. Order dibuat dengan harga 0 dan status sudah dibayar, sumber Internal.${MO.kind === "ACB" ? " Nomor order = Nomor ACB di atas." : ""} Nomor memo, brand, dan total RSP dicatat di keterangan order.</div></div>
   <div class="pk-card"><h3>Produk</h3><div id="mo-items">${moItemsHtml()}</div></div>
   <div class="pk-card pk-actions" style="align-items:center"><button class="pk-btn ok" data-mo="create" ${probs.length || MO.dup ? "disabled" : ""}>Buat order di Jubelio</button>${probs.length ? `<span class="sub pk-left">${probs.map(esc).join(" · ")}</span>` : `<span class="sub">Siap dibuat: ${fmtNum(moRowsActive().length)} SKU, ${fmtNum(moRowsActive().reduce((n, r) => n + r.qty, 0))} pcs.</span>`}</div>`;
 }
@@ -4540,14 +4592,14 @@ async function moCreate() {
   const probs = moProblems(); if (probs.length) { MO.err = probs.join(" "); return moPaint(); }
   const m = MO.memo, act = moRowsActive(), wh = (MO.whs.find((w) => w.location_id === MO.loc) || {}).name;
   const shortRows = act.filter((r) => Number(r.sel.available) < r.qty);
-  if (!confirm(`Buat Sales Order di Jubelio?\n\nMemo: ${m.memo_no}\nGudang: ${wh}\nCustomer: ${MO.cust.contact_name}${MO.cust.isNew ? " (dibuat baru di Jubelio bila belum ada)" : ""}\nProduk: ${act.length} SKU, ${act.reduce((n, r) => n + r.qty, 0)} pcs (harga 0, sudah dibayar)` + (shortRows.length ? `\n\nPERINGATAN: stok kurang untuk ${shortRows.map((r) => r.sel.sku).join(", ")}.` : ""))) return;
+  if (!confirm(`Buat Sales Order di Jubelio?\n\n${MO.kind === "ACB" ? "Nomor order: " + m.acb_no + "\n" : ""}Memo: ${m.memo_no}\nGudang: ${wh}\nCustomer: ${MO.cust.contact_name}${MO.cust.isNew ? " (dibuat baru di Jubelio bila belum ada)" : ""}\nProduk: ${act.length} SKU, ${act.reduce((n, r) => n + r.qty, 0)} pcs (harga 0, sudah dibayar)` + (shortRows.length ? `\n\nPERINGATAN: stok kurang untuk ${shortRows.map((r) => r.sel.sku).join(", ")}.` : ""))) return;
   const rspTotal = act.reduce((n, r) => n + (Number(r.src.rsp) || 0) * r.qty, 0);
   await moRun("Membuat order di Jubelio…", async () => {
     // PDF memo ikut dikirim untuk disimpan (bisa diunduh lagi dari riwayat)
     const pdf = MO.file ? await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => ok(""); r.readAsDataURL(MO.file); }) : "";
     MO.result = await moCall({
       pdf_base64: pdf, file_name: MO.fileName,
-      action: "create", memo_no: m.memo_no, file_hash: MO.fileHash, brand: m.brand, category: m.category, purpose: m.purpose || m.subject,
+      action: "create", kind: MO.kind, acb_no: MO.kind === "ACB" ? m.acb_no : "", memo_no: m.memo_no, file_hash: MO.fileHash, brand: m.brand, category: m.category, purpose: m.purpose || m.subject,
       location_id: MO.loc, contact_id: MO.cust.isNew ? 0 : MO.cust.contact_id, customer_name: MO.cust.contact_name, rsp_total: rspTotal,
       new_customer: MO.cust.isNew ? { name: MO.cust.contact_name, phone: m.recipient_phone, address: m.recipient_address, post_code: m.postal_code } : null,
       shipping_full_name: m.recipient_name, shipping_phone: m.recipient_phone, shipping_address: m.recipient_address, shipping_post_code: m.postal_code,
@@ -4555,6 +4607,7 @@ async function moCreate() {
       items: act.map((r) => ({ item_id: r.sel.item_id, sku: r.sel.sku, description: r.sel.name, unit: r.sel.unit, tax_id: r.sel.tax_id, qty: r.qty })),
     });
     MO.step = "done";
+    if (MO.kind === "ACB" && MO.result.salesorder_no !== m.acb_no) MO.err = `Order dibuat, tetapi nomornya di Jubelio ${MO.result.salesorder_no || "belum terbaca"}, bukan ${m.acb_no}. Periksa di Jubelio.`;
   });
 }
 document.addEventListener("click", (e) => {
@@ -4584,7 +4637,7 @@ document.addEventListener("change", (e) => {
   }
   if (t.dataset && t.dataset.moQty != null) { moCollect(); return moPaint(); }
   // isian data memo diperiksa ulang (kolom wajib) setiap kali selesai diubah
-  if (/^mo-(memo_no|brand|purpose|recipient_|delivery_|postal_code|category)/.test(t.id || "")) { moCollect(); return moPaint(); }
+  if (/^mo-(acb_no|memo_no|brand|purpose|recipient_|delivery_|postal_code|category)/.test(t.id || "")) { moCollect(); return moPaint(); }
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id === "mo-custq") { e.preventDefault(); document.querySelector('[data-mo="cust"]')?.click(); } });
 document.addEventListener("dragover", (e) => { if (e.target.closest && e.target.closest("#mo-drop")) e.preventDefault(); });
@@ -4871,7 +4924,7 @@ const MENU_LABEL = Object.fromEntries(NAV.map((n) => [n[0], n[1]]));
 const PERM_GROUPS = [
   ["Menu", [["menu.outbound", "Outbound", "Buka menu Analisa Outbound"], ["menu.inbound", "Inbound", "Buka menu Analisa Inbound"], ["menu.inbproc", "Inbound Proses", "Buka menu Inbound Proses: check in, receiving, dan putaway"], ["menu.bin", "Bin", "Buka menu Bin Location & Kapasitas"], ["menu.productivity", "Produktivitas", "Buka menu Productivity"], ["menu.userperf", "User Perf", "Buka menu User Performance"], ["menu.stocksync", "Sync Stock", "Buka menu Sync Stock (pemantauan sync stok Jubelio ke marketplace)"], ["menu.transfer", "Store Transfer", "Buka menu Store Transfer lengkap: status STTB, SLA, prioritas pengerjaan, hari libur"], ["transfer.view", "Transfer (terbatas)", "Buka menu Store Transfer terbatas: hanya ringkasan per status dan daftar STTB, tanpa SLA dan prioritas"], ["menu.tracking", "Transfer Tracking", "Buka menu Transfer Tracking: resi dan status pengiriman STTB ke store lewat OTW Logistics"], ["menu.tools", "Tools", "Buka menu Tools (wajib untuk fitur Packing, Cycle Count, Order dari Memo, dan Order STTB dari Excel)"]]],
   ["Inbound Proses", [["inb.checkin", "Check in", "Mendaftarkan kedatangan PO dan mengatur antrean receiving"], ["inb.receive", "Scan receiving", "Scan barang datang dan membuat BIL di Jubelio"], ["inb.putaway", "Scan putaway", "Menyimpan rencana rak, scan penempatan, dan mengirimnya ke Jubelio"], ["inb.wa", "WhatsApp", "Mengirim bukti penerimaan dan mengatur grup WhatsApp"]]],
-  ["Packing STTB", [["pack.scan", "Scan", "Scan packing Transfer STTB"], ["pack.print", "Cetak", "Cetak surat jalan (hanya di versi web)"], ["pack.cancel", "Batalkan", "Batalkan / hapus sesi packing yang berjalan"]]],
+  ["Packing STTB", [["pack.scan", "Scan", "Scan packing Transfer STTB / ACB"], ["pack.print", "Cetak", "Cetak surat jalan (hanya di versi web)"], ["pack.cancel", "Batalkan", "Batalkan / hapus sesi packing yang berjalan"]]],
   ["Cycle Count", [["cc.count", "Hitung", "Mengerjakan tugas hitung (scan dan isi qty)"], ["cc.sessions", "Lihat sesi", "Melihat daftar dan detail sesi, unduh CSV, cetak"], ["cc.create", "Buat lembar", "Membuat lembar hitung dari stok bin"], ["cc.assign", "Penugasan", "Membagi area ke petugas dan menunjuk checker"], ["cc.review", "Verifikasi", "Recount, verifikasi, dan kirim ke review"], ["cc.approve", "Setujui", "Setujui / buka lagi / batalkan sesi, lihat log aktivitas"], ["cc.delete", "Hapus sesi", "Hapus sesi secara permanen"]]],
   ["Order Memo", [["memo.order", "Buat order", "Upload PDF memo (giveaway / request brand) dan buat Sales Order di Jubelio"]]],
   ["Order STTB", [["sttb.order", "Buat STTB", "Upload Excel dan buat order STTB ke store di Jubelio"]]],
@@ -5138,6 +5191,19 @@ boot();
   let tm = 0;
   document.addEventListener("input", (e) => { if (e.target.id !== "pk-hq") return; clearTimeout(tm); tm = setTimeout(() => { PKH.q = e.target.value.trim(); PKH.page = 0; pkRecent(); }, 350); });
   document.addEventListener("change", (e) => { if (e.target.id !== "pk-hst") return; PKH.st = e.target.value; PKH.page = 0; pkRecent(); });
+})();
+// menu akun (ikon profil): buka/tutup, dan inisial nama di ikon
+(() => {
+  const box = $("prof"), btn = $("btn-prof"), menu = $("prof-menu"), me = $("me");
+  if (!box) return;
+  const set = (open) => { menu.hidden = !open; btn.setAttribute("aria-expanded", String(open)); };
+  btn.addEventListener("click", () => set(menu.hidden));
+  document.addEventListener("click", (e) => { if (!menu.hidden && (!box.contains(e.target) || e.target.closest("#btn-out, #btn-install"))) set(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !menu.hidden) { set(false); btn.focus(); } });
+  new MutationObserver(() => {
+    const name = me.textContent.trim().split("@")[0];
+    $("prof-ini").textContent = name.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
+  }).observe(me, { childList: true, characterData: true, subtree: true });
 })();</script>
 </body>
 </html>
