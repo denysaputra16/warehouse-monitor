@@ -4432,13 +4432,23 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ===== Tools > TRFO Generator: Excel (SKU, Qty) -> dibagi ke rak -> satu Transfer Keluar di Jubelio =====
-const TG = { step: "upload", loading: "", err: "", whs: [], src: "", dst: "", note: "", fileName: "", items: [], rows: [], plan: null, rid: "", result: null, hist: null, del: null };
-// nilai untuk input datetime-local (waktu komputer)
+const TG = { step: "upload", loading: "", err: "", whs: [], src: "", dst: "", note: "", fileName: "", items: [], rows: [], plan: null, rid: "", result: null, hist: null, delDate: "", delTime: "" };
+// nilai "YYYY-MM-DDTHH:MM" (waktu komputer)
 const tgLocal = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-// kosong = tidak dihapus; melempar galat bila waktunya tidak masuk akal
+// "2355" / "23.55" / "23:55" -> "23:55" (format 24 jam); tidak valid -> ""
+function tgTime(v) {
+  const m = String(v).trim().match(/^(\d{1,2})[:.]?(\d{2})$/);
+  return m && +m[1] < 24 && +m[2] < 60 ? m[1].padStart(2, "0") + ":" + m[2] : "";
+}
+// dua-duanya kosong = tidak dihapus; isian setengah atau waktu yang tidak masuk akal -> galat, tidak pernah diabaikan
 function tgDeleteAt() {
-  if (!TG.del) return null;
-  const at = new Date(TG.del).getTime();
+  const d = TG.delDate, raw = String(TG.delTime).trim();
+  if (!d && !raw) return null;
+  if (!d) throw new Error("Tanggal hapus otomatis belum diisi.");
+  if (!raw) throw new Error("Jam hapus otomatis belum diisi.");
+  const tm = tgTime(raw);
+  if (!tm) throw new Error("Jam hapus otomatis tidak valid. Pakai format 24 jam, mis. 23:55.");
+  const at = new Date(d + "T" + tm).getTime();
   if (!(at > Date.now() + 60000)) throw new Error("Jadwal hapus harus lebih dari waktu sekarang.");
   if (at > Date.now() + 30 * 86400000) throw new Error("Jadwal hapus maksimal 30 hari dari sekarang.");
   return new Date(at).toISOString();
@@ -4575,8 +4585,7 @@ function tgPaint() {
   const opt = (list, val) => `<option value="">Pilih gudang</option>` + list.map((w) => `<option value="${w.location_id}" ${String(w.location_id) === val ? "selected" : ""}>${esc(w.name)}</option>`).join("");
   const err = TG.err ? `<div class="pk-msg err">${esc(TG.err)}</div>` : "";
   const load = TG.loading ? `<div class="pk-loading"><span class="pk-spin"></span> ${esc(TG.loading)}</div>` : "";
-  if (TG.del === null) TG.del = "";   // awal kosong: hapus hanya bila waktunya diisi sendiri
-  const delInput = `<label class="tg-f">Hapus otomatis pada<input id="tg-del" type="datetime-local" class="ac-in" value="${esc(TG.del)}" min="${tgLocal(Date.now())}" title="TRFO dihapus pada waktu ini bila belum diterima gudang tujuan; stok kembali ke rak asal. Kosongkan bila tidak perlu."></label>`;
+  const delInput = `<label class="tg-f">Hapus otomatis: tanggal<input id="tg-del-date" type="date" class="ac-in" value="${esc(TG.delDate)}" min="${tgLocal(Date.now()).slice(0, 10)}" title="TRFO dihapus pada waktu ini bila belum diterima gudang tujuan; stok kembali ke rak asal. Kosongkan bila tidak perlu."></label><label class="tg-f">Jam (24 jam)<input id="tg-del-time" class="pk-in" style="width:80px" inputmode="numeric" maxlength="5" placeholder="23:55" autocomplete="off" value="${esc(TG.delTime)}"></label>`;
   let body;
   if (TG.step === "done" && TG.result) {
     body = `${TG.result.printed ? '<div class="pk-msg ok">TRFO dibuat dan dijalankan (On Transit)</div>' : `<div class="pk-msg err">TRFO dibuat, tetapi BELUM dijalankan: ${esc(TG.result.print_error || "")}<br>Jangan buat ulang. Tekan Jalankan di riwayat.</div>`}<div class="pk-big" style="margin:8px 0">${esc(tgNo(TG.result))}</div>
@@ -4602,7 +4611,7 @@ document.addEventListener("click", (e) => {
   const a = b.dataset.tg;
   if (a === "tpl") return tgTemplate().catch((x) => { TG.err = x.message; tgPaint(); });
   if (a === "fail") return tgCheckXlsx().catch((x) => { TG.err = x.message; tgPaint(); });
-  if (a === "reset") { TG.step = "upload"; TG.plan = null; TG.result = null; TG.items = []; TG.rows = []; TG.err = ""; TG.del = null; return tgPaint(); }
+  if (a === "reset") { TG.step = "upload"; TG.plan = null; TG.result = null; TG.items = []; TG.rows = []; TG.err = ""; TG.delDate = TG.delTime = ""; return tgPaint(); }
   if (a === "again") return tgRun("Mengecek stok rak…", tgPreview);
   if (a === "create") return tgCreate();
   if (a === "run") return tgJalankan(b.dataset.id);
@@ -4613,10 +4622,11 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", (e) => {
   if (e.target.id === "tg-src") { TG.src = e.target.value; TG.err = ""; }
   if (e.target.id === "tg-dst") { TG.dst = e.target.value; TG.err = ""; }
-  if (e.target.id === "tg-del") { TG.del = e.target.value; TG.err = ""; }
+  if (e.target.id === "tg-del-date") { TG.delDate = e.target.value; TG.err = ""; }
+  if (e.target.id === "tg-del-time") { TG.delTime = tgTime(e.target.value) || e.target.value; e.target.value = TG.delTime; TG.err = ""; }
   if (e.target.id === "tg-file") { const f = e.target.files[0]; e.target.value = ""; tgParse(f); }
 });
-document.addEventListener("input", (e) => { if (e.target.id === "tg-note") TG.note = e.target.value; if (e.target.id === "tg-del") TG.del = e.target.value; });
+document.addEventListener("input", (e) => { if (e.target.id === "tg-note") TG.note = e.target.value; if (e.target.id === "tg-del-date") TG.delDate = e.target.value; if (e.target.id === "tg-del-time") TG.delTime = e.target.value; });
 
 function toolSubs() {
   const subs = []; if (can("pack.scan")) subs.push(["pk", "Packing Transfer STTB"]); if (can("acb.view")) subs.push(["pkacb", "Packing Transfer ACB"]); if (ccAny()) subs.push(["cc", "Cycle Count"]); if (can("memo.order")) subs.push(["mo", "Order dari Memo"], ["moacb", "Order dari Memo ACB"]); if (can("sttb.order")) subs.push(["so", "Order STTB dari Excel"]); if (can("trfo.create")) subs.push(["tg", "TRFO Generator"]);
