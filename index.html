@@ -2512,6 +2512,7 @@ const ibMsg = (t, err) => { IB.msg = t ? [t, err] : null; };
 const ibMsgHtml = () => (IB.msg ? `<div class="pk-msg ${IB.msg[1] ? "err" : "ok"}" style="margin:0 0 12px">${esc(IB.msg[0])}</div>` : "");
 async function ibCall(body) {
   const { data, error } = await sb.functions.invoke("inbound-proses", { body });
+  if (/^send_/.test(body.action)) IB.dcache = null;   // antrean putaway berubah
   if (!error) return data;
   let m = error.message; try { const j = await error.context.json(); if (j && j.error) m = j.error; } catch (_) { /* pesan bawaan */ }
   throw new Error(m);
@@ -2553,8 +2554,10 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .ib-fb.ok { background:#15803d; color:#fff; } .ib-fb.err { background:#b91c1c; color:#fff; }
   .ib-chips { display:flex; gap:12px; flex-wrap:wrap; margin:10px 0 18px; } .ib-chips button { flex:1; min-width:150px; border:1.5px solid var(--line); background:var(--card); color:var(--ink); border-radius:10px; padding:10px 14px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; } .ib-chips button.on { border-color:#15803d; background:#15803d; color:#fff; } .ib-chips small { font-size:12px; font-weight:500; }
   .ib-card[hidden], #ib-d0[hidden] { display:none; } .ib-row { display:flex; gap:12px; margin-bottom:16px; align-items:center; flex-wrap:wrap; } #ib-root .ib-row .ac-in { height:40px; font-size:14px; padding:0 12px; border-radius:10px; min-width:0; } #ib-root .ib-row .q { flex:0 0 76px; text-align:center; } #ib-root .ac-in::placeholder { font-size:13px; }
+  #ib-root .ib-dl { padding:14px 16px; } #ib-root .ib-dl .ib-row { margin:10px 0 6px; } #ib-root .ib-dl .ib-row .ac-in { height:36px; font-size:13px; }
+  .ib-dr { display:flex; gap:12px; align-items:center; padding:7px 0; border-top:1px solid var(--line); font-size:13px; line-height:1.4; } .ib-dr[hidden] { display:none; } .ib-dm { flex:1; min-width:0; } .ib-dm b { overflow-wrap:anywhere; } .ib-dm small { display:block; font-size:11.5px; color:var(--mute); overflow-wrap:anywhere; } .ib-dq { white-space:nowrap; text-align:right; font-variant-numeric:tabular-nums; } #ib-root .ib-dr .pk-btn { height:30px; min-height:30px; padding:0 11px; font-size:12px; }
   .ib-rack { font-size:21px; font-weight:800; line-height:1.3; margin:4px 0 8px; overflow-wrap:anywhere; }
-  @media (max-width:700px) { #ib-root .panel, #ib-root .pk-card { padding:16px; } #ib-root .pk-btn { min-height:38px; } #ib-root .pk-btn.ib-big { height:44px; min-height:44px; } #ib-root .ib-row .ac-in { height:44px; } .ib-card { padding:14px 16px; } .ib-card > .ib-big { width:100%; } #ib-root .kpis { gap:12px; } }
+  @media (max-width:700px) { #ib-root .panel, #ib-root .pk-card { padding:16px; } #ib-root .pk-btn { min-height:38px; } #ib-root .pk-btn.ib-big { height:44px; min-height:44px; } #ib-root .ib-row .ac-in { height:44px; } .ib-card { padding:14px 16px; } .ib-card > .ib-big { width:100%; } #ib-root .kpis { gap:12px; } #ib-root .ib-dl { padding:12px; } .ib-dr { gap:8px; } #ib-root .ib-dr .pk-btn { height:36px; min-height:36px; padding:0 14px; } .ib-dr .pk-btn span { display:none; } }
 </style>`);
 async function renderInbProc() {
   const el = $("view"); if (!S.silent && !$("ib-root")) el.innerHTML = loading();
@@ -2754,19 +2757,28 @@ function ibPlan(items, data, pallet, full = new Set()) {
   }
   return { lines: lines.sort((x, y) => ibWalk(x.bin, y.bin) || ccNatural(x.sku, y.sku)), left };
 }
+// Antrean putaway menurut status asli di Jubelio: PUT yang belum mulai/sedang diproses + BIL yang belum punya putaway.
 async function ibDocs() {
-  const from = new Date(Date.now() - 60 * 86400000).toISOString();
-  const [puts, bills] = await Promise.all([
-    ibData(whQ(sb.from("putaways").select("putaway_id,putaway_no,start_at,location_id,qty_in,qty_put,pct,doing_name")).lt("pct", 100).or(`start_at.is.null,start_at.gte.${from}`).order("putaway_id", { ascending: false }).limit(100)),
-    ibData(whQ(sb.from("inb_bills").select("bill_id,bill_no,po_no,supplier,location_id,bill_at,qty,putaway_no")).gte("bill_at", from).order("bill_at", { ascending: false }).limit(500))]);
-  const by = new Map(bills.filter((b) => b.putaway_no).map((b) => [b.putaway_no, b]));
-  // nomor PUT yang tidak ada di daftar putaway (mis. di-rollback di Jubelio): BIL-nya tetap masuk antrean
-  const nos = [...by.keys()], part = []; for (let i = 0; i < nos.length; i += 100) part.push(nos.slice(i, i + 100));
-  const known = new Set((await Promise.all(part.map((p) => ibData(sb.from("putaways").select("putaway_no").in("putaway_no", p))))).flat().map((p) => p.putaway_no));
-  const lost = (b) => b.putaway_no && !known.has(b.putaway_no);
-  // Jubelio: from_no (qty_in) = sudah ditempatkan, to_no (qty_put) = total
-  return bills.filter((b) => !b.putaway_no || lost(b)).map((b) => ({ no: b.bill_no, bill: b.bill_id, loc: b.location_id, info: [b.po_no, b.supplier, lost(b) && `${b.putaway_no} tidak ada di daftar putaway`].filter(Boolean).join(" · "), at: b.bill_at, total: Number(b.qty), done: 0, who: "" }))
-    .concat(puts.map((p) => { const b = by.get(p.putaway_no); return { no: p.putaway_no, billNo: b && b.bill_no, put: p.putaway_id, loc: p.location_id, info: b ? [b.bill_no, b.po_no, b.supplier].filter(Boolean).join(" · ") : "", at: b ? b.bill_at : p.start_at, total: Number(p.qty_put), done: Number(p.qty_in), who: p.doing_name }; }));
+  const from = new Date(Date.now() - 60 * 86400000).toISOString(), here = (loc) => !S.wh || String(loc) === String(S.wh);
+  const info = (b) => [b.bill_no, b.po_no, b.supplier];
+  IB.dwarn = ""; IB.dold = 0;
+  let q;
+  const c = IB.dcache, busy = $("ib-busy");
+  if (!(c && Date.now() - c.at < 30000) && busy && !S.silent && !IB.busy) busy.innerHTML = '<div class="pk-loading" style="margin:0 0 12px"><span class="pk-spin"></span>Memeriksa status putaway di Jubelio…</div>';
+  try { if (c && Date.now() - c.at < 30000) q = c.q; else { q = await ibCall({ action: "putaway_queue" }); IB.dcache = { at: Date.now(), q }; } }
+  catch (e) {   // Jubelio tidak menjawab: pakai data tersimpan, dengan peringatan
+    IB.dwarn = `Status terbaru dari Jubelio belum dapat diperiksa (${e.message}). Daftar ini memakai data tersimpan, sehingga dokumen yang sudah selesai atau dibatalkan mungkin masih terlihat.`;
+    const [puts, bills] = await Promise.all([
+      ibData(whQ(sb.from("putaways").select("putaway_id,putaway_no,start_at,location_id,qty_in,qty_put,doing_name")).lt("pct", 100).or(`start_at.is.null,start_at.gte.${from}`).order("putaway_id", { ascending: false }).limit(100)),
+      ibData(whQ(sb.from("inb_bills").select("bill_id,bill_no,po_no,supplier,location_id,bill_at,qty,putaway_no")).gte("bill_at", from).order("bill_at", { ascending: false }).limit(500))]);
+    // Jubelio: from_no (qty_in) = sudah ditempatkan, to_no (qty_put) = total
+    q = { bills: bills.filter((b) => !b.putaway_no), puts: puts.map((p) => ({ id: p.putaway_id, no: p.putaway_no, loc: p.location_id, start: p.start_at, done: p.qty_in, total: p.qty_put, who: p.doing_name, bill: bills.find((b) => b.putaway_no === p.putaway_no) || null })) };
+  }
+  const docs = q.bills.map((b) => ({ no: b.bill_no, bill: b.bill_id, loc: b.location_id, info: [...info(b).slice(1), b.back && `${b.back} dibatalkan`].filter(Boolean).join(" · "), at: b.bill_at, total: Number(b.qty), done: 0, who: "" }))
+    .concat(q.puts.map((p) => ({ no: p.no, billNo: p.bill && p.bill.bill_no, put: p.id, loc: p.loc, info: (p.bill ? info(p.bill) : [p.src]).filter(Boolean).join(" · "), at: p.bill ? p.bill.bill_at : p.start, total: Number(p.total), done: Number(p.done), who: p.who })))
+    .filter((d) => here(d.loc));
+  const now = docs.filter((d) => !d.at || Date.parse(d.at) >= Date.parse(from)); IB.dold = docs.length - now.length;
+  return now;
 }
 // pencarian antrean putaway: semua kata harus cocok dengan nomor BIL, PUT, PO, atau vendor
 const ibDocHit = (d) => { const s = `${d.no} ${d.info}`.toLowerCase(); return IB.dq.toLowerCase().split(/\s+/).every((k) => s.includes(k)); };
@@ -2778,10 +2790,11 @@ function ibDocFilter() {
 async function ibPutaway() {
   if (IB.doc) return ibPlanHtml();
   const docs = IB.docs = await ibDocs();
-  const hit = docs.map(ibDocHit), nHit = hit.filter(Boolean).length, body = docs.map((d, i) => `<div class="ib-card" data-ibdoc="${i}" ${hit[i] ? "" : "hidden"}><div class="ib-main"><div class="ib-ttl">${fmtNum(d.total - d.done)} pcs belum ditempatkan</div>${d.info ? `<div>${esc(d.info)}</div>` : ""}<div class="ib-facts"><span>${esc(d.no)}</span><span>${esc(ibWh(d.loc))}</span>${d.at ? `<span>${trDt(d.at)}</span>` : ""}${d.done ? `<span>${fmtNum(d.done)} dari ${fmtNum(d.total)} pcs selesai</span>` : ""}${d.who ? `<span>${esc(d.who)}</span>` : ""}</div></div><button class="pk-btn pri ib-big" data-ib="plan" data-i="${i}">Rekomendasi Rak</button></div>`).join("");
+  const hit = docs.map(ibDocHit), nHit = hit.filter(Boolean).length, sisa = ibSum(docs.map((d) => ({ qty: d.total - d.done })), () => true);
+  const body = docs.map((d, i) => `<div class="ib-dr" data-ibdoc="${i}" ${hit[i] ? "" : "hidden"}><div class="ib-dm"><div><b>${esc(d.no)}</b>${d.done ? ` <span class="badge b-low">${fmtNum(d.done)}/${fmtNum(d.total)} ditempatkan</span>` : ""}</div><small>${[esc(d.info), S.wh ? "" : esc(ibWh(d.loc)), d.at ? trDt(d.at) : "", esc(d.who || "")].filter(Boolean).join(" · ")}</small></div><div class="ib-dq"><b>${fmtNum(d.total - d.done)}</b> pcs</div>${ibBtn("plan", "<span>Rekomendasi </span>Rak", `data-i="${i}" aria-label="Rekomendasi Rak ${esc(d.no)}"`, "pri")}</div>`).join("");
   return `<div class="pagehead"><p class="lede">Rekomendasi rak tujuan berdasarkan kapasitas bin dan lokasi artikel sejenis.</p>${ibWhSel()}</div>
-    <section class="panel" style="margin-bottom:14px"><h3>Antrean Putaway</h3><div class="sub">Dokumen dengan barang yang belum selesai ditempatkan.</div>${docs.length ? `<div class="ib-row" style="margin:12px 0"><input id="ib-dq" type="search" class="ac-in" style="flex:1 1 180px" value="${esc(IB.dq)}" placeholder="Cari nomor BIL, PUT, PO, atau vendor" aria-label="Cari dokumen putaway" autocomplete="off"><span class="sub" id="ib-dn" role="status">${IB.dq.trim() ? `${fmtNum(nHit)} dari ${fmtNum(docs.length)} dokumen` : ""}</span></div><div class="empty" id="ib-d0" ${nHit ? "hidden" : ""}>Dokumen tidak ditemukan. Periksa nomor dan pilihan gudangnya. Dokumen yang telah selesai ditempatkan tidak ditampilkan di sini.</div>` : ""}${body || '<div class="empty">Seluruh barang telah ditempatkan.</div>'}</section>
-    <section class="grid kpis">${kpi(docs.length ? "mid" : "ok", "clock", "Menunggu putaway", fmtNum(docs.length), "dalam antrean", "dokumen")}${kpi("acc", "box", "Belum ditempatkan", fmtNum(docs.reduce((n, d) => n + d.total - d.done, 0)), "total antrean", "pcs")}</section>`;
+    ${IB.dwarn ? `<div class="pk-msg err" style="margin:0 0 12px">${esc(IB.dwarn)}</div>` : ""}
+    <section class="panel ib-dl"><h3>Antrean Putaway</h3><div class="sub">${docs.length ? `<b>${fmtNum(docs.length)}</b> dokumen · <b>${fmtNum(sisa)}</b> pcs belum ditempatkan` : ""}${IB.dold ? `${docs.length ? " · " : ""}${fmtNum(IB.dold)} dokumen lebih dari 60 hari tidak ditampilkan` : ""}</div>${docs.length ? `<div class="ib-row"><input id="ib-dq" type="search" class="ac-in" style="flex:1 1 180px" value="${esc(IB.dq)}" placeholder="Cari nomor BIL, PUT, PO, atau vendor" aria-label="Cari dokumen putaway" autocomplete="off"><span class="sub" id="ib-dn" role="status">${IB.dq.trim() ? `${fmtNum(nHit)} dari ${fmtNum(docs.length)} dokumen` : ""}</span></div><div class="empty" id="ib-d0" ${nHit ? "hidden" : ""}>Dokumen tidak ditemukan. Periksa nomor dan pilihan gudangnya. Dokumen yang telah selesai atau dibatalkan tidak ditampilkan di sini.</div>` : ""}${body || '<div class="empty">Seluruh barang telah ditempatkan.</div>'}</section>`;
 }
 async function ibOpen(d) {
   const olds = await ibData(sb.from("inb_putaway_plans").select("doc_no,lines,created_at,created_by").in("doc_no", [d.no, d.billNo].filter(Boolean)));
