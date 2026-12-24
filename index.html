@@ -4432,7 +4432,25 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ===== Tools > TRFO Generator: Excel (SKU, Qty) -> dibagi ke rak -> satu Transfer Keluar di Jubelio =====
-const TG = { step: "upload", loading: "", err: "", whs: [], src: "", dst: "", note: "", fileName: "", items: [], rows: [], plan: null, rid: "", result: null, hist: null };
+const TG = { step: "upload", loading: "", err: "", whs: [], src: "", dst: "", note: "", fileName: "", items: [], rows: [], plan: null, rid: "", result: null, hist: null, del: null };
+// nilai untuk input datetime-local (waktu komputer)
+const tgLocal = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+// kosong = tidak dihapus; melempar galat bila waktunya tidak masuk akal
+function tgDeleteAt() {
+  if (!TG.del) return null;
+  const at = new Date(TG.del).getTime();
+  if (!(at > Date.now() + 60000)) throw new Error("Jadwal hapus harus lebih dari waktu sekarang.");
+  if (at > Date.now() + 30 * 86400000) throw new Error("Jadwal hapus maksimal 30 hari dari sekarang.");
+  return new Date(at).toISOString();
+}
+document.head.insertAdjacentHTML("beforeend", `<style>
+#tg-root .pk-card{padding:12px 14px;margin-bottom:10px}#tg-root h3{margin:0;font-size:15px}
+#tg-root .pk-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:32px;height:32px;padding:0 12px;font-size:12.5px;line-height:1;margin:0;white-space:nowrap}
+#tg-root .tg-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:8px}#tg-root .tg-bar label.tg-f{display:flex;flex-direction:column;gap:2px;font-size:11px;opacity:.85;min-width:0}
+#tg-root .tg-bar .ac-in,#tg-root .tg-bar .pk-in{height:32px;font-size:13px;margin:0;padding-top:0;padding-bottom:0}#tg-root .tg-note{flex:1 1 180px}
+#tg-root table{font-size:12px}#tg-root th,#tg-root td{padding:4px 8px}#tg-root .pk-msg{margin:8px 0 0;padding:8px 10px}
+@media (max-width:700px){#tg-root .tg-bar label.tg-f{flex:1 1 45%}#tg-root .tg-bar .ac-in{width:100%}}
+</style>`);
 async function tgCall(body) {
   const { data, error } = await sb.functions.invoke("trfo-create", { body });
   if (error) {
@@ -4457,7 +4475,7 @@ async function tgLoad() {
   tgPaint();
 }
 async function tgHist() {
-  const { data } = await sb.from("trfo_orders").select("id,created_at,created_by,source_location_id,destination_location_id,total_qty,status,transfer_no,transfer_id,error,note,lines").order("id", { ascending: false }).limit(20);
+  const { data } = await sb.from("trfo_orders").select("*").order("id", { ascending: false }).limit(20);
   TG.hist = data || [];
 }
 async function tgTemplate() {
@@ -4518,11 +4536,23 @@ async function tgParse(file) {
 }
 async function tgCreate() {
   const p = TG.plan; if (!p || p.problems.length || !p.lines.length || TG.loading) return;
-  if (!confirm(`Buat TRFO di Jubelio?\n\n${tgWhName(TG.src)} → ${tgWhName(TG.dst)}\n${fmtNum(p.total)} pcs, ${fmtNum(p.lines.length)} baris rak`)) return;
-  await tgRun("Membuat TRFO di Jubelio…", async () => {
-    TG.result = await tgCall({ action: "create", source_location_id: Number(TG.src), destination_location_id: Number(TG.dst), items: TG.items, expect: tgSign(p.lines), request_id: TG.rid, note: TG.note, file_name: TG.fileName });
+  let delAt;
+  try { delAt = tgDeleteAt(); } catch (e) { TG.err = e.message; return tgPaint(); }
+  if (!confirm(`Buat TRFO di Jubelio?\n\n${tgWhName(TG.src)} → ${tgWhName(TG.dst)}\n${fmtNum(p.total)} pcs, ${fmtNum(p.lines.length)} baris rak\n\nTRFO LANGSUNG DIJALANKAN (On Transit). Pastikan file sudah benar.${delAt ? "\nBila gagal dijalankan, dihapus otomatis " + pkWhen(delAt) + "." : ""}`)) return;
+  await tgRun("Membuat dan menjalankan TRFO di Jubelio…", async () => {
+    TG.result = await tgCall({ action: "create", source_location_id: Number(TG.src), destination_location_id: Number(TG.dst), items: TG.items, expect: tgSign(p.lines), request_id: TG.rid, note: TG.note, file_name: TG.fileName, delete_at: delAt });
     TG.step = "done";
   });
+  await tgHist(); tgPaint();
+}
+async function tgUnschedule(id) {
+  if (!confirm("Batalkan jadwal hapus TRFO ini?")) return;
+  await tgRun("Membatalkan jadwal…", async () => { await tgCall({ action: "unschedule", id: Number(id) }); await tgHist(); });
+}
+async function tgJalankan(id) {
+  const h = (TG.hist || []).find((x) => String(x.id) === String(id)); if (!h) return;
+  if (!confirm(`Jalankan ${tgNo(h)} (On Transit)?\n\n${tgWhName(h.source_location_id)} → ${tgWhName(h.destination_location_id)}, ${fmtNum(h.total_qty)} pcs`)) return;
+  await tgRun("Menjalankan TRFO di Jubelio…", async () => { await tgCall({ action: "print", id: Number(id) }); });
   await tgHist(); tgPaint();
 }
 const tgNo = (r) => r.transfer_no || (r.transfer_id ? "#" + r.transfer_id : "-");
@@ -4537,51 +4567,56 @@ table{width:100%;border-collapse:collapse;margin-top:10px}th,td{border:1px solid
 const tgTable = (lines) => `<div class="tablewrap scroll"><table><thead><tr><th>Rak</th><th>SKU</th><th>Produk</th><th class="num">Qty</th></tr></thead><tbody>${lines.map((l) => `<tr><td><b>${esc(l.bin)}</b></td><td>${esc(l.sku)}</td><td>${esc(l.name)}</td><td class="num">${fmtNum(l.qty)}</td></tr>`).join("")}</tbody></table></div>`;
 function tgHistHtml() {
   if (!TG.hist || !TG.hist.length) return "";
-  const st = { created: '<span class="pk-tag ok">Dibuat</span>', failed: '<span class="pk-tag wip">Gagal</span>', unknown: '<span class="pk-tag wip">Cek di Jubelio</span>', processing: '<span class="pk-tag wip">Diproses</span>' };
-  return `<div class="pk-card"><h3>Riwayat TRFO</h3><div class="tablewrap scroll"><table><thead><tr><th>Waktu</th><th>No. TRFO</th><th>Asal → Tujuan</th><th class="num">Pcs</th><th>Status</th><th>Oleh</th><th></th></tr></thead><tbody>${TG.hist.map((h) => `<tr><td>${esc(pkWhen(h.created_at))}</td><td><b>${esc(tgNo(h))}</b></td><td>${esc(tgWhName(h.source_location_id))} → ${esc(tgWhName(h.destination_location_id))}</td><td class="num">${fmtNum(h.total_qty)}</td><td>${st[h.status] || esc(h.status)}${h.error ? `<div class="sub" title="${esc(h.error)}">${esc(h.error.slice(0, 80))}</div>` : ""}</td><td>${esc(uName(h.created_by))}</td><td>${h.status === "created" && !isMob() ? `<button class="pk-btn" data-tg="pick" data-id="${h.id}">🖨 Daftar ambil</button>` : ""}</td></tr>`).join("")}</tbody></table></div></div>`;
+  const st = { created: '<span class="pk-tag ok">Dibuat</span>', failed: '<span class="pk-tag wip">Gagal</span>', unknown: '<span class="pk-tag wip">Cek di Jubelio</span>', processing: '<span class="pk-tag wip">Diproses</span>', deleted: '<span class="pk-tag">Dihapus</span>' };
+  return `<div class="pk-card"><h3>Riwayat TRFO</h3><div class="tablewrap scroll"><table><thead><tr><th>Waktu</th><th>No. TRFO</th><th>Asal → Tujuan</th><th class="num">Pcs</th><th>Status</th><th>Hapus otomatis</th><th>Oleh</th><th></th></tr></thead><tbody>${TG.hist.map((h) => `<tr><td>${esc(pkWhen(h.created_at))}</td><td><b>${esc(tgNo(h))}</b></td><td>${esc(tgWhName(h.source_location_id))} → ${esc(tgWhName(h.destination_location_id))}</td><td class="num">${fmtNum(h.total_qty)}</td><td>${h.status === "created" && h.printed_at ? '<span class="pk-tag ok">On Transit</span>' : st[h.status] || esc(h.status)}${h.status === "created" && h.print_error ? `<div class="sub" title="${esc(h.print_error)}">Belum jalan: ${esc(h.print_error.slice(0, 60))}</div>` : ""}${h.error ? `<div class="sub" title="${esc(h.error)}">${esc(h.error.slice(0, 80))}</div>` : ""}</td><td>${h.status === "created" && h.delete_at ? `${esc(pkWhen(h.delete_at))} <button class="pk-btn" data-tg="unsched" data-id="${h.id}">Batalkan</button>` : h.delete_note ? `<span class="sub" title="${esc(h.delete_note)}">${esc(h.delete_note.slice(0, 50))}</span>` : "-"}</td><td>${esc(uName(h.created_by))}</td><td>${h.status === "created" && !h.printed_at ? `<button class="pk-btn" data-tg="run" data-id="${h.id}" ${TG.loading ? "disabled" : ""}>▶ Jalankan</button> ` : ""}${h.status === "created" && !isMob() ? `<button class="pk-btn" data-tg="pick" data-id="${h.id}">🖨 Daftar ambil</button>` : ""}</td></tr>`).join("")}</tbody></table></div></div>`;
 }
 function tgPaint() {
   const root = document.getElementById("tg-root"); if (!root) return;
   const opt = (list, val) => `<option value="">Pilih gudang</option>` + list.map((w) => `<option value="${w.location_id}" ${String(w.location_id) === val ? "selected" : ""}>${esc(w.name)}</option>`).join("");
   const err = TG.err ? `<div class="pk-msg err">${esc(TG.err)}</div>` : "";
   const load = TG.loading ? `<div class="pk-loading"><span class="pk-spin"></span> ${esc(TG.loading)}</div>` : "";
+  if (TG.del === null) TG.del = tgLocal(Date.now() + 24 * 3600000);   // awal: besok jam yang sama
+  const delInput = `<label class="tg-f">Hapus bila gagal jalan<input id="tg-del" type="datetime-local" class="ac-in" value="${esc(TG.del)}" min="${tgLocal(Date.now())}" title="Hanya berlaku bila TRFO gagal dijalankan. Kosongkan bila tidak perlu dihapus."></label>`;
   let body;
   if (TG.step === "done" && TG.result) {
-    body = `<div class="pk-msg ok">TRFO dibuat</div><div class="pk-big" style="margin:8px 0">${esc(tgNo(TG.result))}</div>
-      <div class="sub">${esc(tgWhName(TG.src))} → ${esc(tgWhName(TG.dst))}. TRFO belum ditandai cetak di Jubelio.</div>${tgTable(TG.result.lines)}
+    body = `${TG.result.printed ? '<div class="pk-msg ok">TRFO dibuat dan dijalankan (On Transit)</div>' : `<div class="pk-msg err">TRFO dibuat, tetapi BELUM dijalankan: ${esc(TG.result.print_error || "")}<br>Jangan buat ulang. Tekan Jalankan di riwayat.</div>`}<div class="pk-big" style="margin:8px 0">${esc(tgNo(TG.result))}</div>
+      <div class="sub">${esc(tgWhName(TG.src))} → ${esc(tgWhName(TG.dst))}${TG.result.delete_at ? `. Dihapus otomatis ${esc(pkWhen(TG.result.delete_at))} bila tetap belum dijalankan.` : ""}</div>${tgTable(TG.result.lines)}
       <div class="pk-row">${isMob() ? "" : `<button class="pk-btn pri" data-tg="pickres">🖨 Cetak daftar ambil</button>`}<button class="pk-btn" data-tg="reset">TRFO baru</button></div>`;
   } else if (TG.step === "review" && TG.plan) {
     const p = TG.plan;
-    body = `<div class="sub">${esc(TG.fileName)} · ${esc(tgWhName(TG.src))} → ${esc(tgWhName(TG.dst))} · ${fmtNum(p.total)} pcs, ${fmtNum(p.lines.length)} baris rak</div>
+    body = `<div class="tg-bar" style="margin-bottom:6px">${delInput}</div><div class="sub">${esc(TG.fileName)} · ${esc(tgWhName(TG.src))} → ${esc(tgWhName(TG.dst))} · ${fmtNum(p.total)} pcs, ${fmtNum(p.lines.length)} baris rak</div>
       ${p.problems.length ? `<div class="pk-msg err" style="margin-top:8px"><b>TRFO belum bisa dibuat. Perbaiki file lalu upload lagi:</b><br>${p.problems.map((x) => `${esc(x.sku)}: ${esc(x.reason)} (minta ${fmtNum(x.need)}, tersedia ${fmtNum(x.available)})`).join("<br>")}</div>` : ""}
       ${err}${load}${p.lines.length ? tgTable(p.lines) : ""}
-      <div class="pk-row">${p.problems.length ? `<button class="pk-btn pri" data-tg="fail">⬇ Unduh alasan (Excel)</button>` : ""}<button class="pk-btn" data-tg="reset">← Ganti file</button><button class="pk-btn" data-tg="again" ${TG.loading ? "disabled" : ""}>Cek ulang stok</button><button class="pk-btn pri" data-tg="create" ${p.problems.length || !p.lines.length || TG.loading ? "disabled" : ""}>Confirm: buat TRFO</button></div>`;
+      <div class="pk-row">${p.problems.length ? `<button class="pk-btn pri" data-tg="fail">⬇ Unduh alasan (Excel)</button>` : ""}<button class="pk-btn" data-tg="reset">← Ganti file</button><button class="pk-btn" data-tg="again" ${TG.loading ? "disabled" : ""}>Cek ulang stok</button><button class="pk-btn pri" data-tg="create" ${p.problems.length || !p.lines.length || TG.loading ? "disabled" : ""}>Confirm: buat &amp; jalankan</button></div>`;
   } else {
     const srcs = TG.whs.filter((w) => whOk(w.location_id));
-    body = `<div class="pk-row" style="gap:10px;margin:10px 0;flex-wrap:wrap"><label class="sub">Gudang asal<br><select id="tg-src" class="ac-in">${opt(srcs, TG.src)}</select></label><label class="sub">Gudang tujuan<br><select id="tg-dst" class="ac-in">${opt(TG.whs, TG.dst)}</select></label></div>
-      <input id="tg-note" class="pk-in" style="width:100%" maxlength="500" placeholder="Catatan TRFO (opsional)" value="${esc(TG.note)}">
-      ${err}${load}<div class="pk-row" style="margin-top:10px"><label class="pk-btn pri">Upload Excel<input id="tg-file" type="file" accept=".xlsx,.xls,.xlsm,.csv" hidden></label>${tgHasFail() ? `<button class="pk-btn" data-tg="fail">⬇ Unduh alasan (Excel)</button>` : ""}</div>`;
+    body = `<div class="tg-bar"><label class="tg-f">Gudang asal<select id="tg-src" class="ac-in">${opt(srcs, TG.src)}</select></label><label class="tg-f">Gudang tujuan<select id="tg-dst" class="ac-in">${opt(TG.whs, TG.dst)}</select></label>
+      ${delInput}
+      <label class="tg-f tg-note">Catatan<input id="tg-note" class="pk-in" maxlength="500" placeholder="Opsional" value="${esc(TG.note)}"></label>
+      <label class="pk-btn pri">Upload Excel<input id="tg-file" type="file" accept=".xlsx,.xls,.xlsm,.csv" hidden></label>${tgHasFail() ? `<button class="pk-btn" data-tg="fail">⬇ Unduh alasan (Excel)</button>` : ""}</div>${err}${load}`;
   }
-  root.innerHTML = `<div class="pk-card"><div class="pk-row" style="justify-content:space-between"><h3 style="margin:0">TRFO Generator</h3><button class="pk-btn" data-tg="tpl">⬇ Unduh template</button></div>
-    <div class="sub">Isi Excel dengan SKU dan Qty. Rak dipilih otomatis (sesedikit mungkin), stoknya dicek langsung ke Jubelio.</div>${TG.step === "done" ? err : ""}${body}</div>${tgHistHtml()}`;
+  root.innerHTML = `<div class="pk-card"><div class="pk-row" style="justify-content:space-between;align-items:center"><h3 title="Isi Excel dengan SKU dan Qty. Rak dipilih otomatis, stoknya dicek ke Jubelio.">TRFO Generator</h3><button class="pk-btn" data-tg="tpl">⬇ Template</button></div>${TG.step === "done" ? err : ""}${body}</div>${tgHistHtml()}`;
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-tg]"); if (!b) return;
   const a = b.dataset.tg;
   if (a === "tpl") return tgTemplate().catch((x) => { TG.err = x.message; tgPaint(); });
   if (a === "fail") return tgCheckXlsx().catch((x) => { TG.err = x.message; tgPaint(); });
-  if (a === "reset") { TG.step = "upload"; TG.plan = null; TG.result = null; TG.items = []; TG.rows = []; TG.err = ""; return tgPaint(); }
+  if (a === "reset") { TG.step = "upload"; TG.plan = null; TG.result = null; TG.items = []; TG.rows = []; TG.err = ""; TG.del = null; return tgPaint(); }
   if (a === "again") return tgRun("Mengecek stok rak…", tgPreview);
   if (a === "create") return tgCreate();
+  if (a === "run") return tgJalankan(b.dataset.id);
+  if (a === "unsched") return tgUnschedule(b.dataset.id);
   if (a === "pickres") return printHtml(tgPickHtml(tgNo(TG.result), tgWhName(TG.src), tgWhName(TG.dst), TG.result.lines));
   if (a === "pick") { const h = (TG.hist || []).find((x) => String(x.id) === b.dataset.id); if (h) printHtml(tgPickHtml(tgNo(h), tgWhName(h.source_location_id), tgWhName(h.destination_location_id), h.lines)); }
 });
 document.addEventListener("change", (e) => {
   if (e.target.id === "tg-src") { TG.src = e.target.value; TG.err = ""; }
   if (e.target.id === "tg-dst") { TG.dst = e.target.value; TG.err = ""; }
+  if (e.target.id === "tg-del") { TG.del = e.target.value; TG.err = ""; }
   if (e.target.id === "tg-file") { const f = e.target.files[0]; e.target.value = ""; tgParse(f); }
 });
-document.addEventListener("input", (e) => { if (e.target.id === "tg-note") TG.note = e.target.value; });
+document.addEventListener("input", (e) => { if (e.target.id === "tg-note") TG.note = e.target.value; if (e.target.id === "tg-del") TG.del = e.target.value; });
 
 function toolSubs() {
   const subs = []; if (can("pack.scan")) subs.push(["pk", "Packing Transfer STTB"]); if (can("acb.view")) subs.push(["pkacb", "Packing Transfer ACB"]); if (ccAny()) subs.push(["cc", "Cycle Count"]); if (can("memo.order")) subs.push(["mo", "Order dari Memo"], ["moacb", "Order dari Memo ACB"]); if (can("sttb.order")) subs.push(["so", "Order STTB dari Excel"]); if (can("trfo.create")) subs.push(["tg", "TRFO Generator"]);
