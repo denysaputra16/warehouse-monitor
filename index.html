@@ -4538,7 +4538,7 @@ async function tgCreate() {
   const p = TG.plan; if (!p || p.problems.length || !p.lines.length || TG.loading) return;
   let delAt;
   try { delAt = tgDeleteAt(); } catch (e) { TG.err = e.message; return tgPaint(); }
-  if (!confirm(`Buat TRFO di Jubelio?\n\n${tgWhName(TG.src)} → ${tgWhName(TG.dst)}\n${fmtNum(p.total)} pcs, ${fmtNum(p.lines.length)} baris rak\n\nTRFO LANGSUNG DIJALANKAN (On Transit). Pastikan file sudah benar.${delAt ? "\nBila gagal dijalankan, dihapus otomatis " + pkWhen(delAt) + "." : ""}`)) return;
+  if (!confirm(`Buat TRFO di Jubelio?\n\n${tgWhName(TG.src)} → ${tgWhName(TG.dst)}\n${fmtNum(p.total)} pcs, ${fmtNum(p.lines.length)} baris rak\n\nTRFO LANGSUNG DIJALANKAN (On Transit). Pastikan file sudah benar.${delAt ? "\n\nTRFO AKAN DIHAPUS OTOMATIS " + pkWhen(delAt) + " bila belum diterima gudang tujuan. Stok kembali ke rak asal." : "\nHapus otomatis: tidak."}`)) return;
   await tgRun("Membuat dan menjalankan TRFO di Jubelio…", async () => {
     TG.result = await tgCall({ action: "create", source_location_id: Number(TG.src), destination_location_id: Number(TG.dst), items: TG.items, expect: tgSign(p.lines), request_id: TG.rid, note: TG.note, file_name: TG.fileName, delete_at: delAt });
     TG.step = "done";
@@ -4575,12 +4575,12 @@ function tgPaint() {
   const opt = (list, val) => `<option value="">Pilih gudang</option>` + list.map((w) => `<option value="${w.location_id}" ${String(w.location_id) === val ? "selected" : ""}>${esc(w.name)}</option>`).join("");
   const err = TG.err ? `<div class="pk-msg err">${esc(TG.err)}</div>` : "";
   const load = TG.loading ? `<div class="pk-loading"><span class="pk-spin"></span> ${esc(TG.loading)}</div>` : "";
-  if (TG.del === null) TG.del = tgLocal(Date.now() + 24 * 3600000);   // awal: besok jam yang sama
-  const delInput = `<label class="tg-f">Hapus bila gagal jalan<input id="tg-del" type="datetime-local" class="ac-in" value="${esc(TG.del)}" min="${tgLocal(Date.now())}" title="Hanya berlaku bila TRFO gagal dijalankan. Kosongkan bila tidak perlu dihapus."></label>`;
+  if (TG.del === null) TG.del = "";   // awal kosong: hapus hanya bila waktunya diisi sendiri
+  const delInput = `<label class="tg-f">Hapus otomatis pada<input id="tg-del" type="datetime-local" class="ac-in" value="${esc(TG.del)}" min="${tgLocal(Date.now())}" title="TRFO dihapus pada waktu ini bila belum diterima gudang tujuan; stok kembali ke rak asal. Kosongkan bila tidak perlu."></label>`;
   let body;
   if (TG.step === "done" && TG.result) {
     body = `${TG.result.printed ? '<div class="pk-msg ok">TRFO dibuat dan dijalankan (On Transit)</div>' : `<div class="pk-msg err">TRFO dibuat, tetapi BELUM dijalankan: ${esc(TG.result.print_error || "")}<br>Jangan buat ulang. Tekan Jalankan di riwayat.</div>`}<div class="pk-big" style="margin:8px 0">${esc(tgNo(TG.result))}</div>
-      <div class="sub">${esc(tgWhName(TG.src))} → ${esc(tgWhName(TG.dst))}${TG.result.delete_at ? `. Dihapus otomatis ${esc(pkWhen(TG.result.delete_at))} bila tetap belum dijalankan.` : ""}</div>${tgTable(TG.result.lines)}
+      <div class="sub">${esc(tgWhName(TG.src))} → ${esc(tgWhName(TG.dst))}${TG.result.delete_at ? `. Dihapus otomatis ${esc(pkWhen(TG.result.delete_at))} bila belum diterima gudang tujuan.` : ""}</div>${tgTable(TG.result.lines)}
       <div class="pk-row">${isMob() ? "" : `<button class="pk-btn pri" data-tg="pickres">🖨 Cetak daftar ambil</button>`}<button class="pk-btn" data-tg="reset">TRFO baru</button></div>`;
   } else if (TG.step === "review" && TG.plan) {
     const p = TG.plan;
