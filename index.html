@@ -3802,7 +3802,7 @@ function pkRecentHtml() {
   if (PKH.err) return `<div class="pk-msg err">Gagal memuat riwayat: ${esc(PKH.err)}</div>`;
   if (!PK.recent.length) return `<div class="sub">${PKH.q || PKH.st ? `Tidak ada ${PK.kind} yang cocok.` : "Belum ada sesi packing."}</div>`;
   const canPrint = can("pack.print") && !isMob();
-  return `<div class="pk-rrow" style="justify-content:flex-end"><button class="pk-btn pk-xls" data-pk="exportall" title="Export semua ${PK.kind} di halaman ini">⬇ Export halaman ini (Excel)</button></div>` + PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span>${pkBoxBadge(r)}${pkInvBadge(r)}<small>${esc(pkWhen(r.confirmed_at || r.created_at))} · ${esc(r.created_by ? uName(r.created_by) : "")}</small></button>${r.status === "confirmed" && canPrint ? `<button class="pk-btn pk-prt" data-pk="printrow" data-no="${esc(r.order_no)}" title="Cetak surat jalan">🖨 Cetak</button>` : ""}${r.status === "confirmed" && can("pack.print") ? `<button class="pk-btn" data-pk="pdfrow" data-no="${esc(r.order_no)}" title="Unduh PDF surat jalan">⬇ PDF</button>` : ""}<button class="pk-btn pk-xls" data-pk="export" data-id="${r.id}" title="Export hasil scan (Excel)">⬇ Excel</button>${r.status !== "confirmed" && can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("") + pkPagerHtml();
+  return `<div class="pk-rrow" style="justify-content:flex-end"><button class="pk-btn pk-xls" data-pk="exportall" title="Export semua ${PK.kind} di halaman ini">⬇ Export halaman ini (Excel)</button></div>` + PK.recent.map((r) => `<div class="pk-rrow"><button class="pk-recent" data-pk="open" data-no="${esc(r.order_no)}"><b>${esc(r.order_no)}</b><span class="pk-tag ${r.status === "confirmed" ? "ok" : "wip"}">${r.status === "confirmed" ? "Selesai" : "Sedang packing"}</span>${pkBoxBadge(r)}${pkInvBadge(r)}<small>${esc(pkWhen(r.confirmed_at || r.created_at))} · ${esc(r.created_by ? uName(r.created_by) : "")}</small></button>${r.status === "confirmed" && canPrint ? `<button class="pk-btn pk-prt" data-pk="printrow" data-no="${esc(r.order_no)}" title="Cetak surat jalan">🖨 Cetak</button><button class="pk-btn" data-pk="labelrow" data-no="${esc(r.order_no)}" title="Cetak shipping label per box">🏷 Label</button>` : ""}${r.status === "confirmed" && can("pack.print") ? `<button class="pk-btn" data-pk="pdfrow" data-no="${esc(r.order_no)}" title="Unduh PDF surat jalan">⬇ PDF</button>` : ""}<button class="pk-btn pk-xls" data-pk="export" data-id="${r.id}" title="Export hasil scan (Excel)">⬇ Excel</button>${r.status !== "confirmed" && can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${r.id}" data-no="${esc(r.order_no)}">Batalkan</button>` : ""}</div>`).join("") + pkPagerHtml();
 }
 function pkPaint() {
   const root = document.getElementById("pk-root"); if (!root) return;
@@ -3828,7 +3828,7 @@ function pkPaint() {
   <div class="pk-card"><h3>Daftar produk ${PK.kind}</h3><div id="pk-items">${pkItemsHtml(c)}</div></div>
   <div class="pk-card"><h3>Isi box</h3><div id="pk-boxes">${pkBoxesHtml(c)}</div></div>
   ${!open && PK.short.length ? `<div class="pk-card pk-warn"><h3>&#9888; Stok kosong tercatat</h3><div class="sub">Produk ini tidak ikut dikirim dan tersimpan permanen di sistem dan tetap bisa dilihat di halaman ini.</div><div class="tablewrap scroll" style="margin-top:8px"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Kurang</th></tr></thead><tbody>${PK.short.map((s) => { const it = PK.items.find((i) => i.key === String(s.sku).toUpperCase()); return `<tr><td>${esc(s.sku)}</td><td>${esc(it?.name || "")}</td><td class="num"><b class="pk-badge-bad">${fmtNum(s.qty_short)}</b></td></tr>`; }).join("")}</tbody></table></div></div>` : ""}
-  <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button><button class="pk-btn pk-xls" data-pk="exportcur">⬇ Export (Excel)</button>${can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${PK.sess.id}" data-no="${esc(PK.no)}">Batalkan packing</button>` : ""}` : `${can("pack.print") ? `<button class="pk-btn pri pk-printbtn" data-pk="print">🖨 Cetak surat jalan</button><button class="pk-btn" data-pk="pdf">⬇ PDF surat jalan</button>` : ""}<button class="pk-btn pk-xls" data-pk="exportcur">⬇ Export hasil scan (Excel)</button><button class="pk-btn" data-pk="reopen">Buka kembali packing</button>${can("pack.print") ? `<div class="sub pk-webnote">Packing selesai. Cetak surat jalan dari versi web (komputer), atau unduh PDF surat jalan.</div>` : ""}`}</div>
+  <div class="pk-card pk-actions">${open ? `<button id="pk-confirm" class="pk-btn ok" data-pk="confirm" ${c.totScan ? "" : "disabled"}>Selesai packing &amp; konfirmasi</button><button class="pk-btn pk-xls" data-pk="exportcur">⬇ Export (Excel)</button>${can("pack.cancel") ? `<button class="pk-btn pk-cancel" data-pk="cancel" data-id="${PK.sess.id}" data-no="${esc(PK.no)}">Batalkan packing</button>` : ""}` : `${can("pack.print") ? `<button class="pk-btn pri pk-printbtn" data-pk="print">🖨 Cetak surat jalan</button><button class="pk-btn" data-pk="pdf">⬇ PDF surat jalan</button><button class="pk-btn" data-pk="label">🏷 Cetak shipping label</button>` : ""}<button class="pk-btn pk-xls" data-pk="exportcur">⬇ Export hasil scan (Excel)</button><button class="pk-btn" data-pk="reopen">Buka kembali packing</button>${can("pack.print") ? `<div class="sub pk-webnote">Packing selesai. Cetak surat jalan dari versi web (komputer), atau unduh PDF surat jalan.</div>` : ""}`}</div>
   ${PK.confirming ? pkConfirmModal(c) : ""}`;
   pkRefresh();
   if (open) { const s = document.getElementById("pk-scan"); if (s && !PK.confirming) s.focus(); }
@@ -3891,22 +3891,47 @@ function acbPaint(root) {
     ${isMob() ? `<div class="sub">Cetak label dari versi web (komputer).</div>` : ""}<div id="acb-msg"></div><div id="acb-list"></div></div>`;
   acbList();
 }
-// satu halaman A5 landscape (210 x 148 mm) per box
+// satu halaman per box; dipakai ACB dan STTB. Kertas masuk printer tegak (148 x 210 mm, seperti label Jubelio),
+// isinya diputar 90 derajat supaya hasil cetaknya terbaca landscape.
 function acbLabelHtml(x, n) {
-  const page = (i) => `<section><div class="f"><div class="h">SHIPPING LABEL ACB</div><div class="no"><small>No. ACB</small><b>${esc(x.no)}</b></div><div class="body"><div class="l"><div class="to"><small>Penerima :</small><b>${esc(x.to)}</b><p>${esc(x.addr)}</p></div><div class="from"><small>Gudang asal :</small><b>${esc(x.from)}</b></div></div><div class="r"><div class="bx">BOX</div><div class="i">${i}</div><div class="of">of ${n}</div></div></div></div></section>`;
+  const kind = x.kind || "ACB";
+  const page = (i) => `<section><div class="f"><div class="h">SHIPPING LABEL ${kind}</div><div class="no"><small>No. ${kind}</small><b>${esc(x.no)}</b></div><div class="body"><div class="l"><div class="to"><small>Penerima :</small><b>${esc(x.to)}</b><p>${esc(x.addr)}</p></div><div class="from"><small>Gudang asal :</small><b>${esc(x.from)}</b></div></div><div class="r"><div class="bx">BOX</div><div class="i">${i}</div><div class="of">of ${n}</div>${x.boxNos && x.boxNos[i - 1] !== i ? `<div class="sj">Box #${x.boxNos[i - 1]} di surat jalan</div>` : ""}</div></div></div></section>`;
+  // semua ukuran dihitung dari --u = 1% sisi panjang label, jadi tetap penuh bila kertas yang dipilih sedikit berbeda
   return `<!doctype html><html><head><meta charset="utf-8"><title>Label ${esc(x.no)}</title><style>
-@page{size:210mm 148mm;margin:0}*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff}
-section{width:210mm;height:147mm;padding:4mm;overflow:hidden;page-break-after:always}section:last-child{page-break-after:auto}
-.f{height:100%;border:.7mm solid #000;display:flex;flex-direction:column}
-.h{text-align:center;font-size:18pt;font-weight:700;padding:3mm;border-bottom:.5mm solid #000}
-small{display:block;font-size:12pt;font-weight:700;margin-bottom:1.5mm}
-.no{padding:3mm 5mm;border-bottom:.5mm solid #000}.no b{font-size:22pt;overflow-wrap:anywhere}
-.body{flex:1;display:flex;min-height:0}.l{flex:1;display:flex;flex-direction:column;min-width:0}
-.to{flex:1;padding:4mm 5mm;overflow:hidden}.to b{display:block;font-size:30pt;line-height:1.1;overflow-wrap:anywhere}.to p{font-size:15pt;line-height:1.35;margin-top:3mm}
-.from{padding:3mm 5mm;border-top:.5mm solid #000}.from b{font-size:15pt}
-.r{width:66mm;border-left:.5mm solid #000;display:flex;flex-direction:column;align-items:center;justify-content:center}
-.bx{font-size:30pt;font-weight:700}.i{font-size:130pt;font-weight:700;line-height:1.05}.of{font-size:52pt;font-weight:700}
-</style></head><body>${Array.from({ length: n }, (_, i) => page(i + 1)).join("")}</body></html>`;
+@page{size:148mm 210mm;margin:0}*{box-sizing:border-box;margin:0;padding:0}:root{--u:min(1vh,1.41vw)}
+body{font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff}
+section{position:relative;width:100vw;height:99.5vh;overflow:hidden;page-break-after:always}section:last-child{page-break-after:auto}
+.f{position:absolute;left:50%;top:50%;width:calc(var(--u)*97);height:calc(var(--u)*67.6);transform:translate(-50%,-50%) rotate(90deg);border:calc(var(--u)*.45) solid #000;display:flex;flex-direction:column}
+.h{text-align:center;font-size:calc(var(--u)*3.6);font-weight:700;padding:calc(var(--u)*1.2);border-bottom:calc(var(--u)*.3) solid #000}
+small{display:block;font-size:calc(var(--u)*2.5);font-weight:700;margin-bottom:calc(var(--u)*.6)}
+.no{padding:calc(var(--u)*1.2) calc(var(--u)*2);border-bottom:calc(var(--u)*.3) solid #000}.no b{display:block;font-size:calc(var(--u)*4.8);line-height:1.15;overflow-wrap:anywhere}
+.body{flex:1;display:flex;min-height:0}.l{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.to{--k:1;flex:1;min-height:0;padding:calc(var(--u)*1.8) calc(var(--u)*2);display:flex;flex-direction:column;overflow:hidden}.to small{flex:none}
+.to b{display:block;font-size:calc(var(--u)*7.5*var(--k));line-height:1.1;overflow-wrap:anywhere}.to p{font-size:calc(var(--u)*4*var(--k));line-height:1.3;margin-top:calc(var(--u)*1.2)}
+.from{padding:calc(var(--u)*1.4) calc(var(--u)*2);border-top:calc(var(--u)*.3) solid #000}.from b{display:block;font-size:calc(var(--u)*2.8);line-height:1.2}
+.r{width:33%;border-left:calc(var(--u)*.3) solid #000;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;font-weight:700}
+.bx{font-size:calc(var(--u)*7)}.i{font-size:calc(var(--u)*26);margin:calc(var(--u)*1) 0}.of{font-size:calc(var(--u)*10)}.sj{font-size:calc(var(--u)*2.2);font-weight:400;margin-top:calc(var(--u)*1.5)}
+</style></head><body>${Array.from({ length: n }, (_, i) => page(i + 1)).join("")}<script>
+(function () {
+  // kecilkan teks penerima sampai muat penuh (nama / alamat panjang tidak boleh terpotong)
+  function fit() { [].forEach.call(document.querySelectorAll(".to"), function (e) { var k = 1; e.style.setProperty("--k", k); while (e.scrollHeight > e.clientHeight + 1 && k > 0.4) { k -= 0.04; e.style.setProperty("--k", k); } }); }
+  fit(); window.addEventListener("resize", fit); window.addEventListener("beforeprint", fit);
+})();
+<\/script></body></html>`;
+}
+
+function printHtml(html) {
+  let f = document.getElementById("pk-frame"); if (f) f.remove();
+  f = document.createElement("iframe"); f.id = "pk-frame"; f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+  document.body.appendChild(f); f.srcdoc = html;
+  f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (_) { const w = window.open(); if (w) { w.document.write(html); w.document.close(); w.print(); } } };
+}
+// shipping label STTB: box sesuai hasil scan, penerima = store tujuan. Tidak mengubah data packing.
+function pkLabel() {
+  if (isMob() || !can("pack.print") || !PK.sess || PK.sess.status !== "confirmed") return;
+  const c = pkCalc(), rt = pkRoute();
+  if (!c.boxes.length) return alert("Belum ada box berisi produk di " + PK.no + ".");
+  printHtml(acbLabelHtml({ kind: PK.kind, no: PK.no, to: rt.to, addr: rt.addr, from: rt.from, boxNos: c.boxes.map((b) => b.no) }, c.boxes.length));
 }
 async function acbPrint(no) {
   if (ACB.busy || isMob() || !can("pack.print")) return;
@@ -3929,10 +3954,7 @@ async function acbPrint(no) {
     if (upd.error) throw new Error(upd.error.message);
     r.ses = upd.data; r.to = acbTo(h); r.from = h.location_name || r.from; delete ACB.n[no];
     const html = acbLabelHtml({ no, to: r.to, addr: h.shipping_address || "", from: r.from }, n);
-    let f = document.getElementById("pk-frame"); if (f) f.remove();
-    f = document.createElement("iframe"); f.id = "pk-frame"; f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
-    document.body.appendChild(f); f.srcdoc = html;
-    f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (_) { const w = window.open(); if (w) { w.document.write(html); w.document.close(); w.print(); } } };
+    printHtml(html);
     ACB.msg = { t: "ok", text: `${no}: ${n} label disiapkan. Cetak ulang ada di tab "Sudah dicetak".` };
   } catch (e) { ACB.msg = { t: "err", text: `${no}: ${String(e.message || e)}` }; }
   ACB.busy = ""; acbList();
@@ -4381,6 +4403,8 @@ document.addEventListener("click", (e) => {
   if (a === "reopen") return pkReopen();
   if (a === "cancel") return pkCancel(Number(b.dataset.id), b.dataset.no);
   if (a === "print") return pkPrint();
+  if (a === "label") return pkLabel();
+  if (a === "labelrow") { return (async () => { await pkLoad(b.dataset.no, false); if (PK.sess && PK.sess.status === "confirmed") pkLabel(); })(); }
   if (a === "export") return pkExport(b.dataset.id, b);
   if (a === "hpage") { PKH.page = Math.max(0, PKH.page + Number(b.dataset.d)); return pkRecent(); }
   if (a === "printrow") { return (async () => { await pkLoad(b.dataset.no, false); if (PK.sess && PK.sess.status === "confirmed") pkPrint(); })(); }
