@@ -2061,7 +2061,7 @@ function trListHtml() {
   const body = rows.slice((TR.pg - 1) * size, TR.pg * size).map((r) => {
     const late = full && r.sla.k === "over" && !r.sla.done;
     const pk = r.p ? `${r.p.status === "confirmed" ? "Dikonfirmasi" : "Scan"} oleh ${esc(uName(r.p.confirmed_by || r.p.created_by))}` : "–";
-    const act = can("pack.scan") && r.st !== "shipped" ? `<button class="pk-btn" style="padding:4px 10px;font-size:12px;white-space:nowrap" data-tr-open="${esc(r.order_no)}">Buka packing</button>` : "";
+    const act = can(String(r.order_no).startsWith("ACB-") ? "acb.view" : "pack.scan") && r.st !== "shipped" ? `<button class="pk-btn" style="padding:4px 10px;font-size:12px;white-space:nowrap" data-tr-open="${esc(r.order_no)}">Buka packing</button>` : "";
     return `<tr${late ? ' style="background:#dc262612"' : ""}><td><b>${esc(r.order_no)}</b>${full && r.prio ? `<div class="sub" title="Urutan prioritas pengerjaan">prioritas #${r.prio}</div>` : ""}</td>
       <td><span class="pk-tag ${TR_TAG[r.st]}" style="margin-left:0">${TR_LBL[r.st]}</span><div class="sub">${esc(r.jubelio_status || "")}</div></td>${full ? `<td>${trSlaHtml(r.sla)}</td>` : ""}
       <td>${esc(r.store || r.code)}${r.store ? "" : `<div class="sub">kode store</div>`}</td><td>${esc(r.warehouse_name || "")}</td><td class="num">${fmtNum(r.qty)}</td>
@@ -3876,7 +3876,7 @@ function acbListHtml() {
   if (ACB.err) return `<div class="pk-msg err">Gagal memuat daftar ACB: ${esc(ACB.err)}</div>`;
   const q = ACB.q.toUpperCase(), rows = ACB.rows.filter((r) => acbDone(r) === (ACB.tab === "done") && (!q || r.order_no.toUpperCase().includes(q)));
   if (!rows.length) return `<div class="sub">${q ? "Tidak ada ACB yang cocok di tab ini." : ACB.tab === "done" ? "Belum ada ACB yang dicetak." : "Tidak ada ACB yang menunggu cetak label."}</div>`;
-  const canPrint = can("pack.print") && !isMob();
+  const canPrint = can("acb.print") && !isMob();
   return rows.map((r) => {
     const no = r.order_no, done = acbDone(r), val = ACB.n[no] != null ? ACB.n[no] : done ? r.ses.box_count : "";
     const info = [r.to || "Penerima diambil saat cetak", r.from, r.qty ? fmtNum(r.qty) + " pcs" : "", done ? "dicetak " + pkWhen(r.ses.confirmed_at) + (r.ses.confirmed_by ? " · " + uName(r.ses.confirmed_by) : "") : pkWhen(r.ordered_at)].filter(Boolean);
@@ -3980,7 +3980,7 @@ function pkLabel() {
 }
 // surat jalan ACB: template STTB, barang diringkas per SKU, total box = jumlah box yang dikonfirmasi. Tidak mengubah data.
 async function acbSlip(no) {
-  if (ACB.busy || isMob() || !can("pack.print")) return;
+  if (ACB.busy || isMob() || !can("acb.print")) return;
   const r = (ACB.rows || []).find((x) => x.order_no === no); if (!r || !acbDone(r)) return;
   ACB.busy = no; ACB.msg = null; acbList();
   try {
@@ -4001,7 +4001,7 @@ async function acbSlip(no) {
   ACB.busy = ""; acbList();
 }
 async function acbPrint(no) {
-  if (ACB.busy || isMob() || !can("pack.print")) return;
+  if (ACB.busy || isMob() || !can("acb.print")) return;
   const r = (ACB.rows || []).find((x) => x.order_no === no); if (!r) return;
   const n = Number(ACB.n[no] != null ? ACB.n[no] : (r.ses && r.ses.box_count) || "");
   if (!Number.isInteger(n) || n < 1 || n > 99) { ACB.msg = { t: "err", text: `${no}: isi jumlah box (1–99) dulu.` }; return acbList(); }
@@ -4432,7 +4432,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 function toolSubs() {
-  const subs = []; if (can("pack.scan")) subs.push(["pk", "Packing Transfer STTB"], ["pkacb", "Packing Transfer ACB"]); if (ccAny()) subs.push(["cc", "Cycle Count"]); if (can("memo.order")) subs.push(["mo", "Order dari Memo"], ["moacb", "Order dari Memo ACB"]); if (can("sttb.order")) subs.push(["so", "Order STTB dari Excel"]);
+  const subs = []; if (can("pack.scan")) subs.push(["pk", "Packing Transfer STTB"]); if (can("acb.view")) subs.push(["pkacb", "Packing Transfer ACB"]); if (ccAny()) subs.push(["cc", "Cycle Count"]); if (can("memo.order")) subs.push(["mo", "Order dari Memo"], ["moacb", "Order dari Memo ACB"]); if (can("sttb.order")) subs.push(["so", "Order STTB dari Excel"]);
   return subs;
 }
 async function renderTools() {
@@ -5158,7 +5158,8 @@ const MENU_LABEL = Object.fromEntries(NAV.map((n) => [n[0], n[1]]));
 const PERM_GROUPS = [
   ["Menu", [["menu.outbound", "Outbound", "Buka menu Analisa Outbound"], ["menu.inbound", "Inbound", "Buka menu Analisa Inbound"], ["menu.inbproc", "Inbound Proses", "Buka menu Inbound Proses: check in, receiving, dan putaway"], ["menu.bin", "Bin", "Buka menu Bin Location & Kapasitas"], ["menu.productivity", "Produktivitas", "Buka menu Productivity"], ["menu.userperf", "User Perf", "Buka menu User Performance"], ["menu.stocksync", "Sync Stock", "Buka menu Sync Stock (pemantauan sync stok Jubelio ke marketplace)"], ["menu.transfer", "Store Transfer", "Buka menu Store Transfer lengkap: status STTB, SLA, prioritas pengerjaan, hari libur"], ["transfer.view", "Transfer (terbatas)", "Buka menu Store Transfer terbatas: hanya ringkasan per status dan daftar STTB, tanpa SLA dan prioritas"], ["menu.tracking", "Transfer Tracking", "Buka menu Transfer Tracking: resi dan status pengiriman STTB ke store lewat OTW Logistics"], ["menu.tools", "Tools", "Buka menu Tools (wajib untuk fitur Packing, Cycle Count, Order dari Memo, dan Order STTB dari Excel)"]]],
   ["Inbound Proses", [["inb.checkin", "Check in", "Mendaftarkan kedatangan PO dan mengatur antrean receiving"], ["inb.receive", "Scan receiving", "Scan barang datang dan membuat BIL di Jubelio"], ["inb.putaway", "Scan putaway", "Menyimpan rencana rak, scan penempatan, dan mengirimnya ke Jubelio"], ["inb.wa", "WhatsApp", "Mengirim bukti penerimaan dan mengatur grup WhatsApp"]]],
-  ["Packing STTB", [["pack.scan", "Scan", "Scan packing Transfer STTB / ACB"], ["pack.print", "Cetak", "Cetak surat jalan (hanya di versi web)"], ["pack.cancel", "Batalkan", "Batalkan / hapus sesi packing yang berjalan"]]],
+  ["Packing STTB", [["pack.scan", "Scan", "Scan packing Transfer STTB"], ["pack.print", "Cetak", "Cetak surat jalan dan label STTB (hanya di versi web)"], ["pack.cancel", "Batalkan", "Batalkan / hapus sesi packing yang berjalan"]]],
+  ["Packing ACB", [["acb.view", "Lihat", "Buka menu Packing Transfer ACB"], ["acb.print", "Cetak", "Konfirmasi jumlah box, cetak shipping label dan surat jalan ACB (hanya di versi web)"]]],
   ["Cycle Count", [["cc.count", "Hitung", "Mengerjakan tugas hitung (scan dan isi qty)"], ["cc.sessions", "Lihat sesi", "Melihat daftar dan detail sesi, unduh CSV, cetak"], ["cc.create", "Buat lembar", "Membuat lembar hitung dari stok bin"], ["cc.assign", "Penugasan", "Membagi area ke petugas dan menunjuk checker"], ["cc.review", "Verifikasi", "Recount, verifikasi, dan kirim ke review"], ["cc.approve", "Setujui", "Setujui / buka lagi / batalkan sesi, lihat log aktivitas"], ["cc.delete", "Hapus sesi", "Hapus sesi secara permanen"]]],
   ["Order Memo", [["memo.order", "Buat order", "Upload PDF memo (giveaway / request brand) dan buat Sales Order di Jubelio"]]],
   ["Order STTB", [["sttb.order", "Buat STTB", "Upload Excel dan buat order STTB ke store di Jubelio"]]],
@@ -5168,8 +5169,8 @@ const PERM_GROUPS = [
 const ALL_PERMS = PERM_GROUPS.flatMap((g) => g[1].map((i) => i[0]));
 const PRESETS = [["petugas", "Petugas (packing + hitung)"], ["checker", "Checker (hitung + verifikasi)"], ["lihat", "Lihat analisa saja"], ["penuh", "Akses penuh"], ["kosong", "Kosong (atur manual)"]];
 function presetPerms(k) {
-  if (k === "petugas") return ["menu.tools", "pack.scan", "pack.print", "cc.count"];
-  if (k === "checker") return ["menu.tools", "pack.scan", "pack.print", "cc.count", "cc.sessions", "cc.review"];
+  if (k === "petugas") return ["menu.tools", "pack.scan", "pack.print", "acb.view", "acb.print", "cc.count"];
+  if (k === "checker") return ["menu.tools", "pack.scan", "pack.print", "acb.view", "acb.print", "cc.count", "cc.sessions", "cc.review"];
   if (k === "lihat") return ["menu.outbound", "menu.inbound", "menu.bin", "menu.productivity", "menu.userperf", "menu.stocksync", "menu.transfer", "menu.tracking"];
   if (k === "penuh") return ALL_PERMS.slice();
   return [];
@@ -5262,7 +5263,8 @@ document.addEventListener("change", async (e) => {
   }
   const c = e.target.closest("[data-ac-perm]"); if (!c || !can("access.manage")) return;
   const u = AC.rows[+c.dataset.uid], row = c.closest("tr");
-  if (c.checked && /^(pack|cc|memo|sttb)\./.test(c.dataset.acPerm)) { const t = row.querySelector('[data-ac-perm="menu.tools"]'); if (t && !t.checked) t.checked = true; }
+  if (c.checked && /^(pack|acb|cc|memo|sttb)\./.test(c.dataset.acPerm)) { const t = row.querySelector('[data-ac-perm="menu.tools"]'); if (t && !t.checked) t.checked = true; }
+  if (c.checked && c.dataset.acPerm === "acb.print") { const v = row.querySelector('[data-ac-perm="acb.view"]'); if (v && !v.checked) v.checked = true; }
   const arr = ALL_PERMS.filter((k) => { const x = row.querySelector(`[data-ac-perm="${k}"]`); return x && x.checked; });
   const r = await sb.from("app_users").update({ perms: arr }).eq("email", u.email);
   if (r.error) { AC.msg = "!Gagal menyimpan: " + r.error.message; await accessLoad(); $("ac-root").innerHTML = accessHtml(); return; }
