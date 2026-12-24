@@ -1797,7 +1797,7 @@ async function trLoad() {
   const pm = new Map();
   const [same, docs, mine, hist, bx] = await Promise.all([
     trIn("orders", "order_id,order_no", nos),
-    trIn("sttb_docs", "order_no,store:detail->head->>shipping_full_name", nos),
+    trIn("sttb_docs", "order_no,store:detail->head->>shipping_full_name,addr:detail->head->>shipping_address", nos),
     can("sttb.order") ? trIn("sttb_orders", "order_no,store_name,status", nos) : [],
     // waktu pertama kali berstatus siap kirim (FINISH_PACK), untuk SLA STTB yang sudah siap kirim / dikirim
     chunkAll(doneIds, 150, (part) => sb.from("order_stage_history").select("order_id,changed_at").eq("to_stage", "ready_to_ship").in("order_id", part)),
@@ -1811,7 +1811,7 @@ async function trLoad() {
   const all = raw.filter((o) => !newest.has(o.order_no) || o.order_id === newest.get(o.order_no));
   TR.ghosts = raw.length - all.length;
   const rm = new Map(); for (const { data } of hist) for (const h of data || []) { const c = rm.get(h.order_id); if (!c || h.changed_at < c) rm.set(h.order_id, h.changed_at); }
-  const sm = new Map(); for (const m of mine) if (m.store_name) sm.set(m.order_no, m.store_name); for (const d of docs) if (d.store) sm.set(d.order_no, d.store);
+  const sm = new Map(); for (const m of mine) if (m.store_name) sm.set(m.order_no, m.store_name); for (const d of docs) { const n = isHeadOffice(d.addr) ? "Head Office" : d.store; if (n) sm.set(d.order_no, n); }
   TR.rows = all.map((o) => {
     const p = pm.get(o.order_no) || null, st = trStatus(o, p), pt = trParts(o.order_no);
     const since = st === "packed" ? (p.confirmed_at || o.stage_changed_at) : st === "packing" && p && o.stage !== "packing" ? p.created_at : (o.stage_changed_at || o.ordered_at);
@@ -2240,8 +2240,8 @@ async function tkLoad() {
     .filter((o) => o.stage !== "cancelled" && whOk(o.location_id) && (!S.wh || String(o.location_id) === S.wh));
   const newest = new Map(); for (const o of orders) { const c = newest.get(o.order_no); if (!c || o.order_id > c.order_id) newest.set(o.order_no, o); }
   const all = [...newest.values()], tm = new Map(trk.map((t) => [t.order_no, t]));
-  const docs = await trIn("sttb_docs", "order_no,store:detail->head->>shipping_full_name", all.map((o) => o.order_no));
-  const stn = new Map(); for (const d of docs) if (d.store) stn.set(d.order_no, d.store);
+  const docs = await trIn("sttb_docs", "order_no,store:detail->head->>shipping_full_name,addr:detail->head->>shipping_address", all.map((o) => o.order_no));
+  const stn = new Map(); for (const d of docs) { const n = isHeadOffice(d.addr) ? "Head Office" : d.store; if (n) stn.set(d.order_no, n); }
   TK.rows = all.map((o) => {
     const t = tm.get(o.order_no), s = sm.get(t.resi) || null, g = tkGroup(s), pt = trParts(o.order_no);
     return { ...o, t, s, g, late: tkLate(s, g), brand: pt.brand, code: pt.store, store: stn.get(o.order_no) || TR_STORES[pt.store] || "", shippedAt: o.stage === "done" ? o.stage_changed_at : null };
@@ -3300,12 +3300,14 @@ function pkBeep(ok) {
 }
 
 // asal = gudang pengirim di detail STTB Jubelio; tujuan = nama store penerima (shipping_full_name / catatan)
+// kiriman ke Jl. Ampera Raya No.22 = Head Office, apa pun isi Catatan / nama penerimanya di Jubelio
+const isHeadOffice = (addr) => /ampera\s+raya\s*,?\s*(no\.?\s*)?22(?!\d)/i.test(String(addr || ""));
 function pkRoute() {
   const h = (PK.doc && PK.doc.detail && PK.doc.detail.head) || {};
   const ik = h.invoice_no ? "invoice_no" : Object.keys(h).find((k) => /invoice.*(no|number)$/i.test(k) && h[k]);
   // STTB: Catatan berisi nama store. ACB: Catatan berisi keterangan barang / memo, jadi tujuan = nama penerima
   const to = String(PK.no || "").startsWith("ACB-") ? h.shipping_full_name : h.note || h.shipping_full_name;
-  return { from: h.location_name || PK.doc?.warehouse_name || "-", to: to || "-", addr: h.shipping_address || "", invoice: ik ? String(h[ik]) : "" };
+  return { from: h.location_name || PK.doc?.warehouse_name || "-", to: isHeadOffice(h.shipping_address) ? "Head Office" : to || "-", addr: h.shipping_address || "", invoice: ik ? String(h[ik]) : "" };
 }
 // ---- hitung ringkasan dari item + scan ----
 function pkCalc() {
