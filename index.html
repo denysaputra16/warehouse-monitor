@@ -3737,6 +3737,11 @@ async function packBoxes(ids) {
     }
     for (const [k, a] of agg) out.set(k, { boxes: a.b.size, pcs: a.pcs });
   });
+  // ACB tidak di-scan: jumlah box-nya diisi manual di sesi packing
+  await chunkAll(ids, 100, async (part) => {
+    const { data } = await sb.from("pack_sessions").select("id,box_count").in("id", part).gt("box_count", 0);
+    for (const r of data || []) out.set(r.id, { boxes: r.box_count, pcs: (out.get(r.id) || {}).pcs || 0 });
+  });
   return out;
 }
 async function pkRecent() {
@@ -3801,6 +3806,7 @@ function pkRecentHtml() {
 }
 function pkPaint() {
   const root = document.getElementById("pk-root"); if (!root) return;
+  if (PK.kind === "ACB") return acbPaint(root);
   if (PK.loading) { root.innerHTML = `<div class="pk-card"><div class="pk-loading"><span class="pk-spin"></span>${esc(PK.loading)}</div></div>`; return; }
   if (!PK.sess) {
     root.innerHTML = `<div class="pk-card"><h3>Packing Transfer ${PK.kind}</h3><div class="sub">Langkah 1: masukkan nomor ${PK.kind}, lalu scan produk ke dalam box satu per satu.</div>
@@ -3835,6 +3841,115 @@ function pkConfirmModal(c) {
     : `<h3>✔ Semua produk sudah lengkap</h3><div class="sub">${fmtNum(c.totScan)} pcs dalam ${fmtNum(c.boxes.length)} box.</div>`}
     <div class="pk-row" style="margin-top:12px;justify-content:flex-end"><button class="pk-btn" data-pk="confirmno">Kembali scan</button><button class="pk-btn ok" data-pk="confirmyes">${sh.length ? "Konfirmasi stok kosong &amp; selesai" : "Selesai"}</button></div></div></div>`;
 }
+// ===== Tools > Packing Transfer ACB: tanpa scan produk =====
+// Daftar ACB yang sudah dibuat -> isi jumlah box -> simpan -> cetak shipping label A5 landscape, satu lembar per box.
+const ACB = { tab: "todo", q: "", rows: null, err: "", msg: null, n: {}, busy: "", tok: 0 };
+const acbTo = (h) => (isHeadOffice(h.shipping_address) ? "Head Office" : h.shipping_full_name || "-");
+async function acbLoad() {
+  const tok = ++ACB.tok;
+  try {
+    const { data: ords, error } = await whQ(sb.from("orders").select("order_id,order_no,ordered_at,qty,location_id,warehouse_name,stage").like("order_no", "ACB-%").neq("stage", "cancelled")).order("ordered_at", { ascending: false }).limit(300);
+    if (error) throw new Error(error.message);
+    const nos = (ords || []).map((o) => o.order_no);
+    // bukan trIn: error di sini harus kelihatan, supaya ACB yang sudah dicetak tidak tampil sebagai belum
+    const sr = nos.length ? await chunkAll(nos, 100, (part) => sb.from("pack_sessions").select("id,order_no,status,box_count,confirmed_at,confirmed_by").in("order_no", part)) : [];
+    const ses = sr.flatMap((r) => { if (r.error) throw new Error(r.error.message); return r.data || []; });
+    const docs = nos.length ? await trIn("sttb_docs", "order_no,name:detail->head->>shipping_full_name,addr:detail->head->>shipping_address,wh:detail->head->>location_name", nos) : [];
+    if (tok !== ACB.tok) return;
+    const sm = new Map(), dm = new Map(docs.map((d) => [d.order_no, d]));
+    for (const s of ses) { const c = sm.get(s.order_no); if (!c || s.id > c.id) sm.set(s.order_no, s); }
+    ACB.rows = (ords || []).map((o) => { const d = dm.get(o.order_no); return { ...o, ses: sm.get(o.order_no) || null, to: d ? acbTo({ shipping_full_name: d.name, shipping_address: d.addr }) : "", from: (d && d.wh) || o.warehouse_name || "-" }; });
+    ACB.err = "";
+  } catch (e) { if (tok !== ACB.tok) return; ACB.err = String(e.message || e); ACB.rows = ACB.rows || []; }
+  acbList();
+}
+const acbDone = (r) => !!(r.ses && r.ses.status === "confirmed" && r.ses.box_count);
+function acbListHtml() {
+  if (ACB.rows == null) return `<div class="sub">Memuat daftar ACB…</div>`;
+  if (ACB.err) return `<div class="pk-msg err">Gagal memuat daftar ACB: ${esc(ACB.err)}</div>`;
+  const q = ACB.q.toUpperCase(), rows = ACB.rows.filter((r) => acbDone(r) === (ACB.tab === "done") && (!q || r.order_no.toUpperCase().includes(q)));
+  if (!rows.length) return `<div class="sub">${q ? "Tidak ada ACB yang cocok di tab ini." : ACB.tab === "done" ? "Belum ada ACB yang dicetak." : "Tidak ada ACB yang menunggu cetak label."}</div>`;
+  const canPrint = can("pack.print") && !isMob();
+  return rows.map((r) => {
+    const no = r.order_no, done = acbDone(r), val = ACB.n[no] != null ? ACB.n[no] : done ? r.ses.box_count : "";
+    const info = [r.to || "Penerima diambil saat cetak", r.from, r.qty ? fmtNum(r.qty) + " pcs" : "", done ? "dicetak " + pkWhen(r.ses.confirmed_at) + (r.ses.confirmed_by ? " · " + uName(r.ses.confirmed_by) : "") : pkWhen(r.ordered_at)].filter(Boolean);
+    const act = canPrint
+      ? `<span class="sub">Jumlah box</span><button class="pk-btn" data-acb="dec" data-no="${esc(no)}" aria-label="Kurangi box">−</button><input class="pk-in pk-num acb-n" data-no="${esc(no)}" type="number" min="1" max="99" inputmode="numeric" value="${esc(val)}"><button class="pk-btn" data-acb="inc" data-no="${esc(no)}" aria-label="Tambah box">+</button><button class="pk-btn ${done ? "" : "pri"}" data-acb="print" data-no="${esc(no)}" ${ACB.busy ? "disabled" : ""}>${ACB.busy === no ? "Menyiapkan…" : done ? "🖨 Cetak ulang" : "🖨 Konfirmasi &amp; cetak"}</button>`
+      : done ? `<span class="pk-tag ok">📦 ${fmtNum(r.ses.box_count)} box</span>` : "";
+    return `<div class="pk-rrow" style="flex-wrap:wrap;align-items:center;gap:8px;border-bottom:1px solid var(--line,#8883);padding:8px 0"><div style="flex:1;min-width:220px"><b>${esc(no)}</b><div class="sub">${info.map(esc).join(" · ")}</div></div><div class="pk-row" style="align-items:center">${act}</div></div>`;
+  }).join("");
+}
+function acbList() {
+  const e = document.getElementById("acb-list"); if (e) e.innerHTML = acbListHtml();
+  const rows = ACB.rows || [], done = rows.filter(acbDone).length;
+  document.querySelectorAll("[data-acb=tab]").forEach((b) => { const d = b.dataset.t === "done"; b.classList.toggle("pri", ACB.tab === b.dataset.t); b.textContent = (d ? "Sudah dicetak" : "Belum dicetak") + (ACB.rows ? ` (${d ? done : rows.length - done})` : ""); });
+  const m = document.getElementById("acb-msg"); if (m) m.innerHTML = ACB.msg ? `<div class="pk-msg ${ACB.msg.t}">${esc(ACB.msg.text)}</div>` : "";
+}
+function acbPaint(root) {
+  root.innerHTML = `<div class="pk-card"><h3>Packing Transfer ACB</h3><div class="sub">Isi jumlah box yang dipakai, lalu cetak shipping label (A5 landscape, satu lembar per box). ACB tidak perlu scan produk.</div>
+    <div class="pk-row" style="margin:12px 0 8px"><button class="pk-btn" data-acb="tab" data-t="todo">Belum dicetak</button><button class="pk-btn" data-acb="tab" data-t="done">Sudah dicetak</button><input id="acb-q" class="pk-in" style="flex:1;min-width:150px" placeholder="Cari nomor ACB…" autocomplete="off" value="${esc(ACB.q)}"></div>
+    ${isMob() ? `<div class="sub">Cetak label dari versi web (komputer).</div>` : ""}<div id="acb-msg"></div><div id="acb-list"></div></div>`;
+  acbList();
+}
+// satu halaman A5 landscape (210 x 148 mm) per box
+function acbLabelHtml(x, n) {
+  const page = (i) => `<section><div class="f"><div class="h">SHIPPING LABEL ACB</div><div class="no"><small>No. ACB</small><b>${esc(x.no)}</b></div><div class="body"><div class="l"><div class="to"><small>Penerima :</small><b>${esc(x.to)}</b><p>${esc(x.addr)}</p></div><div class="from"><small>Gudang asal :</small><b>${esc(x.from)}</b></div></div><div class="r"><div class="bx">BOX</div><div class="i">${i}</div><div class="of">of ${n}</div></div></div></div></section>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Label ${esc(x.no)}</title><style>
+@page{size:210mm 148mm;margin:0}*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;color:#000;background:#fff}
+section{width:210mm;height:147mm;padding:4mm;overflow:hidden;page-break-after:always}section:last-child{page-break-after:auto}
+.f{height:100%;border:.7mm solid #000;display:flex;flex-direction:column}
+.h{text-align:center;font-size:18pt;font-weight:700;padding:3mm;border-bottom:.5mm solid #000}
+small{display:block;font-size:12pt;font-weight:700;margin-bottom:1.5mm}
+.no{padding:3mm 5mm;border-bottom:.5mm solid #000}.no b{font-size:22pt;overflow-wrap:anywhere}
+.body{flex:1;display:flex;min-height:0}.l{flex:1;display:flex;flex-direction:column;min-width:0}
+.to{flex:1;padding:4mm 5mm;overflow:hidden}.to b{display:block;font-size:30pt;line-height:1.1;overflow-wrap:anywhere}.to p{font-size:15pt;line-height:1.35;margin-top:3mm}
+.from{padding:3mm 5mm;border-top:.5mm solid #000}.from b{font-size:15pt}
+.r{width:66mm;border-left:.5mm solid #000;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.bx{font-size:30pt;font-weight:700}.i{font-size:130pt;font-weight:700;line-height:1.05}.of{font-size:52pt;font-weight:700}
+</style></head><body>${Array.from({ length: n }, (_, i) => page(i + 1)).join("")}</body></html>`;
+}
+async function acbPrint(no) {
+  if (ACB.busy || isMob() || !can("pack.print")) return;
+  const r = (ACB.rows || []).find((x) => x.order_no === no); if (!r) return;
+  const n = Number(ACB.n[no] != null ? ACB.n[no] : (r.ses && r.ses.box_count) || "");
+  if (!Number.isInteger(n) || n < 1 || n > 99) { ACB.msg = { t: "err", text: `${no}: isi jumlah box (1–99) dulu.` }; return acbList(); }
+  ACB.busy = no; ACB.msg = null; acbList();
+  try {
+    // data penerima dulu: bila gagal, ACB tidak ditandai sudah dicetak
+    const doc = await pkFetchDoc(no, false, true), h = (doc && doc.detail && doc.detail.head) || {};
+    if (!h.shipping_full_name && !h.shipping_address) throw new Error("Data penerima tidak ditemukan di Jubelio.");
+    const now = { status: "confirmed", confirmed_at: new Date().toISOString(), confirmed_by: S.email, box_count: n };
+    let id = r.ses && r.ses.id;
+    if (!id) {
+      const ins = await sb.from("pack_sessions").insert({ order_id: doc.order_id, order_no: no, created_by: S.email }).select().single();
+      if (ins.error) throw new Error(ins.error.message);
+      id = ins.data.id; r.ses = ins.data;
+    }
+    const upd = await sb.from("pack_sessions").update(now).eq("id", id).select().single();
+    if (upd.error) throw new Error(upd.error.message);
+    r.ses = upd.data; r.to = acbTo(h); r.from = h.location_name || r.from; delete ACB.n[no];
+    const html = acbLabelHtml({ no, to: r.to, addr: h.shipping_address || "", from: r.from }, n);
+    let f = document.getElementById("pk-frame"); if (f) f.remove();
+    f = document.createElement("iframe"); f.id = "pk-frame"; f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+    document.body.appendChild(f); f.srcdoc = html;
+    f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (_) { const w = window.open(); if (w) { w.document.write(html); w.document.close(); w.print(); } } };
+    ACB.msg = { t: "ok", text: `${no}: ${n} label disiapkan. Cetak ulang ada di tab "Sudah dicetak".` };
+  } catch (e) { ACB.msg = { t: "err", text: `${no}: ${String(e.message || e)}` }; }
+  ACB.busy = ""; acbList();
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-acb]"); if (!b) return;
+  const a = b.dataset.acb, no = b.dataset.no;
+  if (a === "tab") { ACB.tab = b.dataset.t; ACB.msg = null; return acbList(); }
+  if (a === "print") return acbPrint(no);
+  const i = b.parentNode.querySelector(".acb-n"), v = Math.min(99, Math.max(1, (Number(i.value) || 0) + (a === "inc" ? 1 : -1)));
+  i.value = v; ACB.n[no] = v;
+});
+document.addEventListener("input", (e) => {
+  if (e.target.id === "acb-q") { ACB.q = e.target.value.trim(); return acbList(); }
+  if (e.target.classList.contains("acb-n")) ACB.n[e.target.dataset.no] = e.target.value;
+});
+
 // ---------- Cycle Count (menu Tools) ----------
 // Peran: admin = WM/Kepala Gudang, supervisor = Checker, viewer = Petugas Hitung. Stok per bin diambil langsung dari data Jubelio yang tersinkron.
 const CC = { tab: "", sess: null, locs: null, loc: "", stock: null, stockLoc: "", areas: [], users: null, sf: { st: "", q: "" }, sel: new Set(), list: [], D: null, T: null, poll: 0, cl: [], area: "", todo: false, scanBin: "", pend: new Set() };
@@ -4240,7 +4355,8 @@ async function renderTools() {
   if (isMo) moKind(sub === "moacb" ? "ACB" : "");
   ccStopPoll();
   $("view").innerHTML = (subs.length > 1 ? `<div class="subtabs">${subs.map(([k, l]) => `<button class="${sub === k ? "on" : ""}" data-tsub="${k}">${l}</button>`).join("")}</div>` : "") + `<div id="${isPk ? "pk" : isMo ? "mo" : sub}-root"></div>`;
-  if (isPk) { pkPaint(); if (PK_PENDING) { const n = PK_PENDING; PK_PENDING = ""; if (n !== PK.no) pkLoad(n, false); } }
+  if (isPk && PK.kind === "ACB") { if (PK_PENDING) { ACB.q = PK_PENDING; ACB.tab = "todo"; PK_PENDING = ""; } ACB.msg = null; pkPaint(); acbLoad(); }
+  else if (isPk) { pkPaint(); if (PK_PENDING) { const n = PK_PENDING; PK_PENDING = ""; if (n !== PK.no) pkLoad(n, false); } }
   else if (sub === "cc") ccPaint(); else if (sub === "so") soPaint(); else moPaint();
 }
 let PK_PENDING = "";   // nomor STTB yang dibuka dari menu Store Transfer
