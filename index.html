@@ -671,6 +671,22 @@
   .nav-sub a::before { display:none; }
   .nav-sub .nav-sub { margin:1px 0 3px 8px; }
   .nav-sub .nav-sub button.on { background:#ffffff14; }
+  /* warna sorot: menu utama ungu, sub menu toska */
+  nav a:hover, nav a.grp:hover { background:#8b5cf626; color:#fff; }
+  nav a.on:hover { background:linear-gradient(90deg,#6366f18c,#a855f755); }
+  nav a.grp.open { background:linear-gradient(90deg,#6366f173,#a855f740); }
+  .nav-sub { border-left-color:#2dd4bf59; }
+  nav .nav-sub a:hover, nav .nav-sub button:hover { background:#2dd4bf1f; color:#ccfbf1; }
+  nav .nav-sub a.cur, nav .nav-sub button.on { background:#14b8a640; color:#fff; font-weight:600; box-shadow:inset 3px 0 0 #2dd4bf; }
+  nav .nav-sub .nav-sub button.on { background:#14b8a621; color:#5eead4; box-shadow:none; }
+  nav .nav-sub a:focus-visible, nav .nav-sub button:focus-visible { outline:2px solid #2dd4bf; outline-offset:-2px; }
+  @keyframes navGeser { from { opacity:0; transform:translateX(-14px); } to { opacity:1; transform:none; } }
+  @media (prefers-reduced-motion:no-preference) {
+    .nav-sub.anim > a, .nav-sub.anim > button { animation:navGeser .28s ease-out both; animation-delay:calc(var(--i, 0) * 60ms - var(--el, 0ms)); }
+  }
+  @media (max-width:900px) and (prefers-reduced-motion:no-preference) {
+    body.nav-open .nav-sub > a, body.nav-open .nav-sub > button { animation:navGeser .28s ease-out both; animation-delay:calc(var(--i, 0) * 60ms + 120ms); }
+  }
   @media (min-width:901px) { #view > .subtabs { display:none; } }
   /* ===== warna status mengikuti tema (terang/gelap) ===== */
   :root { --t-ok:#15803d; --t-warn:#b45309; --t-warn2:#92400e; --t-bad:#b91c1c; }
@@ -3097,9 +3113,16 @@ document.addEventListener("click", (e) => {
 });
 // menu gabungan di navigasi samping: beberapa halaman di bawah satu induk
 const NAV_GROUP = { label: "Analisa In dan Out", icon: "chart", ids: ["outbound", "inbound"] };
+// animasi sub menu hanya saat baru dibuka; bila sidebar digambar ulang di tengah animasi, animasinya diteruskan
+let NAV_OPENED = {};
 function paintNav() {
+  const now = Date.now(), opened = {};
+  const subBox = (key, inner) => {
+    const t = (opened[key] = NAV_OPENED[key] || now), el = now - t;
+    return `<div class="nav-sub${el < 700 ? " anim" : ""}" style="--el:${el}ms">${inner}</div>`;
+  };
   const chev = (open) => `<i class="chev${open ? " open" : ""}" aria-hidden="true"></i>`;
-  const subHtml = (id) => { const subs = navSubs(id); return subs.length > 1 ? `<div class="nav-sub">${subs.map(([k, l]) => `<button type="button" data-navsub="${k}" class="${navSubOn(id) === k ? "on" : ""}">${l}</button>`).join("")}</div>` : ""; };
+  const subHtml = (id) => { const subs = navSubs(id); return subs.length > 1 ? subBox(id, subs.map(([k, l], i) => `<button type="button" style="--i:${i}" data-navsub="${k}" class="${navSubOn(id) === k ? "on" : ""}">${l}</button>`).join("")) : ""; };
   let grouped = false;
   $("nav").innerHTML = '<div class="nav-title">Menu</div>' + navList().map(([id, label, ic]) => {
     if (NAV_GROUP.ids.includes(id)) {
@@ -3107,11 +3130,12 @@ function paintNav() {
       grouped = true;
       const kids = navList().filter((n) => NAV_GROUP.ids.includes(n[0])), open = NAV_GROUP.ids.includes(S.page);
       return `<a href="#${kids[0][0]}" class="grp${open ? " open" : ""}">${icon(NAV_GROUP.icon)}<span>${NAV_GROUP.label}</span>${chev(open)}</a>` +
-        (open ? `<div class="nav-sub">${kids.map((n) => `<a href="#${n[0]}" class="${S.page === n[0] ? "cur" : ""}">${n[1]}</a>${S.page === n[0] ? subHtml(n[0]) : ""}`).join("")}</div>` : "");
+        (open ? subBox("grp", kids.map((n, i) => `<a href="#${n[0]}" style="--i:${i}" class="${S.page === n[0] ? "cur" : ""}">${n[1]}</a>${S.page === n[0] ? subHtml(n[0]) : ""}`).join("")) : "");
     }
     const subs = navSubs(id), open = S.page === id && subs.length > 1;
     return `<a href="#${id}" class="${S.page === id ? "on" : ""}">${icon(ic)}<span>${label}</span>${id === "stocksync" && S.sgCrit ? `<span class="cnt hot" title="${fmtNum(S.sgCrit)} masalah kritis sync stok">${S.sgCrit > 999 ? "999+" : fmtNum(S.sgCrit)}</span>` : ""}${subs.length > 1 ? chev(open) : ""}</a>${open ? subHtml(id) : ""}`;
   }).join("");
+  NAV_OPENED = opened;
 }
 async function render() {
   if (!navOk(S.page)) S.page = (navList()[0] || [""])[0];
