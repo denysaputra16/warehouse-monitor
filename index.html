@@ -2243,7 +2243,7 @@ async function ffLoad(day) {
   const ids = [...new Set(ev.map((e) => e.order_id))];
   const flat = (res) => res.flatMap((r) => { if (r.error) throw new Error(r.error.message); return r.data || []; });
   const [ords, hist] = await Promise.all([
-    chunkAll(ids, 120, (part) => whQ(sb.from("orders").select("order_id,order_no,source,warehouse_name,stage,jubelio_status,ordered_at,qty")).in("order_id", part)).then(flat),
+    chunkAll(ids, 120, (part) => whQ(sb.from("orders").select("order_id,order_no,source,courier,warehouse_name,stage,jubelio_status,ordered_at,qty")).in("order_id", part)).then(flat),
     chunkAll(ids, 120, (part) => sb.from("order_stage_history").select("order_id,to_stage,changed_at").in("order_id", part)).then(flat),
   ]);
   const at = new Map();   // order_id -> waktu pertama tiap tahap
@@ -2289,7 +2289,7 @@ function ffPaint() {
   const cur = sp ? sp.rows : FF.rows, a = ffSum(cur), all = ffSum(FF.rows);
   const what = sp ? `${ffName(sp.no)} (${ffRange(sp)})` : "Semua tarikan";
   const tile = (l, v, sub, c) => `<div class="${c || ""}"><span>${l}</span><b>${v}</b><small>${sub}</small></div>`;
-  const pullRow = (no, name, time, s) => `<tr class="pick${FF.sel === no ? " on" : ""}${no ? "" : " tot"}"><td><button type="button" class="ff-b" data-ffsel="${no}" aria-pressed="${FF.sel === no}"><b>${name}</b><small>${time}</small></button></td>${ffCells(s)}<td class="ff-dl">${no ? `<button type="button" class="ff-x" data-ffdl="${no}" title="Unduh detail ${name} (Excel)" aria-label="Unduh detail ${name}, Excel">Excel</button>` : ""}</td></tr>`;
+  const pullRow = (no, name, time, s) => `<tr class="pick${FF.sel === no ? " on" : ""}${no ? "" : " tot"}"><td><button type="button" class="ff-b" data-ffsel="${no}" aria-pressed="${FF.sel === no}"><b>${name}</b><small>${time}</small></button></td>${ffCells(s)}<td class="ff-dl"><button type="button" class="ff-x" data-ffdl="${no}" title="Unduh detail ${name} (Excel)" aria-label="Unduh detail ${name}, Excel">Excel</button></td></tr>`;
   const chan = FF_GRP.map(([g, l]) => {
     const rs = cur.filter((r) => r.grp === g), by = new Map();
     for (const r of rs) by.set(r.ch, (by.get(r.ch) || []).concat(r));
@@ -2325,7 +2325,7 @@ async function renderFulfil() {
   ffPaint(); stampNow();
 }
 GLOSS.fulfil = [["Ditarik", "order keluar dari antrean penjualan dan masuk proses pesanan, yaitu saat statusnya pertama kali berubah dari Baru di Jubelio. Tanggal yang dipilih adalah tanggal tarik, bukan tanggal order dibuat."], ["Tarikan 1, 2, dst", "order yang ditarik berdekatan digabung menjadi satu tarikan. Bila tidak ada order yang ditarik selama jeda yang dipilih (mis. 15 menit), order berikutnya masuk tarikan baru."], ["Susulan", "order yang dipindah satuan atau dalam kelompok kecil, di bawah angka Min. order. Pilih Min. order 1 untuk menampilkan setiap pindahan sebagai tarikan sendiri."], ["Status", "posisi order saat ini. Untuk tanggal lampau, yang tampil tetap status terbaru, bukan status pada hari itu."], ["Selesai", "(Siap kirim + Terkirim) dibagi total order yang tidak batal."], ["Marketplace", "Shopee, TikTok/Tokopedia (nomor TT-), Tokopedia (nomor TP-), Plugo, dan kanal online lain. Penjualan kasir store (Jubelio POS) tidak dihitung."], ["Offline Store", "order transfer ke store bernomor STTB- atau ACB-. Transfer bisa langsung berstatus siap kirim tanpa melewati picking."], ["Order Manual", "order yang dibuat manual di Jubelio (sumber Internal) selain STTB/ACB."], ["Catatan data", "status disinkron dari Jubelio tiap 5 menit. Data tarikan tersedia sejak 9 Des 2026."]];
-// ---- Excel: ringkasan, per tarikan, dan detail order. no = 0: semua tarikan ----
+// ---- Excel: detail per nomor order, lalu ringkasan dan per tarikan. no = 0: semua tarikan ----
 async function ffXlsx(btn, no) {
   const t0 = btn.textContent; btn.disabled = true; btn.textContent = "Menyiapkan…";
   const day = FF.day, wname = whName(), gap = FF.gap, min = FF.min, cols = ffStCols(), pulls = FF.pulls.filter((p) => !no || p.no === no);   // dikunci sebelum menunggu
@@ -2350,8 +2350,9 @@ async function ffXlsx(btn, no) {
       ["Kelompok", "Channel", ...heads], ...chanRows(rows, []), ["Total", "", ...vals(rows)]], 7);
     add("Per Tarikan", [["Tarikan", "Mulai", "Selesai tarik", "Kelompok", "Channel", ...heads],
       ...pulls.flatMap((p) => { const pre = [p.no < 0 ? "Susulan" : p.no, ffHm(p.from), ffHm(p.to)]; return [...chanRows(p.rows, pre), [...pre, "Total", "", ...vals(p.rows)]]; })], 0);
-    add("Detail Order", [["Tarikan", "Waktu tarik", "No. order", "Kelompok", "Channel", "Gudang", "Qty (pcs)", "Status", "Status Jubelio", "Order dibuat", "Mulai picking", "Selesai picking", "Siap kirim", "Terkirim"],
-      ...pulls.flatMap((p) => p.rows.map((r) => [p.no < 0 ? "Susulan" : p.no, r])).map(([pn, r]) => [pn, dt(r.pull), String(r.order_no || ""), FF_GRP.find((g) => g[0] === r.grp)[1], r.ch, r.warehouse_name || "", r.qty == null ? "" : r.pcs, FF_STL[r.st], r.jubelio_status || "", dt(r.ordered_at), dt(r.at.picking), dt(r.at.packing), dt(r.at.ready_to_ship), dt(r.at.done)])], 0);
+    add("Detail Order", [["No", "No. order", "Tarikan", "Waktu tarik", "Kelompok", "Channel", "Kurir", "Gudang", "Qty (pcs)", "Status", "Status Jubelio", "Order dibuat", "Mulai picking", "Selesai picking", "Siap kirim", "Terkirim"],
+      ...pulls.flatMap((p) => p.rows.map((r) => [p.no < 0 ? "Susulan" : p.no, r])).map(([pn, r], i) => [i + 1, String(r.order_no || ""), pn, dt(r.pull), FF_GRP.find((g) => g[0] === r.grp)[1], r.ch, r.courier || "", r.warehouse_name || "", r.qty == null ? "" : r.pcs, FF_STL[r.st], r.jubelio_status || "", dt(r.ordered_at), dt(r.at.picking), dt(r.at.packing), dt(r.at.ready_to_ship), dt(r.at.done)])], 0);
+    wb.SheetNames.unshift(wb.SheetNames.pop());   // Detail Order tampil pertama saat file dibuka
     X.writeFile(wb, `daily-fulfilment-${day}${no ? "-" + ffName(no).toLowerCase().replace(" ", "-") : ""}.xlsx`);
   } catch (err) { alert("Gagal membuat file Excel: " + (err.message || err)); }
   btn.disabled = false; btn.textContent = t0;
