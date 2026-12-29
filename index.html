@@ -355,21 +355,21 @@
   .xbtn:hover { opacity:1; background:rgba(129,140,248,.15); }
   /* ===== Daily Fulfilment: tabel angka ringkas ===== */
   .ff-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; } .ff-day { display:flex; gap:4px; } .ff-bar #ff-xlsx { margin-left:auto; } .ff-bar .btn:disabled { opacity:.45; cursor:default; }
-  .ff-k { display:grid; grid-template-columns:repeat(auto-fit,minmax(116px,1fr)); gap:1px; background:var(--line); border:1px solid var(--line); border-radius:var(--r); overflow:hidden; margin-bottom:10px; }
+  .ff-k { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:1px; background:var(--line); border:1px solid var(--line); border-radius:var(--r); overflow:hidden; margin-bottom:10px; }
   .ff-k > div { background:var(--card); padding:8px 12px; min-width:0; } .ff-k span, .ff-k small { display:block; color:var(--mute); font-size:12px; } .ff-k b { font-size:20px; line-height:1.25; font-variant-numeric:tabular-nums; }
-  .ff-k .p b { color:var(--t-ok); } .ff-k .cancel b { color:var(--t-bad); }
+  .ff-k .ok b { color:var(--t-ok); } .ff-k .hot b { color:var(--t-bad); } .ff-k small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .panel.ff-p { padding:12px; margin-bottom:10px; } .ff-p .sub { margin-bottom:6px; } .ff-w { overflow-x:auto; }
   .ff th, .ff td { padding:4px 10px; line-height:1.25; font-size:13px; } .ff th { font-size:11px; cursor:default; position:static; } .ff th.num, .ff td.num { min-width:84px; }
   .ff td small { display:block; color:var(--mute); font-size:11px; } .ff td i { font-style:normal; color:var(--mute); font-size:11.5px; } .ff td.z { color:var(--mute); } .ff b.ok { color:var(--t-ok); }
   .ff tr.s td:first-child { padding-left:24px; } .ff tr.tot td, .ff tr.g td { background:rgba(127,127,127,.07); }
   .ff tr.pick { cursor:pointer; } .ff tr.pick:hover td { background:rgba(99,102,241,.08); } .ff tr.pick.on td { background:rgba(99,102,241,.16); }
   .ff-b { all:unset; cursor:pointer; display:block; } .ff-b:focus-visible, .ff-x:focus-visible { outline:2px solid var(--acc); outline-offset:2px; border-radius:4px; }
-  .ff-f { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; margin-bottom:10px; } .ff-g { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
-  .ff-c { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); border-radius:8px; padding:4px 9px; font-size:12.5px; } .ff-c.m { font-weight:700; } .ff-c small { color:var(--mute); }
-  .ff-c i { width:15px; height:15px; border:1px solid var(--mute); border-radius:4px; display:grid; place-items:center; font-style:normal; font-size:11px; line-height:1; } .ff-c[aria-checked="true"] i, .ff-c[aria-checked="mixed"] i { background:var(--acc); border-color:var(--acc); color:#fff; }
-  .ff-c[aria-checked="false"] { color:var(--mute); } .ff-c:focus-visible { outline:2px solid var(--acc); outline-offset:2px; } details.ff-p > summary { cursor:pointer; margin-bottom:6px; }
+  .ff-f { display:flex; flex-wrap:wrap; align-items:center; gap:2px 0; margin-bottom:10px; padding:3px 4px; background:var(--card); border:1px solid var(--line); border-radius:var(--r); } .ff-g { display:flex; flex-wrap:wrap; align-items:center; padding:0 2px; } .ff-g + .ff-g { border-left:1px solid var(--line); }
+  .ff-c { display:inline-flex; align-items:center; gap:5px; border:0; background:none; color:var(--ink); border-radius:6px; padding:4px; min-height:0; font-size:12px; line-height:1.3; white-space:nowrap; } .ff-c:hover { background:rgba(99,102,241,.1); } .ff-c.m { font-weight:700; } .ff-c small { color:var(--mute); font-weight:400; font-size:11px; }
+  .ff-c i { width:14px; height:14px; border:1px solid var(--mute); border-radius:4px; display:grid; place-items:center; font-style:normal; font-size:10px; line-height:1; flex:none; } .ff-c[aria-checked="true"] i, .ff-c[aria-checked="mixed"] i { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .ff-c[aria-checked="false"] { color:var(--mute); } .ff-c:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
   .ff-x { border:1px solid var(--line); background:transparent; border-radius:7px; padding:3px 9px; font-size:12px; font-weight:600; } .ff-x:hover { border-color:var(--acc); } .ff .ff-dl { text-align:right; }
-  @media (max-width:700px) { .ff-k { grid-template-columns:repeat(3,1fr); } .ff-k .t { grid-column:1/-1; } .ff-k > div { padding:6px 10px; } .ff th:first-child, .ff td:first-child { position:sticky; left:0; background:var(--card) !important; z-index:1; } .ff-bar #ff-xlsx { margin-left:0; } }
+  @media (max-width:700px) { .ff-k { grid-template-columns:repeat(2,1fr); } .ff-k small { white-space:normal; overflow-wrap:anywhere; } .ff-f { padding:4px; } .ff-g { display:contents; } .ff-c { padding:7px 6px; } .ff-k > div { padding:6px 10px; } .ff th:first-child, .ff td:first-child { position:sticky; left:0; background:var(--card) !important; z-index:1; } .ff-bar #ff-xlsx { margin-left:0; } }
   /* ===== Tools: Packing Transfer STTB ===== */
   .pk-card { background:var(--glass,var(--card)); border:1px solid var(--edge,var(--line)); border-radius:18px; padding:18px; margin-bottom:14px; }
   .pk-card h3 { margin:0 0 6px; }
@@ -2210,13 +2210,16 @@ document.addEventListener("input", (e) => { if (e.target.id !== "tr-q") return; 
 // Tarikan = kelompok order dengan waktu tarik berdekatan; jeda >= FF.gap menit memulai tarikan baru.
 // Kelompok kecil (< FF.min order, mis. order dipindah satuan) adalah susulan: tiap ordernya masuk ke tarikan utama dengan jam terdekat.
 // Status = tahap order SAAT INI (orders.stage), bukan tahap pada akhir hari yang dipilih.
-const FF_ST = [["picking", "Picking"], ["packing", "Packing"], ["ready", "Siap kirim"], ["done", "Terkirim"], ["cancel", "Batal"], ["other", "Lainnya"]];
+const FF_ST = [["picking", "Picking"], ["packing", "Packing"], ["ready", "Siap kirim"], ["done", "Terkirim"], ["cancel", "Batal"], ["nostock", "Stok kosong"], ["back", "Antre ulang"], ["hold", "Pending"], ["other", "Lainnya"]];
 const FF_STL = Object.fromEntries(FF_ST);
 const FF_STAGE = { picking: "picking", packing: "packing", ready_to_ship: "ready", shipped: "done", done: "done", cancelled: "cancel" };
+// sudah ditarik lalu statusnya mundur (stage "new"): dirinci menurut status Jubelio; status yang belum dikenal = Lainnya
+const FF_BACK = { EMPTY_STOCK: "nostock", PAID: "back", READY_TO_PROCESS: "back", PENDING: "hold" }, FF_OPT = ["nostock", "back", "hold", "other"];
+const ffSt = (o) => FF_STAGE[o.stage] || FF_BACK[String(o.jubelio_status || "").toUpperCase()] || "other";
 const FF_PULL = ["picking", "packing", "ready_to_ship"];
 const FF_GRP = [["mp", "Marketplace"], ["sttb", "Offline Store (STTB/ACB)"], ["manual", "Order Manual"]];
 const FF_START = "2026-12-09";   // awal pencatatan perubahan tahap
-const FF = { off: new Set(), pg: 1, open: true, day: "", gap: 15, min: 10, sel: 0, rows: [], pulls: [], noQty: 0 };
+const FF = { off: new Set(), day: "", gap: 15, min: 10, sel: 0, rows: [], pulls: [], wait: null };
 function ffChannel(o) {
   const no = String(o.order_no || ""), s = String(o.source || "").trim();
   if (/^(STTB|ACB)-/i.test(no)) return ["sttb", /^ACB/i.test(no) ? "ACB" : "STTB"];
@@ -2261,7 +2264,7 @@ async function ffLoad(day) {
   const ids = [...new Set(ev.map((e) => e.order_id))];
   const flat = (res) => res.flatMap((r) => { if (r.error) throw new Error(r.error.message); return r.data || []; });
   const [ords, hist] = await Promise.all([
-    chunkAll(ids, 120, (part) => whQ(sb.from("orders").select("order_id,order_no,source,store_name,courier,warehouse_name,stage,jubelio_status,ordered_at,qty")).in("order_id", part)).then(flat),
+    chunkAll(ids, 120, (part) => whQ(sb.from("orders").select("order_id,order_no,source,store_name,courier,warehouse_name,stage,jubelio_status,ordered_at,qty,sku_count,awb_created_at,invoice_created_at,cancel_reason,cancel_reason_detail")).in("order_id", part)).then(flat),
     chunkAll(ids, 120, (part) => sb.from("order_stage_history").select("order_id,to_stage,changed_at").in("order_id", part)).then(flat),
   ]);
   const at = new Map();   // order_id -> waktu pertama tiap tahap
@@ -2277,9 +2280,22 @@ async function ffLoad(day) {
     if (newest.has(o.order_no) && newest.get(o.order_no) !== o.order_id) continue;
     if (m.shipped) m.done = Math.min(m.shipped, m.done || Infinity);
     const [grp, ch] = ffChannel(o);
-    rows.push({ ...o, pull, at: m, grp, ch, brand: ffBrand(o, grp), st: FF_STAGE[o.stage] || "other", pcs: Number(o.qty) || 0 });
+    rows.push({ ...o, pull, at: m, grp, ch, brand: ffBrand(o, grp), st: ffSt(o), pcs: Number(o.qty) || 0 });
   }
   return (S.cache[key] = rows);
+}
+// Per kurir: dikelompokkan menurut kecepatan layanan (urutan prioritas), di dalam kelompok yang sisanya terbanyak lebih dulu
+const FF_SVC = [["Instant", /instan/i], ["Same Day", /same[\s-]*day/i], ["Next Day", /next[\s-]*day|\byes\b/i], ["Ambil Sendiri", /ambil/i], ["Hemat / Kargo", /hemat|ekonomi|economy|[ck]argo|trucking|jago/i], ["Reguler", /./], ["Belum ada kurir", /^$/]];
+const FF_SVC_ORD = ["Instant", "Same Day", "Next Day", "Reguler", "Hemat / Kargo", "Ambil Sendiri", "Belum ada kurir"];
+const ffSvc = (c) => FF_SVC.find(([, re]) => re.test(String(c || "").trim()))[0];
+function ffByCourier(rows) {
+  const m = new Map();
+  for (const r of rows) {
+    const c = String(r.courier || "").trim(), k = c.toLowerCase().replace(/[^a-z0-9]/g, "");   // "GoSend SameDay" = "GoSend Same Day"
+    const x = m.get(k) || { name: c || "Belum ada kurir", svc: ffSvc(c), rows: [] }; if (c && c < x.name) x.name = c; x.rows.push(r); m.set(k, x);
+  }
+  const left = (x) => { const a = ffSum(x.rows); return a.base - a.ok; };
+  return FF_SVC_ORD.map((s) => [s, [...m.values()].filter((x) => x.svc === s).sort((a, b) => left(b) - left(a) || b.rows.length - a.rows.length || (a.name < b.name ? -1 : 1))]).filter(([, l]) => l.length);
 }
 function ffSum(rows) {
   const a = { n: 0, pcs: 0 }; for (const [k] of FF_ST) a[k] = { n: 0, pcs: 0 };
@@ -2290,7 +2306,7 @@ function ffSum(rows) {
 }
 // satu desimal, dan tidak pernah membulat ke 0% / 100% bila belum benar-benar 0 / semua
 const ffPct = (a, b) => { if (!b) return "–"; const v = (a / b) * 100; return (v > 0 && v < 0.1 ? "<0,1" : (v < 100 && v > 99.9 ? 99.9 : v).toFixed(1).replace(".", ",").replace(",0", "")) + "%"; };
-const ffStCols = () => FF_ST.filter(([k]) => k !== "other" || FF.rows.some((r) => r.st === "other"));
+const ffStCols = () => FF_ST.filter(([k]) => !FF_OPT.includes(k) || FF.rows.some((r) => r.st === k));   // status mundur hanya tampil bila ada isinya
 function ffCells(a) {
   return `<td class="num"><b>${fmtNum(a.n)}</b><small>${fmtNum(a.pcs)} pcs</small></td>` +
     ffStCols().map(([k]) => (a[k].n ? `<td class="num"><b>${fmtNum(a[k].n)}</b> <i>${ffPct(a[k].n, a.n)}</i><small>${fmtNum(a[k].pcs)} pcs</small></td>` : `<td class="num z">–</td>`)).join("") +
@@ -2307,19 +2323,43 @@ const ffFilterTxt = () => (ffAllOn() ? "Semua" : FF_GRP.flatMap(([g]) => ffChans
 function ffChips() {
   const n = (f) => fmtNum(FF.rows.filter(f).length);
   const chip = (attr, v, label, state, cnt, cls) => `<button type="button" role="checkbox" aria-checked="${state}" class="ff-c ${cls}" ${attr}="${esc(v)}"><i aria-hidden="true">${state === "true" ? "✓" : state === "mixed" ? "–" : ""}</i>${esc(label)}<small>${cnt}</small></button>`;
-  return `<div class="ff-f">${FF_GRP.map(([g, l]) => {
-    const cs = ffChans(g), on = cs.filter(ffOn).length;
-    return `<div class="ff-g">${chip("data-ffgrp", g, l, on === cs.length ? "true" : on ? "mixed" : "false", n((r) => r.grp === g), "m")}${cs.length > 1 ? cs.map((c) => chip("data-ffch", c, c, String(ffOn(c)), n((r) => r.ch === c), "")).join("") : ""}</div>`;
-  }).join("")}${ffAllOn() ? "" : `<button type="button" class="ff-x" data-ffall>Centang semua</button>`}</div>`;
+  const any = FF_GRP.some(([g]) => ffChans(g).some(ffOn));
+  return `<div class="ff-f" role="group" aria-label="Filter channel"><div class="ff-g">${chip("data-ffall", "1", "Semua", ffAllOn() ? "true" : any ? "mixed" : "false", n(() => true), "m")}</div>${FF_GRP.map(([g, l]) => {
+    const cs = ffChans(g), on = cs.filter(ffOn).length, kids = cs.filter((c) => !ffOn(c) || FF.rows.some((r) => r.ch === c));   // channel tanpa order disembunyikan
+    return `<div class="ff-g">${chip("data-ffgrp", g, l.replace(/ .*\(.*/, "").replace("Order ", ""), on === cs.length ? "true" : on ? "mixed" : "false", n((r) => r.grp === g), "m")}${cs.length > 1 ? kids.map((c) => chip("data-ffch", c, c, String(ffOn(c)), n((r) => r.ch === c), "")).join("") : ""}</div>`;
+  }).join("")}</div>`;
 }
-function ffDetail(rows) {
-  const size = 25, pages = Math.max(1, Math.ceil(rows.length / size)); FF.pg = Math.min(Math.max(1, FF.pg), pages);
-  const pn = new Map(FF.pulls.flatMap((p) => p.rows.map((r) => [r.order_id, p.no])));
-  const tone = { picking: "b-low", packing: "b-mid", ready: "b-ok", done: "b-ok", cancel: "b-high", other: "b-gray" };
-  const body = rows.slice((FF.pg - 1) * size, FF.pg * size).map((r) => `<tr><td><b>${esc(r.order_no)}</b></td><td>${pn.get(r.order_id)}</td><td>${ffHm(r.pull)}</td><td>${esc(r.ch)}</td><td>${esc(r.brand)}</td><td>${esc(r.courier || "–")}</td><td class="num">${r.qty == null ? "–" : fmtNum(r.pcs)}</td><td><span class="badge ${tone[r.st]}">${FF_STL[r.st]}</span></td></tr>`).join("");
-  return `<details class="panel ff-p" data-ffdet ${FF.open ? "open" : ""}><summary><b>Detail order</b> <span class="sub">${fmtNum(rows.length)} order</span></summary>
-    <div class="ff-w"><table class="ff"><thead><tr><th>No. order</th><th>Tarikan</th><th>Ditarik</th><th>Channel</th><th>Brand</th><th>Kurir</th><th class="num">Qty</th><th>Status</th></tr></thead><tbody>${body}</tbody></table></div>
-    <div class="pager"><button type="button" data-ffpg="-1" ${FF.pg <= 1 ? "disabled" : ""}>‹ Sebelumnya</button><span>Hal ${FF.pg} / ${pages}</span><button type="button" data-ffpg="1" ${FF.pg >= pages ? "disabled" : ""}>Berikutnya ›</button></div></details>`;
+// ---- kartu "perlu dikerjakan sekarang": hanya hal yang belum terlihat di tabel ----
+// order yang sudah dibayar tetapi masih di antrean penjualan (14 hari terakhir); hanya untuk hari ini. null = tidak tersedia
+async function ffWaiting(day) {
+  if (day !== wibToday()) return null;
+  const key = `ffw:${day}:${S.wh}`; if (S.cache[key]) return S.cache[key];
+  try {
+    const r = await trAll(() => whQ(sb.from("orders").select("order_id,order_no,source,ordered_at")).eq("stage", "new").in("jubelio_status", ["PAID", "READY_TO_PROCESS"]).gte("ordered_at", addDays(day, -14) + "T00:00:00+07:00").order("order_id"));
+    return (S.cache[key] = r.filter((o) => !/^jubelio-pos/i.test(o.source || "")).map((o) => ({ ...o, ch: ffChannel(o)[1] })));
+  } catch (err) { console.warn("ffWaiting", err); return null; }
+}
+const ffDur = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)), h = Math.floor(m / 60), d = Math.floor(h / 24); return d ? `${d}h ${h % 24}j` : h ? `${h}j ${m % 60}m` : `${m}m`; };
+const ffTile = (l, v, sub, c, tip) => `<div class="${c || ""}" title="${esc(tip)}"><span>${l}</span><b>${v}</b><small>${esc(sub)}</small></div>`;
+function ffWaitTile() {
+  if (!FF.wait) return "";
+  const pulled = new Set(FF.rows.map((r) => r.order_id)), w = FF.wait.filter((o) => ffOn(o.ch) && !pulled.has(o.order_id)), old = Math.min(...w.map((o) => Date.parse(o.ordered_at)));
+  return ffTile("Belum ditarik", fmtNum(w.length), w.length ? `tertua ${ffDur(Date.now() - old)}` : "antrean kosong", w.length ? "" : "ok", "Sudah dibayar tetapi masih di antrean penjualan, order 14 hari terakhir");
+}
+function ffCards(cur, sp) {
+  const open = (r) => r.st !== "ready" && r.st !== "done" && r.st !== "cancel", left = cur.filter(open), cnt = (f) => left.filter(f).length;
+  const svc = (s) => cnt((r) => ffSvc(r.courier) === s), ins = svc("Instant"), same = svc("Same Day");
+  const lateP = (sp ? [sp] : FF.pulls).find((p) => p.rows.some(open));
+  const work = left.filter((r) => r.st === "picking" || r.st === "packing"), old = work.length ? work.reduce((a, b) => (b.pull < a.pull ? b : a)) : null;
+  const act = cnt((r) => FF_OPT.includes(r.st)), actTxt = FF_ST.filter(([k]) => FF_OPT.includes(k)).map(([k, l]) => [l, cnt((r) => r.st === k)]).filter((x) => x[1]).map(([l, n]) => `${l} ${n}`).join(" · ");
+  return `<div class="ff-k">${[
+    ffTile("Instant & Same Day", fmtNum(ins + same), ins + same ? `Instant ${ins} · Same Day ${same}` : "semua siap kirim", ins + same ? "hot" : "ok", "Order Instant dan Same Day yang belum siap kirim"),
+    ffTile("Sisa order", fmtNum(left.length), left.length ? `picking ${fmtNum(cnt((r) => r.st === "picking"))} · packing ${fmtNum(cnt((r) => r.st === "packing"))}` : "semua selesai", left.length ? "" : "ok", "Order yang belum siap kirim, tidak termasuk batal"),
+    ffTile("Tarikan tertinggal", lateP ? ffName(lateP.no) : "–", lateP ? `sisa ${fmtNum(lateP.rows.filter(open).length)} dari ${fmtNum(lateP.rows.length)} order` : "semua tarikan selesai", lateP ? "" : "ok", "Tarikan paling awal yang belum selesai"),
+    ffTile("Menunggu terlama", old ? ffDur(Date.now() - old.pull) : "–", old ? old.order_no : "tidak ada antrean", old ? "" : "ok", "Lama sejak ditarik untuk order tertua yang masih picking atau packing" + (old ? `: ${old.order_no}` : "")),
+    ffTile("Perlu tindakan", fmtNum(act), actTxt || "tidak ada", act ? "hot" : "ok", "Order yang sudah ditarik lalu statusnya mundur: stok kosong, antre ulang, atau pending"),
+    ffWaitTile(),
+  ].join("")}</div>`;
 }
 function ffPaint() {
   const box = $("ff-body"); if (!box) return;
@@ -2328,11 +2368,10 @@ function ffPaint() {
   const vis = FF.pulls.flatMap((p) => p.rows);
   const sp = FF.pulls.find((p) => p.no === FF.sel); if (!sp) FF.sel = 0;
   const xb = $("ff-xlsx"); if (xb) xb.disabled = !vis.length;
-  if (!FF.rows.length) { box.innerHTML = `<div class="panel"><div class="empty">Belum ada order yang ditarik pada ${esc(longDay(FF.day))} di ${esc(whName())}.</div></div>`; return; }
+  if (!FF.rows.length) { box.innerHTML = `<div class="panel"><div class="empty">Belum ada order yang ditarik pada ${esc(longDay(FF.day))} di ${esc(whName())}.</div></div>` + (FF.wait ? `<div class="ff-k">${ffWaitTile()}</div>` : ""); return; }
   if (!vis.length) { box.innerHTML = ffChips() + `<div class="panel"><div class="empty">Tidak ada order untuk channel yang dicentang.</div></div>`; return; }
   const cur = sp ? sp.rows : vis, a = ffSum(cur), all = ffSum(vis);
   const what = sp ? `${ffName(sp.no)} (${ffRange(sp)})` : "Semua tarikan";
-  const tile = (l, v, sub, c) => `<div class="${c || ""}"><span>${l}</span><b>${v}</b><small>${sub}</small></div>`;
   const pullRow = (no, name, time, s) => `<tr class="pick${FF.sel === no ? " on" : ""}${no ? "" : " tot"}"><td><button type="button" class="ff-b" data-ffsel="${no}" aria-pressed="${FF.sel === no}"><b>${name}</b><small>${time}</small></button></td>${ffCells(s)}<td class="ff-dl"><button type="button" class="ff-x" data-ffdl="${no}" title="Unduh detail ${name} (Excel)" aria-label="Unduh detail ${name}, Excel">Excel</button></td></tr>`;
   const chan = FF_GRP.filter(([g]) => ffChans(g).some(ffOn)).map(([g, l]) => {
     const rs = cur.filter((r) => r.grp === g), by = new Map();
@@ -2342,17 +2381,22 @@ function ffPaint() {
     const sub = g === "manual" ? [] : [...by].sort((x, y) => y[1].length - x[1].length);
     return `<tr class="g"><td><b>${l}</b></td>${ffCells(ffSum(rs))}</tr>` + (g === "sttb" && sub.length < 2 ? "" : sub.map(([c, x]) => `<tr class="s"><td>${esc(c)}</td>${ffCells(ffSum(x))}</tr>`).join(""));
   }).join("");
+  const sisa = (x) => `<td class="num"><b>${x.base - x.ok ? fmtNum(x.base - x.ok) : "–"}</b></td>`;
+  const kurir = ffByCourier(cur).map(([s, l]) => { const t = ffSum(l.flatMap((x) => x.rows)), solo = l.length === 1 && l[0].name === s;
+    return `<tr class="g"><td><b>${esc(s)}</b></td>${ffCells(t)}${sisa(t)}</tr>` + (solo ? "" : l.map((x) => { const b = ffSum(x.rows); return `<tr class="s"><td>${esc(x.name)}</td>${ffCells(b)}${sisa(b)}</tr>`; }).join("")); }).join("");
   const brand = ffByBrand(cur).map(([b, rs]) => `<tr><td><b>${esc(b)}</b></td>${ffCells(ffSum(rs))}</tr>`).join("");
   const noQty = cur.filter((r) => r.qty == null).length;
   box.innerHTML = ffChips() + `
-    <div class="ff-k">${tile("Total ditarik", fmtNum(a.n), `${fmtNum(a.pcs)} pcs`, "t")}${ffStCols().map(([k, l]) => tile(l, fmtNum(a[k].n), `${ffPct(a[k].n, a.n)} · ${fmtNum(a[k].pcs)} pcs`, k)).join("")}${tile("Selesai", ffPct(a.ok, a.base), `sisa ${fmtNum(a.base - a.ok)} order`, "p")}</div>
-    <section class="panel ff-p"><h3>Per tarikan</h3><div class="sub">Klik tarikan untuk menyaring angka di atas serta tabel channel dan brand di bawah.</div>
+    ${ffCards(cur, sp)}
+    <section class="panel ff-p"><h3>Per tarikan</h3><div class="sub">Klik tarikan untuk menyaring kartu di atas serta semua tabel di bawah.</div>
       <div class="ff-w"><table class="ff">${ffHead("Tarikan").replace("</tr></thead>", "<th></th></tr></thead>")}<tbody>${pullRow(0, "Semua tarikan", `${FF.pulls.length} tarikan`, all)}${FF.pulls.map((p) => pullRow(p.no, ffName(p.no), ffRange(p), ffSum(p.rows))).join("")}</tbody></table></div></section>
+    <section class="panel ff-p"><h3>Per kurir · ${what}</h3><div class="sub">Urut prioritas layanan, lalu sisa terbanyak. Sisa = order yang belum siap kirim, tidak termasuk batal.</div>
+      <div class="ff-w"><table class="ff">${ffHead("Kurir").replace("</tr></thead>", `<th class="num">Sisa</th></tr></thead>`)}<tbody>${kurir}<tr class="tot"><td><b>Total</b></td>${ffCells(a)}${sisa(a)}</tr></tbody></table></div></section>
     <section class="panel ff-p"><h3>Per channel · ${what}</h3><div class="sub">Angka tebal = order, persen = porsi dari total order di baris itu.</div>
       <div class="ff-w"><table class="ff">${ffHead("Channel")}<tbody>${chan}<tr class="tot"><td><b>Total</b></td>${ffCells(a)}</tr></tbody></table></div>
       ${noQty ? `<div class="sub" style="margin:8px 0 0">Qty ${fmtNum(noQty)} order belum terisi dari Jubelio, jadi pcs sebenarnya bisa lebih besar.</div>` : ""}</section>
     <section class="panel ff-p"><h3>Per brand · ${what}</h3><div class="sub">Gabungan semua channel: marketplace, offline store, dan order manual.</div>
-      <div class="ff-w"><table class="ff">${ffHead("Brand")}<tbody>${brand}<tr class="tot"><td><b>Total</b></td>${ffCells(a)}</tr></tbody></table></div></section>${ffDetail(cur)}`;
+      <div class="ff-w"><table class="ff">${ffHead("Brand")}<tbody>${brand}<tr class="tot"><td><b>Total</b></td>${ffCells(a)}</tr></tbody></table></div></section>`;
 }
 async function renderFulfil() {
   if (!FF.day) FF.day = wibToday();
@@ -2365,13 +2409,13 @@ async function renderFulfil() {
       <label class="field" title="Kelompok dengan order lebih sedikit dari ini dianggap susulan dan masuk ke tarikan dengan jam terdekat"><span class="fl">Min. order</span><select id="ff-min">${[1, 5, 10, 20].map((g) => `<option value="${g}" ${g === FF.min ? "selected" : ""}>${g}</option>`).join("")}</select></label>
       <button class="btn pri" id="ff-xlsx">Unduh Excel</button></div>`;
   if (!S.silent) el.innerHTML = head + loading();
-  const day = FF.day, wh = S.wh, rows = await ffLoad(day);
+  const day = FF.day, wh = S.wh, [rows, wait] = await Promise.all([ffLoad(day), ffWaiting(day)]);
   if (S.page !== "fulfil" || day !== FF.day || wh !== S.wh) return;   // pilihan sudah berganti: hasil ini basi
-  FF.rows = rows;
+  FF.rows = rows; FF.wait = wait;
   el.innerHTML = head + `<div id="ff-body"></div>${gloss("fulfil")}`;
   ffPaint(); stampNow();
 }
-GLOSS.fulfil = [["Ditarik", "order keluar dari antrean penjualan dan masuk proses pesanan, yaitu saat statusnya pertama kali berubah dari Baru di Jubelio. Tanggal yang dipilih adalah tanggal tarik, bukan tanggal order dibuat."], ["Tarikan 1, 2, dst", "order yang ditarik berdekatan digabung menjadi satu tarikan. Bila tidak ada order yang ditarik selama jeda yang dipilih (mis. 15 menit), order berikutnya masuk tarikan baru."], ["Susulan", "order yang dipindah satuan atau dalam kelompok kecil, di bawah angka Min. order. Order ini dimasukkan ke tarikan dengan jam terdekat dan jumlahnya tertulis di samping jam tarikan. Pilih Min. order 1 untuk menampilkan setiap pindahan sebagai tarikan sendiri."], ["Filter channel", "channel yang dicentang saja yang dihitung di semua angka, tabel, detail order, dan file Excel. Nomor tarikan tetap sama walau channel disaring."], ["Status", "posisi order saat ini. Untuk tanggal lampau, yang tampil tetap status terbaru, bukan status pada hari itu."], ["Selesai", "(Siap kirim + Terkirim) dibagi total order yang tidak batal."], ["Marketplace", "Shopee, TikTok/Tokopedia (nomor TT-), Tokopedia (nomor TP-), Plugo, dan kanal online lain. Penjualan kasir store (Jubelio POS) tidak dihitung."], ["Offline Store", "order transfer ke store bernomor STTB- atau ACB-. Transfer bisa langsung berstatus siap kirim tanpa melewati picking."], ["Order Manual", "order yang dibuat manual di Jubelio (sumber Internal) selain STTB/ACB."], ["Brand", "untuk STTB/ACB dari kode brand di nomor order, untuk order lain dari nama toko di Jubelio. Order SO- tanpa brand masuk \"Tanpa brand\"."], ["Catatan data", "status disinkron dari Jubelio tiap 5 menit. Data tarikan tersedia sejak 9 Des 2026."]];
+GLOSS.fulfil = [["Kartu di atas", "hal yang perlu didahulukan. Instant & Same Day dan Sisa order = belum siap kirim. Tarikan tertinggal = tarikan paling awal yang belum selesai. Menunggu terlama = lama sejak ditarik untuk order tertua yang masih picking atau packing (h = hari, j = jam, m = menit). Perlu tindakan = stok kosong, antre ulang, atau pending. Belum ditarik = sudah dibayar tetapi masih di antrean penjualan, hanya tampil untuk hari ini dan tidak ikut pilihan tarikan."], ["Ditarik", "order keluar dari antrean penjualan dan masuk proses pesanan, yaitu saat statusnya pertama kali berubah dari Baru di Jubelio. Tanggal yang dipilih adalah tanggal tarik, bukan tanggal order dibuat."], ["Tarikan 1, 2, dst", "order yang ditarik berdekatan digabung menjadi satu tarikan. Bila tidak ada order yang ditarik selama jeda yang dipilih (mis. 15 menit), order berikutnya masuk tarikan baru."], ["Susulan", "order yang dipindah satuan atau dalam kelompok kecil, di bawah angka Min. order. Order ini dimasukkan ke tarikan dengan jam terdekat dan jumlahnya tertulis di samping jam tarikan. Pilih Min. order 1 untuk menampilkan setiap pindahan sebagai tarikan sendiri."], ["Filter channel", "channel yang dicentang saja yang dihitung di semua angka, tabel, dan file Excel. Nomor tarikan tetap sama walau channel disaring."], ["Status", "posisi order saat ini. Untuk tanggal lampau, yang tampil tetap status terbaru, bukan status pada hari itu."], ["Stok kosong, Antre ulang, Pending", "order yang sudah ditarik lalu statusnya mundur di Jubelio: stok kosong (EMPTY_STOCK), menunggu diproses ulang (PAID / READY_TO_PROCESS), atau tertahan (PENDING). Tetap dihitung belum selesai. Kolomnya hanya tampil bila ada isinya. Lainnya = status Jubelio yang belum dikenal aplikasi."], ["Selesai", "(Siap kirim + Terkirim) dibagi total order yang tidak batal."], ["Marketplace", "Shopee, TikTok/Tokopedia (nomor TT-), Tokopedia (nomor TP-), Plugo, dan kanal online lain. Penjualan kasir store (Jubelio POS) tidak dihitung."], ["Offline Store", "order transfer ke store bernomor STTB- atau ACB-. Transfer bisa langsung berstatus siap kirim tanpa melewati picking."], ["Order Manual", "order yang dibuat manual di Jubelio (sumber Internal) selain STTB/ACB."], ["Brand", "untuk STTB/ACB dari kode brand di nomor order, untuk order lain dari nama toko di Jubelio. Order SO- tanpa brand masuk \"Tanpa brand\"."], ["Per kurir", "layanan dibaca dari nama kurir di Jubelio dan diurutkan dari yang paling cepat: Instant, Same Day, Next Day, Reguler, Hemat / Kargo, lalu Ambil Sendiri. Sisa adalah order yang masih harus dikerjakan sampai siap kirim."], ["Catatan data", "status disinkron dari Jubelio tiap 5 menit. Data tarikan tersedia sejak 9 Des 2026."]];
 // ---- Excel: detail per nomor order, lalu ringkasan dan per tarikan. no = 0: semua tarikan ----
 async function ffXlsx(btn, no) {
   const t0 = btn.textContent; btn.disabled = true; btn.textContent = "Menyiapkan…";
@@ -2399,8 +2443,15 @@ async function ffXlsx(btn, no) {
       ...pulls.flatMap((p) => { const pre = [p.no, ffHm(p.from), ffHm(p.to)]; return [...chanRows(p.rows, pre), [...pre, "Total", "", ...vals(p.rows)]]; })], 0);
     add("Per Brand", [["Tarikan", "Brand", ...heads],
       ...(pulls.length > 1 ? [["Semua", rows]] : []).concat(pulls.map((p) => [p.no, p.rows])).flatMap(([pn, rs]) => [...ffByBrand(rs).map(([b, x]) => [pn, b, ...vals(x)]), [pn, "Total", ...vals(rs)]])], 0);
-    add("Detail Order", [["No", "No. order", "Tarikan", "Waktu tarik", "Brand", "Kelompok", "Channel", "Toko", "Kurir", "Gudang", "Qty (pcs)", "Status", "Status Jubelio", "Order dibuat", "Mulai picking", "Selesai picking", "Siap kirim", "Terkirim"],
-      ...pulls.flatMap((p) => p.rows.map((r) => [p.no, r])).map(([pn, r], i) => [i + 1, String(r.order_no || ""), pn, dt(r.pull), r.brand, FF_GRP.find((g) => g[0] === r.grp)[1], r.ch, r.store_name || "", r.courier || "", r.warehouse_name || "", r.qty == null ? "" : r.pcs, FF_STL[r.st], r.jubelio_status || "", dt(r.ordered_at), dt(r.at.picking), dt(r.at.packing), dt(r.at.ready_to_ship), dt(r.at.done)])], 0);
+    const left = (rs) => { const a = ffSum(rs); return a.base - a.ok; };
+    add("Per Kurir", [["Tarikan", "Layanan", "Kurir", ...heads, "Sisa order"],
+      ...(pulls.length > 1 ? [["Semua", rows]] : []).concat(pulls.map((p) => [p.no, p.rows])).flatMap(([pn, rs]) => [...ffByCourier(rs).flatMap(([s, l]) => l.map((x) => [pn, s, x.name, ...vals(x.rows), left(x.rows)])), [pn, "Total", "", ...vals(rs), left(rs)]])], 0);
+    const staff = new Map((await chunkAll(rows.map((r) => r.order_id), 120, (part) => sb.from("staff_activity").select("order_id,role,staff,ref_no").in("order_id", part))).flatMap((r) => { if (r.error) throw new Error(r.error.message); return r.data || []; }).map((s) => [s.order_id + s.role, s]));
+    const who = (id, role) => { const s = staff.get(id + role) || {}; return [s.ref_no || "", s.staff || ""]; };
+    add("Detail Order", [["No", "No. order", "Tarikan", "Waktu tarik", "Brand", "Kelompok", "Channel", "Toko", "Layanan", "Kurir", "Gudang", "Total SKU", "Total pcs", "Status", "Status Jubelio", "No. picklist", "Picker", "No. packlist", "Packer", "Order dibuat", "Invoice dibuat", "Resi dibuat", "Mulai picking", "Selesai picking", "Siap kirim", "Terkirim", "Alasan batal"],
+      ...pulls.flatMap((p) => p.rows.map((r) => [p.no, r])).map(([pn, r], i) => [i + 1, String(r.order_no || ""), pn, dt(r.pull), r.brand, FF_GRP.find((g) => g[0] === r.grp)[1], r.ch, r.store_name || "", ffSvc(r.courier), r.courier || "", r.warehouse_name || "", r.sku_count ?? "", r.qty == null ? "" : r.pcs, FF_STL[r.st], r.jubelio_status || "", ...who(r.order_id, "picker"), ...who(r.order_id, "packer"), dt(r.ordered_at), dt(r.invoice_created_at), dt(r.awb_created_at), dt(r.at.picking), dt(r.at.packing), dt(r.at.ready_to_ship), dt(r.at.done),
+        // Jubelio juga mengisi alasan batal di order yang tidak batal, jadi hanya ditulis untuk order batal
+        r.st === "cancel" ? [r.cancel_reason, r.cancel_reason_detail].filter(Boolean).join(" - ") : ""])], 0);
     wb.SheetNames.unshift(wb.SheetNames.pop());   // Detail Order tampil pertama saat file dibuka
     X.writeFile(wb, `daily-fulfilment-${day}${no ? "-" + ffName(no).toLowerCase().replace(" ", "-") : ""}${part ? "-filter" : ""}.xlsx`);
   } catch (err) { alert("Gagal membuat file Excel: " + (err.message || err)); }
@@ -2414,16 +2465,14 @@ document.addEventListener("click", (e) => {
     const g = c.dataset.ffgrp, ch = c.dataset.ffch;
     if (ch) { if (ffOn(ch)) FF.off.add(ch); else FF.off.delete(ch); }
     else if (g) { const cs = ffChans(g), full = cs.every(ffOn); for (const x of cs) if (full) FF.off.add(x); else FF.off.delete(x); }
-    else FF.off.clear();
-    FF.pg = 1; ffPaint();
-    const f = ch || g ? [...document.querySelectorAll(ch ? "[data-ffch]" : "[data-ffgrp]")].find((b) => (ch ? b.dataset.ffch === ch : b.dataset.ffgrp === g)) : null; if (f) f.focus({ preventScroll: true });
+    else if (ffAllOn()) FF_GRP.forEach(([x]) => ffChans(x).forEach((y) => FF.off.add(y))); else FF.off.clear();
+    ffPaint();
+    const f = [...document.querySelectorAll(ch ? "[data-ffch]" : g ? "[data-ffgrp]" : "[data-ffall]")].find((b) => (ch ? b.dataset.ffch === ch : g ? b.dataset.ffgrp === g : true)); if (f) f.focus({ preventScroll: true });
     return;
   }
-  const pg = e.target.closest("[data-ffpg]"); if (pg) { FF.pg += Number(pg.dataset.ffpg); return ffPaint(); }
-  const n = e.target.closest("[data-ffday]"); if (n) { FF.pg = 1; const k = Number(n.dataset.ffday); FF.day = k ? addDays(FF.day, k) : wibToday(); FF.sel = 0; return render(); }
-  const r = e.target.closest(".ff tr.pick"); if (r) { const b = r.querySelector("[data-ffsel]"), k = Number(b.dataset.ffsel); FF.sel = FF.sel === k ? 0 : k; FF.pg = 1; ffPaint(); const f = document.querySelector(`[data-ffsel="${k}"]`); if (f) f.focus({ preventScroll: true }); }
+  const n = e.target.closest("[data-ffday]"); if (n) { const k = Number(n.dataset.ffday); FF.day = k ? addDays(FF.day, k) : wibToday(); FF.sel = 0; return render(); }
+  const r = e.target.closest(".ff tr.pick"); if (r) { const b = r.querySelector("[data-ffsel]"), k = Number(b.dataset.ffsel); FF.sel = FF.sel === k ? 0 : k; ffPaint(); const f = document.querySelector(`[data-ffsel="${k}"]`); if (f) f.focus({ preventScroll: true }); }
 });
-document.addEventListener("toggle", (e) => { if (e.target.dataset && e.target.dataset.ffdet != null) FF.open = e.target.open; }, true);
 document.addEventListener("change", (e) => {
   if (S.page !== "fulfil") return;
   if (e.target.id === "ff-day") { const v = e.target.value; if (!v) return; FF.day = v > wibToday() ? wibToday() : v < FF_START ? FF_START : v; FF.sel = 0; return render(); }
