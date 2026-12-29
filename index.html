@@ -4782,13 +4782,13 @@ document.addEventListener("input", (e) => { if (e.target.id === "tg-note") TG.no
 
 // ===== Transfer Stock Binloc: pindah stok antar rak dalam satu gudang (Internal Transfer Jubelio) =====
 // Edge function binloc-transfer: stok rak dibaca langsung dari Jubelio, lalu dibuat Transfer Keluar internal + Penerimaan internal.
-// Tahap 1 (pick): scan rak asal -> pilih SKU + qty -> konfirmasi ambil. Barang masuk daftar bawaan (BL.cart), Jubelio belum berubah.
+// Tahap 1 (pick): scan rak asal -> scan barang satu per satu (1 scan = 1 pcs, qty tidak bisa diketik) -> konfirmasi ambil. Barang masuk daftar bawaan (BL.cart), Jubelio belum berubah.
 // Tahap 2 (put) : scan rak tujuan -> konfirmasi produk yang masuk -> baru dikirim ke Jubelio. Sisanya tetap dibawa untuk rak berikutnya.
 // Daftar bawaan disimpan di perangkat ini. BL.sent = kiriman yang hasilnya belum diketahui; dicocokkan dengan riwayat sebelum boleh mengirim lagi.
-const BL = { who: "", loc: "", step: "pick", from: null, pick: [], cart: [], to: null, put: {}, qty: 1, note: "", busy: "", msg: null, hist: null, histErr: "", sent: null, bq: "" };document.head.insertAdjacentHTML("beforeend", `<style>
+const BL = { who: "", loc: "", step: "pick", from: null, pick: [], cart: [], to: null, put: {}, note: "", busy: "", msg: null, hist: null, histErr: "", sent: null, bq: "" };document.head.insertAdjacentHTML("beforeend", `<style>
 #bl-root .bl-steps{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}#bl-root .bl-box{border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;min-width:0}#bl-root .bl-box.on{border-color:var(--acc)}
 #bl-root .bl-box small{display:block;font-size:12px;color:var(--mute)}#bl-root .bl-box b{display:block;font-size:19px;line-height:1.35;overflow-wrap:anywhere}#bl-root .bl-box .pk-btn{margin-top:6px}
-#bl-root .pk-btn{min-height:34px;height:auto;padding:6px 14px;font-size:13px}#bl-root .bl-scan{display:flex;gap:8px;flex-wrap:wrap}#bl-root .bl-scan .pk-in{height:42px;font-size:15px}#bl-root .bl-scan .bl-q{flex:0 0 78px;min-width:0;text-align:center}
+#bl-root .pk-btn{min-height:34px;height:auto;padding:6px 14px;font-size:13px}#bl-root .bl-scan{display:flex;gap:8px;flex-wrap:wrap}#bl-root .bl-scan .pk-in{height:42px;font-size:15px}
 #bl-root td input.ac-in{min-width:0;width:76px;flex:none;text-align:right}#bl-root .pk-msg{font-weight:600}#bl-root .pk-msg small{display:block;font-weight:500}
 @media (max-width:700px){#bl-root .bl-steps{gap:8px}#bl-root .bl-box{padding:9px 11px}#bl-root .bl-box b{font-size:16px}#bl-root .pk-btn{min-height:40px}#bl-root #bl-scan{flex:1 1 100%}#bl-root .bl-scan .pk-btn{flex:1}}
 </style>`);
@@ -4820,7 +4820,21 @@ async function renderBinloc() {
 }async function blHist() {
   const loc = BL.loc; if (!loc) return;
   try { const r = await blCall({ action: "history", location_id: Number(loc) }); if (BL.loc !== loc) return; BL.hist = r.rows; BL.histErr = ""; } catch (e) { BL.histErr = e.message || String(e); }
-  blPaint();
+  blPaintHist();
+}
+// hanya riwayat yang digambar ulang, supaya scan atau qty yang sedang diketik tidak hilang
+const blPaintHist = () => { const h = $("bl-hist"); if (h && S.page === "binloc") h.innerHTML = blHistHtml(); };
+// Penerimaan ke rak tujuan berjalan di server; pantau lewat riwayat dan beri tahu hasilnya.
+async function blWatch(id, loc, what) {
+  for (let i = 0; i < 25; i++) {
+    await new Promise((r) => setTimeout(r, i < 5 ? 3000 : 5000));
+    if (BL.who !== S.email) return;
+    let h; try { const r = await blCall({ action: "history", location_id: Number(loc) }); h = r.rows.find((x) => x.id === id); if (BL.loc === loc) { BL.hist = r.rows; BL.histErr = ""; blPaintHist(); } } catch (_) { continue; }
+    if (!h || h.status === "receiving") continue;
+    if (h.status === "done") return ccToast(`${what} sudah masuk. No. Jubelio ${h.out_no}.`);
+    pkBeep(false); return ccToast(`${what} belum masuk. Jangan buat ulang; tekan Lanjutkan di riwayat Transfer Stock Binloc.`, 1);
+  }
+  pkBeep(false); ccToast(`${what} belum dipastikan masuk. Cek riwayat Transfer Stock Binloc.`, 1);
 }
 // satu per satu supaya scan cepat berturut-turut tidak saling mendahului
 let blQ = Promise.resolve();
@@ -4831,7 +4845,6 @@ function blRun(label, fn) {
     BL.busy = ""; if (BL.msg) pkBeep(!BL.msg.err); blPaint(); blCamFb();
   }));
 }
-const blInt = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 ? n : 0; };
 function blAdd(it, qty) {
   if (it.serial) throw new Error(`${it.sku} memakai serial / batch. Pindahkan langsung di Jubelio.`);
   const left = it.qty - blUsed(it.item_id, BL.from.bin_id);
@@ -4847,7 +4860,7 @@ function blScan(raw) {
     const loc = Number(BL.loc);
     if (BL.step === "put") {
       if (BL.to) throw new Error(`Rak tujuan ${BL.to.code} sudah dipilih. Konfirmasi produknya, atau tekan Ganti rak.`);
-      const b = await blCall({ action: "bin", location_id: loc, code });
+      const b = await blCall({ action: "bin", location_id: loc, code, light: true });
       if (BL.cart.every((l) => l.from_bin_id === b.bin_id)) throw new Error(`${b.code} adalah rak asal barang ini. Scan rak lain.`);
       BL.to = b; BL.put = {}; for (const l of BL.cart) BL.put[blKey(l)] = l.from_bin_id === b.bin_id ? 0 : l.qty;
       return blSay(`Rak tujuan ${b.code}`, false, "Periksa produk dan qty, lalu konfirmasi.");
@@ -4857,13 +4870,14 @@ function blScan(raw) {
       if (!b.items.length) throw new Error(`Rak ${b.code} tidak punya stok tersedia.`);
       BL.from = b; return blSay(`Rak asal ${b.code}`, false, "Lanjutkan dengan scan SKU yang diambil.");
     }
-    let it = BL.from.items.find((x) => x.sku.toUpperCase() === code.toUpperCase());
+    const f = BL.from, same = (x) => x.sku.toUpperCase() === code.toUpperCase();
+    let it = f.items.find(same) || (f.extra || []).find(same);
     if (!it) {
-      try { it = await blCall({ action: "sku", location_id: loc, bin_id: BL.from.bin_id, sku: code }); }
+      try { it = await blCall({ action: "sku", location_id: loc, bin_id: f.bin_id, sku: code }); (f.extra = f.extra || []).push(it); }
       catch (e) { throw new Error(`${e.message} Untuk mengambil dari rak lain, konfirmasi dulu atau tekan Ganti rak.`); }
     }
-    const q = BL.qty; blAdd(it, q); BL.qty = 1;
-    blSay(`${it.sku} +${fmtNum(q)}`, false, `Diambil dari ${BL.from.code}`);
+    blAdd(it, 1);
+    blSay(`${it.sku}: ${fmtNum(BL.pick.find((l) => blKey(l) === it.item_id + ":" + f.bin_id).qty)} pcs`, false, `Diambil dari ${f.code}`);
   });
 }
 // tahap 1 selesai: barang dibawa petugas, Jubelio belum berubah
@@ -4871,7 +4885,7 @@ function blConfirmPick() {
   if (!BL.pick.length || BL.busy) return;
   const n = sum(BL.pick, "qty");
   for (const l of BL.pick) { const o = BL.cart.find((c) => blKey(c) === blKey(l)); if (o) { o.qty += l.qty; o.max = l.max; } else BL.cart.push(l); }
-  Object.assign(BL, { pick: [], from: null, to: null, put: {}, step: "put", bq: "", qty: 1 });
+  Object.assign(BL, { pick: [], from: null, to: null, put: {}, step: "put", bq: "" });
   blSave(); blSay(`${fmtNum(n)} pcs diambil`, false, "Bawa ke rak tujuan, lalu scan raknya."); pkBeep(true); blPaint(); scrollTo(0, 0);
 }
 function blTake(lines) {
@@ -4889,6 +4903,7 @@ async function blSettle(sure) {
   if (h && h.status !== "failed") {
     blTake(s.lines);
     if (h.status === "done") return blSay(`${fmtNum(h.total_qty)} pcs sudah masuk rak ${s.to}`, false, `No. Jubelio ${h.out_no}. ${blLeft()}`);
+    if (h.status === "receiving") { blWatch(h.id, s.loc, `${fmtNum(h.total_qty)} pcs ke rak ${s.to}`); return blSay(`${fmtNum(h.total_qty)} pcs sedang dimasukkan ke rak ${s.to}`, false, `Tidak perlu ditunggu. ${blLeft()}`); }
     return blSay(`Kiriman ke rak ${s.to} belum selesai`, true, h.status === "unknown" ? "Cek Internal Transfer di Jubelio sebelum memindahkan barang ini lagi." : "Jangan buat ulang. Pantau statusnya di riwayat; bila muncul tombol Lanjutkan, tekan tombol itu.");
   }
   // riwayat hanya 30 baris: tidak ketemu baru berarti tidak terkirim bila jangkauannya melewati waktu kirim
@@ -4902,12 +4917,13 @@ async function blSend() {
   if (!lines.length) { blSay("Belum ada produk yang ditaruh di rak ini.", true); return blPaint(); }
   if (lines.some((l) => l.from_bin_id === to.bin_id)) { blSay("Ada produk yang berasal dari rak ini. Isi qty-nya 0.", true); return blPaint(); }
   if (!confirm(`Taruh ${fmtNum(n)} pcs (${fmtNum(lines.length)} baris) di rak ${to.code}?\n\nStok rak di Jubelio langsung berubah.`)) return;
-  await blRun("Memindahkan stok di Jubelio. Jangan tutup halaman ini…", async () => {
+  await blRun("Mencatat transfer di Jubelio…", async () => {
     BL.sent = { rid: Date.now().toString(36) + Math.random().toString(36).slice(2, 10), at: Date.now(), loc: BL.loc, to: to.code, lines: lines.map((l) => ({ item_id: l.item_id, from_bin_id: l.from_bin_id, qty: l.qty })) }; blSave();
     try {
-      const r = await blCall({ action: "create", location_id: Number(BL.loc), request_id: BL.sent.rid, note: BL.note, lines: lines.map((l) => ({ item_id: l.item_id, sku: l.sku, from_bin_id: l.from_bin_id, to_bin_id: to.bin_id, qty: l.qty })) });
+      const r = await blCall({ action: "create", location_id: Number(BL.loc), request_id: BL.sent.rid, background: true, note: BL.note, lines: lines.map((l) => ({ item_id: l.item_id, sku: l.sku, from_bin_id: l.from_bin_id, to_bin_id: to.bin_id, qty: l.qty })) });
       blTake(lines);
       if (r.done) blSay(`${fmtNum(n)} pcs masuk rak ${to.code}`, false, `No. Jubelio ${r.out_no}. ${blLeft()}`);
+      else if (r.pending) { blWatch(r.id, BL.loc, `${fmtNum(n)} pcs ke rak ${to.code}`); blSay(`${fmtNum(n)} pcs sedang dimasukkan ke rak ${to.code}`, false, `Transfer sudah tercatat di Jubelio, tidak perlu ditunggu. ${blLeft()}`); }
       else blSay(`${r.out_no || "Transfer"} dibuat, tetapi belum masuk rak tujuan`, true, `Jangan buat ulang. Tekan Lanjutkan di riwayat. ${r.error || ""}`);
     } catch (e) {
       try { await blSettle(!!e.error); } catch (_) { blSay("Hasil kiriman belum diketahui", true, "Periksa koneksi, lalu tekan Periksa hasil."); return; }
@@ -4932,7 +4948,7 @@ function blHistHtml() {
     <div class="tablewrap scroll"><table><thead><tr><th>Waktu</th><th>No. Jubelio</th><th>Barang</th><th class="num">Pcs</th><th>Status</th><th>Oleh</th></tr></thead><tbody>${body || `<tr><td colspan="6" class="empty">${BL.hist ? "Belum ada transfer." : "Memuat…"}</td></tr>`}</tbody></table></div></section>`;
 }
 const blQtyAll = (b) => b.items.reduce((n, i) => n + i.qty, 0);
-const blScanHtml = (hint, qty, dis) => `<div class="bl-scan"><input id="bl-scan" class="pk-in" placeholder="${hint}" aria-label="${hint}" autocomplete="off" autocapitalize="characters" spellcheck="false" ${dis}>${qty ? `<input id="bl-qty" class="pk-in bl-q" type="number" min="1" inputmode="numeric" value="${BL.qty}" aria-label="Jumlah pcs" title="Jumlah pcs" ${dis}>` : ""}<button class="pk-btn pri" data-bl="ok" ${dis}>OK</button><button class="pk-btn" data-bl="cam" ${dis}>Kamera</button></div>`;
+const blScanHtml = (hint, dis) => `<div class="bl-scan"><input id="bl-scan" class="pk-in" placeholder="${hint}" aria-label="${hint}" autocomplete="off" autocapitalize="characters" spellcheck="false" ${dis}><button class="pk-btn pri" data-bl="ok" ${dis}>OK</button><button class="pk-btn" data-bl="cam" ${dis}>Kamera</button></div>`;
 const blStatHtml = () => `${BL.busy ? `<div class="pk-loading" style="margin-top:10px"><span class="pk-spin"></span>${esc(BL.busy)}</div>` : ""}${BL.msg ? `<div class="pk-msg ${BL.msg.err ? "err" : "ok"}" role="status">${esc(BL.msg.t)}${BL.msg.sub ? `<small>${esc(BL.msg.sub)}</small>` : ""}</div>` : ""}`;
 function blFormHtml() {
   const lock = BL.pick.length || BL.cart.length || BL.sent, dis = BL.busy ? "disabled" : "", put = BL.step === "put";
@@ -4942,20 +4958,20 @@ function blFormHtml() {
 }
 function blPickHtml(dis) {
   const f = BL.from, ql = BL.bq.trim().toLowerCase(), its = f ? f.items.filter((i) => !ql || (i.sku + " " + i.name).toLowerCase().includes(ql)) : [];
-  return `<section class="panel"><h3>${f ? `Rak asal ${esc(f.code)}` : "Scan rak asal"}</h3><div class="sub">${f ? `${fmtNum(f.items.length)}${f.more ? "+" : ""} SKU, ${fmtNum(blQtyAll(f))}${f.more ? "+" : ""} pcs tersedia. Scan SKU, atau pilih dari daftar isi rak.` : "Datangi rak yang barangnya akan dipindahkan, lalu scan kode raknya."}</div>
-      <div style="margin-top:10px">${blScanHtml(f ? "Scan atau ketik SKU" : "Scan atau ketik rak asal", !!f, dis)}</div>${blStatHtml()}
+  return `<section class="panel"><h3>${f ? `Rak asal ${esc(f.code)}` : "Scan rak asal"}</h3><div class="sub">${f ? `${fmtNum(f.items.length)}${f.more ? "+" : ""} SKU, ${fmtNum(blQtyAll(f))}${f.more ? "+" : ""} pcs tersedia. Scan setiap barang yang diambil; qty bertambah 1 tiap scan.` : "Datangi rak yang barangnya akan dipindahkan, lalu scan kode raknya."}</div>
+      <div style="margin-top:10px">${blScanHtml(f ? "Scan SKU, 1 scan = 1 pcs" : "Scan atau ketik rak asal", dis)}</div>${blStatHtml()}
       ${f || BL.cart.length ? `<div class="pk-row" style="margin-top:12px">${f ? `<button class="pk-btn" data-bl="refrom" ${dis}>Ganti rak</button>` : ""}${BL.cart.length && !BL.pick.length ? `<button class="pk-btn" data-bl="toput" ${dis}>Lanjut taruh barang yang dibawa</button>` : ""}</div>` : ""}</section>
-    ${BL.pick.length ? `<section class="panel"><h3>Diambil: ${fmtNum(sum(BL.pick, "qty"))} pcs</h3><div class="sub">Cocokkan dengan barang di tangan sebelum konfirmasi.</div>
-      <div class="tablewrap scroll"><table><thead><tr><th>SKU</th><th>Rak asal</th><th class="num">Qty</th><th></th></tr></thead><tbody>${BL.pick.map((l, i) => `<tr><td><b>${esc(l.sku)}</b><div class="sub">${esc(l.name)}</div></td><td>${esc(l.from)}</td><td class="num"><input class="ac-in" type="number" min="1" inputmode="numeric" data-bl-q="${i}" value="${l.qty}" aria-label="Qty ${esc(l.sku)}" ${dis}></td><td><button class="pk-btn" data-bl="del" data-i="${i}" aria-label="Hapus ${esc(l.sku)}" ${dis}>Hapus</button></td></tr>`).join("")}</tbody></table></div>
+    ${BL.pick.length ? `<section class="panel"><h3>Diambil: ${fmtNum(sum(BL.pick, "qty"))} pcs</h3><div class="sub">Cocokkan dengan barang di tangan sebelum konfirmasi. Salah scan? Hapus barisnya, lalu scan ulang.</div>
+      <div class="tablewrap scroll"><table><thead><tr><th>SKU</th><th>Rak asal</th><th class="num">Qty</th><th></th></tr></thead><tbody>${BL.pick.map((l, i) => `<tr><td><b>${esc(l.sku)}</b><div class="sub">${esc(l.name)}</div></td><td>${esc(l.from)}</td><td class="num"><b>${fmtNum(l.qty)}</b></td><td><button class="pk-btn" data-bl="del" data-i="${i}" aria-label="Hapus ${esc(l.sku)}" ${dis}>Hapus</button></td></tr>`).join("")}</tbody></table></div>
       <div class="pk-row" style="margin-top:12px"><button class="pk-btn ok" data-bl="picked" ${dis}>Konfirmasi ambil ${fmtNum(sum(BL.pick, "qty"))} pcs</button></div></section>` : ""}
     ${f ? `<section class="panel"><h3>Isi rak ${esc(f.code)}</h3><div class="sub">Stok tersedia langsung dari Jubelio.${f.more ? ` ${fmtNum(f.more)} SKU lain tidak ditampilkan; scan SKU-nya untuk mengambil.` : ""}</div>
-      <div class="pk-row" style="margin:10px 0"><input id="bl-bq" class="ac-in" placeholder="Cari SKU atau nama" aria-label="Cari SKU atau nama" value="${esc(BL.bq)}">${f.more ? "" : `<button class="pk-btn" data-bl="all" ${dis}>Ambil semua isi</button>`}</div>
-      <div class="tablewrap scroll" style="max-height:320px"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Tersedia</th><th class="num">Diambil</th><th></th></tr></thead><tbody>${its.map((i) => { const u = blUsed(i.item_id, f.bin_id); return `<tr><td><b>${esc(i.sku)}</b></td><td>${esc(i.name)}</td><td class="num">${fmtNum(i.qty)}</td><td class="num">${fmtNum(u)}</td><td>${i.serial ? "Serial / batch" : i.qty > u ? `<button class="pk-btn" data-bl="item" data-id="${i.item_id}" ${dis}>Ambil semua (${fmtNum(i.qty - u)})</button>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="5" class="empty">Tidak ada SKU yang cocok.</td></tr>`}</tbody></table></div></section>` : ""}`;
+      <div class="pk-row" style="margin:10px 0"><input id="bl-bq" class="ac-in" placeholder="Cari SKU atau nama" aria-label="Cari SKU atau nama" value="${esc(BL.bq)}"></div>
+      <div class="tablewrap scroll" style="max-height:320px"><table><thead><tr><th>SKU</th><th>Produk</th><th class="num">Tersedia</th><th class="num">Diambil</th></tr></thead><tbody>${its.map((i) => `<tr><td><b>${esc(i.sku)}</b></td><td>${esc(i.name)}${i.serial ? `<div class="sub">Serial / batch, pindahkan di Jubelio</div>` : ""}</td><td class="num">${fmtNum(i.qty)}</td><td class="num">${fmtNum(blUsed(i.item_id, f.bin_id))}</td></tr>`).join("") || `<tr><td colspan="4" class="empty">Tidak ada SKU yang cocok.</td></tr>`}</tbody></table></div></section>` : ""}`;
 }
 function blPutHtml(dis) {
   const t = BL.to, n = t ? BL.cart.reduce((k, l) => k + (BL.put[blKey(l)] || 0), 0) : 0, after = t ? blQtyAll(t) + n : 0;
-  return `<section class="panel"><h3>${t ? `Rak tujuan ${esc(t.code)}` : "Scan rak tujuan"}</h3><div class="sub">${t ? `Isi sekarang ${fmtNum(blQtyAll(t))}${t.more ? "+" : ""} pcs${t.max_qty ? `, kapasitas ${fmtNum(t.max_qty)}` : ""}.` : "Setelah menemukan rak yang cocok, scan kode raknya."}</div>
-      ${t ? "" : `<div style="margin-top:10px">${blScanHtml("Scan atau ketik rak tujuan", false, dis)}</div>`}${blStatHtml()}
+  return `<section class="panel"><h3>${t ? `Rak tujuan ${esc(t.code)}` : "Scan rak tujuan"}</h3><div class="sub">${t ? `${t.light ? "Isi menurut sync terakhir" : "Isi sekarang"} ${fmtNum(blQtyAll(t))}${t.more ? "+" : ""} pcs${t.max_qty ? `, kapasitas ${fmtNum(t.max_qty)}` : ""}.` : "Setelah menemukan rak yang cocok, scan kode raknya."}</div>
+      ${t ? "" : `<div style="margin-top:10px">${blScanHtml("Scan atau ketik rak tujuan", dis)}</div>`}${blStatHtml()}
       ${t && t.max_qty && !t.more && after > t.max_qty ? `<div class="pk-msg err">Rak ini akan berisi ${fmtNum(after)} pcs, melebihi kapasitas ${fmtNum(t.max_qty)}.</div>` : ""}
       <div class="pk-row" style="margin-top:12px">${t ? `<button class="pk-btn" data-bl="reto" ${dis}>Ganti rak</button>` : `<button class="pk-btn" data-bl="topick" ${dis}>Ambil lagi dari rak lain</button>`}</div></section>
     <section class="panel"><h3>${t ? "Konfirmasi produk yang masuk" : "Barang yang dibawa"}: ${fmtNum(t ? n : sum(BL.cart, "qty"))} pcs</h3><div class="sub">${t ? "Kurangi qty bila sebagian ditaruh di rak lain; isi 0 bila tidak ditaruh di sini." : "Stok di Jubelio belum berubah sampai barang ditaruh."}</div>
@@ -4964,7 +4980,7 @@ function blPutHtml(dis) {
 }function blPaint() {
   const r = $("bl-root"); if (!r || S.page !== "binloc") return;
   const typing = document.activeElement && ["bl-bq", "bl-note"].includes(document.activeElement.id) ? document.activeElement.id : "";
-  r.innerHTML = `<div class="pagehead"><p class="lede">Ambil barang di rak asal, lalu taruh di rak tujuan. Stok di Jubelio berubah saat barang dikonfirmasi masuk rak tujuan.</p></div>${!BL.loc ? NO_WH_MSG : (can("binloc.create") ? blFormHtml() : "") + blHistHtml()}`;
+  r.innerHTML = `<div class="pagehead"><p class="lede">Ambil barang di rak asal, lalu taruh di rak tujuan. Stok di Jubelio berubah saat barang dikonfirmasi masuk rak tujuan.</p></div>${!BL.loc ? NO_WH_MSG : (can("binloc.create") ? blFormHtml() : "") + `<div id="bl-hist">${blHistHtml()}</div>`}`;
   const i = $(typing || "bl-scan"); if (i && !i.disabled && (typing || ibFine.matches || BL.typed)) { i.focus({ preventScroll: true }); if (typing) i.setSelectionRange(i.value.length, i.value.length); }
 }
 function blCamFb() { const f = document.querySelector(".pk-cam .bl-fb"); if (f) f.textContent = BL.msg ? BL.msg.t + (BL.msg.sub ? ". " + BL.msg.sub : "") : "Arahkan kamera ke barcode"; }
@@ -5006,26 +5022,14 @@ document.addEventListener("click", (e) => {
     const l = BL.cart[+b.dataset.i]; if (!l || !confirm(`Batalkan pemindahan ${l.sku} (${fmtNum(l.qty)} pcs)?\n\nKembalikan barangnya ke rak ${l.from}.`)) return;
     BL.cart.splice(+b.dataset.i, 1); if (!BL.cart.length) BL.step = "pick"; blSay(`${l.sku} batal dipindahkan`, false, `Kembalikan ${fmtNum(l.qty)} pcs ke rak ${l.from}.`); blSave(); return blPaint();
   }
-  if (a === "item" || a === "all") {
-    const list = BL.from.items.filter((i) => !i.serial && (a === "all" || String(i.item_id) === b.dataset.id));
-    try { let n = 0; for (const i of list) { const q = i.qty - blUsed(i.item_id, BL.from.bin_id); if (q > 0) { blAdd(i, q); n += q; } } blSay(`${fmtNum(n)} pcs diambil dari ${BL.from.code}`, false, "Tekan Konfirmasi ambil bila sudah lengkap."); } catch (x) { blSay(x.message, true); }
-    blPaint();
-  }
-});document.addEventListener("keydown", (e) => { if (e.key !== "Enter" || !e.target.id) return; if (e.target.id === "bl-scan") { e.preventDefault(); blTyped(); } if (e.target.id === "bl-qty") { e.preventDefault(); BL.qty = blInt(e.target.value) || 1; const i = $("bl-scan"); if (i) i.focus(); } });
+});document.addEventListener("keydown", (e) => { if (e.key !== "Enter" || !e.target.id) return; if (e.target.id === "bl-scan") { e.preventDefault(); blTyped(); } });
 document.addEventListener("input", (e) => {
-  if (e.target.id === "bl-qty") BL.qty = blInt(e.target.value) || 1;
   if (e.target.id === "bl-note") BL.note = e.target.value;
   if (e.target.id === "bl-bq") { BL.bq = e.target.value; blPaint(); }
 });
 document.addEventListener("change", (e) => {
   if (e.target.id === "bl-loc") {
     BL.loc = e.target.value; BL.hist = null; BL.from = BL.to = null; BL.bq = ""; blSay(""); blPaint(); return blHist();
-  }
-  if (e.target.dataset && e.target.dataset.blQ != null) {
-    const l = BL.pick[+e.target.dataset.blQ], q = blInt(e.target.value); if (!l) return;
-    const left = l.max - (blUsed(l.item_id, l.from_bin_id) - l.qty);
-    if (!q || q > left) blSay(`${l.sku}: qty harus 1 sampai ${fmtNum(left)}.`, true); else { l.qty = q; blSay(""); blSave(); }
-    blPaint();
   }
   if (e.target.dataset && e.target.dataset.blPut != null) {
     const l = BL.cart[+e.target.dataset.blPut], v = e.target.value.trim(), q = Number(v); if (!l) return;
