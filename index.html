@@ -4785,7 +4785,7 @@ document.addEventListener("input", (e) => { if (e.target.id === "tg-note") TG.no
 // Tahap 1 (pick): scan rak asal -> scan barang satu per satu (1 scan = 1 pcs, qty tidak bisa diketik) -> konfirmasi ambil. Barang masuk daftar bawaan (BL.cart), Jubelio belum berubah.
 // Tahap 2 (put) : scan rak tujuan -> konfirmasi produk yang masuk -> baru dikirim ke Jubelio. Sisanya tetap dibawa untuk rak berikutnya.
 // Daftar bawaan disimpan di perangkat ini. BL.sent = kiriman yang hasilnya belum diketahui; dicocokkan dengan riwayat sebelum boleh mengirim lagi.
-const BL = { who: "", loc: "", step: "pick", from: null, pick: [], cart: [], to: null, put: {}, note: "", busy: "", msg: null, hist: null, histErr: "", sent: null, bq: "" };document.head.insertAdjacentHTML("beforeend", `<style>
+const BL = { who: "", loc: "", step: "pick", from: null, pick: [], cart: [], to: null, put: {}, note: "", busy: "", msg: null, hist: null, histErr: "", sent: null, bq: "", xf: "", xt: "" };document.head.insertAdjacentHTML("beforeend", `<style>
 #bl-root .bl-steps{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}#bl-root .bl-box{border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;min-width:0}#bl-root .bl-box.on{border-color:var(--acc)}
 #bl-root .bl-box small{display:block;font-size:12px;color:var(--mute)}#bl-root .bl-box b{display:block;font-size:19px;line-height:1.35;overflow-wrap:anywhere}#bl-root .bl-box .pk-btn{margin-top:6px}
 #bl-root .pk-btn{min-height:34px;height:auto;padding:6px 14px;font-size:13px}#bl-root .bl-scan{display:flex;gap:8px;flex-wrap:wrap}#bl-root .bl-scan .pk-in{height:42px;font-size:15px}
@@ -4944,8 +4944,31 @@ function blHistHtml() {
   const stale = (h) => h.status === "receiving" && Date.now() - Date.parse(h.updated_at) > 180000;
   const body = (BL.hist || []).map((h) => `<tr><td>${esc(pkWhen(h.created_at))}</td><td><b>${esc(h.out_no || "-")}</b></td><td>${h.lines.slice(0, 4).map((l) => `<div>${esc(l.sku)} · ${esc(l.from_bin)} → <b>${esc(l.to_bin)}</b> · ${fmtNum(l.qty)}</div>`).join("")}${h.lines.length > 4 ? `<details><summary>${fmtNum(h.lines.length - 4)} baris lagi</summary>${h.lines.slice(4).map((l) => `<div>${esc(l.sku)} · ${esc(l.from_bin)} → <b>${esc(l.to_bin)}</b> · ${fmtNum(l.qty)}</div>`).join("")}</details>` : ""}</td><td class="num">${fmtNum(h.total_qty)}</td>
     <td><span class="badge ${(BL_ST[h.status] || ["", "b-gray"])[1]}">${esc((BL_ST[h.status] || [h.status])[0])}</span>${h.error ? `<div class="sub">${esc(h.error.slice(0, 160))}</div>` : ""}${(h.status === "transit" || stale(h)) && h.out_id && can("binloc.create") ? `<div style="margin-top:6px"><button class="pk-btn pri" data-bl="resume" data-id="${h.id}" ${BL.busy ? "disabled" : ""}>Lanjutkan</button></div>` : ""}</td><td>${esc(uName(h.created_by))}</td></tr>`).join("");
-  return `<section class="panel"><h3>Riwayat transfer</h3><div class="sub">30 transfer terakhir di gudang ini.</div>${BL.histErr ? `<div class="pk-msg err">Riwayat belum dapat dimuat: ${esc(BL.histErr)}</div>` : ""}
-    <div class="tablewrap scroll"><table><thead><tr><th>Waktu</th><th>No. Jubelio</th><th>Barang</th><th class="num">Pcs</th><th>Status</th><th>Oleh</th></tr></thead><tbody>${body || `<tr><td colspan="6" class="empty">${BL.hist ? "Belum ada transfer." : "Memuat…"}</td></tr>`}</tbody></table></div></section>`;
+  return `${BL.histErr ? `<div class="pk-msg err">Riwayat belum dapat dimuat: ${esc(BL.histErr)}</div>` : ""}
+    <div class="tablewrap scroll"><table><thead><tr><th>Waktu</th><th>No. Jubelio</th><th>Barang</th><th class="num">Pcs</th><th>Status</th><th>Oleh</th></tr></thead><tbody>${body || `<tr><td colspan="6" class="empty">${BL.hist ? "Belum ada transfer." : "Memuat…"}</td></tr>`}</tbody></table></div>`;
+}
+// tanggal unduhan di luar #bl-hist, supaya tidak tergambar ulang saat riwayat dipantau
+function blHistPanel() {
+  const t = wibToday(); BL.xt = BL.xt || t; BL.xf = BL.xf || addDays(t, -29);
+  return `<section class="panel"><h3>Riwayat transfer</h3><div class="sub">Daftar menampilkan 30 transfer terakhir di gudang ini. Unduhan Excel memuat semua transfer pada tanggal yang dipilih.</div>
+    <div class="pk-row" style="margin:10px 0;align-items:flex-end"><label class="field"><span class="fl">Dari</span><input type="date" id="bl-xf" value="${BL.xf}" max="${t}"></label><label class="field"><span class="fl">Sampai</span><input type="date" id="bl-xt" value="${BL.xt}" max="${t}"></label><button class="pk-btn" data-bl="xlsx">Unduh Excel</button></div>
+    <div id="bl-hist">${blHistHtml()}</div></section>`;
+}
+const BL_XH = ["Waktu", "Selesai", "No. Jubelio", "Gudang", "SKU", "Nama Produk", "Rak Asal", "Rak Tujuan", "Qty", "Status", "Keterangan", "Catatan", "Oleh"];
+async function blXlsx(btn) {
+  const from = BL.xf, to = BL.xt, loc = BL.loc, old = btn.textContent;
+  if (!from || !to || from > to) return ccToast("Tanggal unduhan belum benar. Tanggal Dari harus sebelum atau sama dengan Sampai.", 1);
+  btn.disabled = true; btn.textContent = "Menyiapkan…";
+  try {
+    const all = []; let before = 0;
+    for (;;) { const { rows } = await blCall({ action: "history", location_id: Number(loc), from, to, before }); all.push(...rows); if (rows.length < 500) break; before = rows[rows.length - 1].id; }
+    if (!all.length) throw new Error("Tidak ada transfer pada tanggal itu.");
+    const wh = (S.whs.find((w) => String(w.location_id) === loc) || {}).name || loc;
+    const out = all.flatMap((h) => h.lines.map((l) => [pkWhen(h.created_at), pkWhen(h.done_at), h.out_no || "", wh, l.sku, l.name || "", l.from_bin, l.to_bin, Number(l.qty), (BL_ST[h.status] || [h.status])[0], h.error || "", h.note || "", uName(h.created_by)]));
+    pkDownload(pkXlsx(BL_XH, out, "Transfer Binloc"), `Transfer-Binloc-${wh.replace(/[^\w-]+/g, "-")}-${from}_${to}.xlsx`);
+    ccToast(`${fmtNum(all.length)} transfer (${fmtNum(out.length)} baris) diunduh.`);
+  } catch (e) { ccToast("Gagal mengunduh: " + (e.message || e), 1); }
+  btn.disabled = false; btn.textContent = old;
 }
 const blQtyAll = (b) => b.items.reduce((n, i) => n + i.qty, 0);
 const blScanHtml = (hint, dis) => `<div class="bl-scan"><input id="bl-scan" class="pk-in" placeholder="${hint}" aria-label="${hint}" autocomplete="off" autocapitalize="characters" spellcheck="false" ${dis}><button class="pk-btn pri" data-bl="ok" ${dis}>OK</button><button class="pk-btn" data-bl="cam" ${dis}>Kamera</button></div>`;
@@ -4980,7 +5003,7 @@ function blPutHtml(dis) {
 }function blPaint() {
   const r = $("bl-root"); if (!r || S.page !== "binloc") return;
   const typing = document.activeElement && ["bl-bq", "bl-note"].includes(document.activeElement.id) ? document.activeElement.id : "";
-  r.innerHTML = `<div class="pagehead"><p class="lede">Ambil barang di rak asal, lalu taruh di rak tujuan. Stok di Jubelio berubah saat barang dikonfirmasi masuk rak tujuan.</p></div>${!BL.loc ? NO_WH_MSG : (can("binloc.create") ? blFormHtml() : "") + `<div id="bl-hist">${blHistHtml()}</div>`}`;
+  r.innerHTML = `<div class="pagehead"><p class="lede">Ambil barang di rak asal, lalu taruh di rak tujuan. Stok di Jubelio berubah saat barang dikonfirmasi masuk rak tujuan.</p></div>${!BL.loc ? NO_WH_MSG : (can("binloc.create") ? blFormHtml() : "") + blHistPanel()}`;
   const i = $(typing || "bl-scan"); if (i && !i.disabled && (typing || ibFine.matches || BL.typed)) { i.focus({ preventScroll: true }); if (typing) i.setSelectionRange(i.value.length, i.value.length); }
 }
 function blCamFb() { const f = document.querySelector(".pk-cam .bl-fb"); if (f) f.textContent = BL.msg ? BL.msg.t + (BL.msg.sub ? ". " + BL.msg.sub : "") : "Arahkan kamera ke barcode"; }
@@ -5011,6 +5034,7 @@ document.addEventListener("click", (e) => {
   if (a === "cam") return blCam();
   if (a === "send") return blSend();
   if (a === "resume") return blResume(b.dataset.id);
+  if (a === "xlsx") return blXlsx(b);
   if (BL.busy) return;
   if (a === "settle") return blRun("Memeriksa hasil kiriman terakhir…", () => blSettle(false));
   if (a === "picked") return blConfirmPick();
@@ -5028,6 +5052,8 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "bl-bq") { BL.bq = e.target.value; blPaint(); }
 });
 document.addEventListener("change", (e) => {
+  if (e.target.id === "bl-xf") BL.xf = e.target.value;
+  if (e.target.id === "bl-xt") BL.xt = e.target.value;
   if (e.target.id === "bl-loc") {
     BL.loc = e.target.value; BL.hist = null; BL.from = BL.to = null; BL.bq = ""; blSay(""); blPaint(); return blHist();
   }
