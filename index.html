@@ -354,7 +354,7 @@
   .xbtn { margin-left:auto; font:inherit; font-size:16px; line-height:1; font-weight:700; width:30px; height:30px; padding:0; display:inline-grid; place-items:center; border-radius:50%; border:1px solid var(--line,rgba(120,120,160,.25)); background:transparent; color:inherit; cursor:pointer; opacity:.8; }
   .xbtn:hover { opacity:1; background:rgba(129,140,248,.15); }
   /* ===== Daily Fulfilment: tabel angka ringkas ===== */
-  .ff-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; } .ff-day { display:flex; gap:4px; } .ff-bar #ff-xlsx { margin-left:auto; } .ff-bar .btn:disabled { opacity:.45; cursor:default; }
+  .ff-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:10px; } .ff-day { display:flex; gap:4px; } .ff-bar #ff-xlsx, .ff-bar #ir-xlsx { margin-left:auto; } .ff-bar .btn:disabled { opacity:.45; cursor:default; }
   .ff-k { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:1px; background:var(--line); border:1px solid var(--line); border-radius:var(--r); overflow:hidden; margin-bottom:10px; }
   .ff-k > div { background:var(--card); padding:8px 12px; min-width:0; } .ff-k span, .ff-k small { display:block; color:var(--mute); font-size:12px; } .ff-k b { font-size:20px; line-height:1.25; font-variant-numeric:tabular-nums; }
   .ff-k .ok b { color:var(--t-ok); } .ff-k .hot b { color:var(--t-bad); } .ff-k small { overflow-wrap:anywhere; line-height:1.35; }
@@ -369,7 +369,7 @@
   .ff-c i { width:14px; height:14px; border:1px solid var(--mute); border-radius:4px; display:grid; place-items:center; font-style:normal; font-size:10px; line-height:1; flex:none; } .ff-c[aria-checked="true"] i, .ff-c[aria-checked="mixed"] i { background:var(--acc); border-color:var(--acc); color:#fff; }
   .ff-c[aria-checked="false"] { color:var(--mute); } .ff-c:focus-visible { outline:2px solid var(--acc); outline-offset:2px; }
   .ff-x { border:1px solid var(--line); background:transparent; border-radius:7px; padding:3px 9px; font-size:12px; font-weight:600; } .ff-x:hover { border-color:var(--acc); } .ff .ff-dl { text-align:right; }
-  @media (max-width:700px) { .ff-k { grid-template-columns:repeat(2,1fr); } .ff-f { padding:4px; } .ff-g { display:contents; } .ff-c { padding:7px 6px; } .ff-k > div { padding:6px 10px; } .ff th:first-child, .ff td:first-child { position:sticky; left:0; background:var(--card) !important; z-index:1; } .ff-bar #ff-xlsx { margin-left:0; } }
+  @media (max-width:700px) { .ff-k { grid-template-columns:repeat(2,1fr); } .ff-f { padding:4px; } .ff-g { display:contents; } .ff-c { padding:7px 6px; } .ff-k > div { padding:6px 10px; } .ff th:first-child, .ff td:first-child { position:sticky; left:0; background:var(--card) !important; z-index:1; } .ff-bar #ff-xlsx, .ff-bar #ir-xlsx { margin-left:0; } .ir-bar .field { max-width:100%; } .ir-bar select { min-width:0; width:100%; } .ir-k > div:last-child { grid-column:1/-1; } .ff.ir-t th, .ff.ir-t td { padding:4px 6px; } .ff.ir-t th.num, .ff.ir-t td.num { min-width:68px; } }
   /* ===== Tools: Packing Transfer STTB ===== */
   .pk-card { background:var(--glass,var(--card)); border:1px solid var(--edge,var(--line)); border-radius:18px; padding:18px; margin-bottom:14px; }
   .pk-card h3 { margin:0 0 6px; }
@@ -816,11 +816,11 @@ const ICON = {
 };
 const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ""}</svg>`;
 
-const NAV = [["fulfil", "Daily Fulfilment", "check"], ["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["inbproc", "Inbound Proses", "box"], ["bin", "Bin Location & Kapasitas", "bin"], ["binloc", "Transfer Stock Binloc", "swap"], ["productivity", "Productivity", "prod"], ["userperf", "User Performance", "users"], ["stocksync", "Sync Stock", "sync"], ["transfer", "Store Transfer", "store"], ["tracking", "Transfer Tracking", "out"], ["tools", "Tools", "tool"], ["access", "Manajemen Akses", "users"]];
+const NAV = [["fulfil", "Daily Fulfilment", "check"], ["inreport", "Daily Report Inbound", "inb"], ["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["inbproc", "Inbound Proses", "box"], ["bin", "Bin Location & Kapasitas", "bin"], ["binloc", "Transfer Stock Binloc", "swap"], ["productivity", "Productivity", "prod"], ["userperf", "User Performance", "users"], ["stocksync", "Sync Stock", "sync"], ["transfer", "Store Transfer", "store"], ["tracking", "Transfer Tracking", "out"], ["tools", "Tools", "tool"], ["access", "Manajemen Akses", "users"]];
 const MENU_KEYS = NAV.filter((n) => n[0] !== "access").map((n) => n[0]);
 const isMob = () => matchMedia("(max-width:700px)").matches;
 const can = (p) => Array.isArray(S.perms) && S.perms.includes(p);
-function navOk(id) { if (id === "fulfil") return can("menu.fulfil") || can("menu.outbound"); if (id === "access") return can("access.manage"); if (id === "transfer") return can("menu.transfer") || can("transfer.view"); if (id === "tracking") return can("menu.tracking") || can("tracking.edit"); if (id === "binloc") return can("menu.binloc") || can("binloc.create"); return can("menu." + id); }
+function navOk(id) { if (id === "inreport") return can("menu.inbproc"); if (id === "fulfil") return can("menu.fulfil") || can("menu.outbound"); if (id === "access") return can("access.manage"); if (id === "transfer") return can("menu.transfer") || can("transfer.view"); if (id === "tracking") return can("menu.tracking") || can("tracking.edit"); if (id === "binloc") return can("menu.binloc") || can("binloc.create"); return can("menu." + id); }
 // Store Transfer: menu.transfer = tampilan penuh; transfer.view saja = terbatas (ringkasan status + daftar STTB, tanpa SLA & prioritas)
 const trFull = () => can("menu.transfer");
 const navList = () => NAV.filter((n) => navOk(n[0]));
@@ -3573,6 +3573,141 @@ document.addEventListener("keydown", (e) => { if (S.page === "inbproc" && e.key 
 document.addEventListener("toggle", (e) => { if (e.target.id === "ib-wa") IB.waOpen = e.target.open; if (e.target.id === "ib-det") IB.det = e.target.open; if (e.target.id === "ib-shr") IB.shr = e.target.open; }, true);
 document.addEventListener("click", (e) => { if (S.page === "inbproc") document.querySelectorAll(".ib-menu[open]").forEach((m) => { if (!m.contains(e.target)) m.open = false; }); });
 
+// ===== Daily Report Inbound: PO dan pcs yang diproses pada satu hari, serta progres PO yang datang hari itu (tanpa grafik) =====
+// Check In  = inb_arrivals menurut jam datang, pcs dari surat jalan. Receiving = BIL (inb_bills) menurut jam terbit.
+// Putaway   = dokumen PUT milik BIL menurut start_at (complete_at tidak diisi Jubelio); qty_in = sudah ditempatkan, qty_put = total.
+// PO datang = PO yang check in hari itu + BIL hari itu yang tidak punya check in. Progresnya memakai status SAAT INI.
+// STTB / ACB (transfer ke store) bukan PO vendor, jadi tidak dihitung.
+const IR_START = "2026-12-17";   // hari penuh pertama data BIL tersedia
+const IR = { day: "", d: null };
+const IR_CODE = { ...FF_CODE, HL: "Heylocal", SVA: "Heylocal", HM: "Heymale", BN: "Boonaboo", BOO: "Boonaboo", SHW: "Shuwa", NO: "Nostalgy" };
+const IR_SKU = [[/^L/i, "Heylocal"], [/^M/i, "Heymale"], [/^S/i, "Shuwa"], [/^B/i, "Boonaboo"], [/^P/i, "Prepp Studio"], [/^(O|ZS)/i, "Zoma"], [/^(Y|ZX)/i, "Zeyya"]];
+// brand: kode di nomor PO (PO/CMT/HLC/..., PO/HL/...), bila tidak ada dari awalan SKU dengan pcs terbanyak
+function irBrand(po, items) {
+  const code = String(po || "").toUpperCase().split(/[\/-]/).slice(1, 4).map((s) => (/^[A-Z]+/.exec(s) || [""])[0]).find((s) => IR_CODE[s]);
+  if (code) return IR_CODE[code];
+  const m = new Map();
+  for (const i of items || []) { const b = IR_SKU.find(([re]) => re.test(i.sku || "")); if (b) m.set(b[1], (m.get(b[1]) || 0) + (Number(i.qty) || 0)); }
+  return m.size ? [...m].sort((a, b) => b[1] - a[1])[0][0] : "Tanpa brand";
+}
+const irIsPo = (no) => !/^(ST+B|ACB)/i.test(no || "");
+async function irLoad(day) {
+  const key = `ir:${day}:${S.wh}`; if (S.cache[key]) return S.cache[key];
+  const lo = day + "T00:00:00+07:00", hi = addDays(day, 1) + "T00:00:00+07:00", BC = "bill_id,bill_no,po_no,supplier,location_id,bill_at,received_by,qty,items,arrival_id,putaway_no";
+  const flat = (res) => res.flatMap((r) => { if (r.error) throw new Error(r.error.message); return r.data || []; });
+  const [arrs, bills, puts] = await Promise.all([
+    trAll(() => whQ(sb.from("inb_arrivals").select(`id,po_id,po_no,seq,more_po,supplier,location_id,arrived_at,koli,qty_sj,sj_no,status,created_by,bills:inb_bills(${BC})`)).neq("status", "cancelled").gte("arrived_at", lo).lt("arrived_at", hi).order("id")),
+    trAll(() => whQ(sb.from("inb_bills").select(BC)).gte("bill_at", lo).lt("bill_at", hi).order("bill_id")),
+    trAll(() => whQ(sb.from("putaways").select("putaway_no,start_at,qty_in,qty_put,pct,doing_name")).gte("start_at", lo).lt("start_at", hi).gt("qty_in", 0).order("putaway_id")),
+  ]);
+  const own = bills.filter((b) => irIsPo(b.po_no)), pm = new Map(puts.map((p) => [p.putaway_no, p]));
+  const need = [...new Set([...own, ...arrs.flatMap((a) => a.bills || [])].map((b) => b.putaway_no).filter((n) => n && !pm.has(n)))];
+  const [pBills, pMore] = await Promise.all([
+    chunkAll([...pm.keys()], 100, (l) => sb.from("inb_bills").select(BC).in("putaway_no", l)).then(flat),
+    chunkAll(need, 100, (l) => sb.from("putaways").select("putaway_no,start_at,qty_in,qty_put,pct,doing_name").in("putaway_no", l)).then(flat),
+  ]);
+  const today = new Set(pm.keys()); for (const p of pMore) pm.set(p.putaway_no, p);
+  const full = (b) => { const p = pm.get(b.putaway_no); return !!p && Number(p.pct) >= 100; };
+  // satu PUT bisa memuat beberapa BIL: pcs yang sudah ditempatkan dibagi menurut porsi qty tiap BIL
+  const placed = (b) => { const p = pm.get(b.putaway_no); return !p ? 0 : full(b) ? Number(b.qty) : Number(p.qty_put) > 0 ? Math.round((Number(b.qty) * Number(p.qty_in)) / Number(p.qty_put)) : 0; };
+  const row = (stage, po, b, at, pcs, x) => ({ stage, po, brand: irBrand(po, b.items), supplier: b.supplier, loc: b.location_id, at, pcs: Number(pcs) || 0, ...x });
+  // Satu surat jalan bisa memuat beberapa PO dan pcs-nya tidak terpisah: dicatat di PO pertama
+  const acts = [
+    ...arrs.flatMap((a) => ibPoList(a).filter((x) => irIsPo(x.no)).map((x, i) => row("in", x.no, { ...a, items: (a.bills || []).filter((b) => b.po_no === x.no).flatMap((b) => b.items || []) }, a.arrived_at, i ? 0 : a.qty_sj, { doc: a.sj_no || "", who: a.created_by }))),
+    ...own.map((b) => row("recv", b.po_no || b.bill_no, b, b.bill_at, b.qty, { doc: b.bill_no, who: b.received_by })),
+    ...pBills.filter((b) => irIsPo(b.po_no) && today.has(b.putaway_no)).map((b) => row("put", b.po_no || b.bill_no, b, pm.get(b.putaway_no).start_at, placed(b), { doc: b.putaway_no, who: pm.get(b.putaway_no).doing_name })),
+  ];
+  // progres: satu baris per nomor PO; PO dianggap selesai bila semua kedatangannya hari itu selesai
+  const by = new Map();
+  const add = (no, src, bs, o) => {
+    const k = no || bs[0].bill_no, r = by.get(k) || { po: k, supplier: src.supplier, loc: src.location_id, at: o.at, items: [], pcs: 0, got: 0, put: 0, recv: true, done: true, n: 0, noIn: true, noSj: false };
+    const got = sum(bs, "qty"); r.n++; r.at = r.at < o.at ? r.at : o.at; r.items.push(...bs.flatMap((b) => b.items || []));
+    r.got += got; r.put += bs.reduce((n, b) => n + placed(b), 0); r.pcs += o.recv ? got : Math.max(got, o.sj || 0);   // selesai receiving: pakai jumlah aktual
+    r.recv = r.recv && o.recv; r.done = r.done && o.recv && bs.every(full); r.noIn = r.noIn && !o.in; r.noSj = r.noSj || (!o.recv && o.sj == null);
+    by.set(k, r);
+  };
+  for (const a of arrs) {
+    const l = ibPoList(a), bs = a.bills || [], recv = a.status === "done" && bs.length > 0;
+    l.forEach((x, i) => { if (irIsPo(x.no)) add(x.no, a, bs.filter((b) => b.po_no === x.no || (!i && !l.some((y) => y.no === b.po_no))), { at: a.arrived_at, recv, sj: i ? 0 : a.qty_sj == null ? null : Number(a.qty_sj), in: true }); });
+  }
+  for (const b of own) if (!b.arrival_id) add(b.po_no, b, [b], { at: b.bill_at, recv: true });
+  const pos = [...by.values()].map(({ items, ...r }) => ({ ...r, brand: irBrand(r.po, items) })).sort((a, b) => (a.at < b.at ? -1 : 1));
+  return (S.cache[key] = { acts, pos });
+}
+const IR_ACT = [["in", "Check In"], ["recv", "Receiving"], ["put", "Putaway"]];
+const irAct = (acts, k) => { const l = acts.filter((x) => x.stage === k); return { n: new Set(l.map((x) => x.po)).size, pcs: sum(l, "pcs") }; };
+const irProg = (pos) => { const g = (l, f) => ({ n: l.length, pcs: sum(l, f) }); return { all: g(pos, "pcs"), recv: g(pos.filter((r) => r.recv), "pcs"), done: g(pos.filter((r) => r.done), "pcs"), got: sum(pos, "got"), put: sum(pos, "put") }; };
+const irBrands = (rows, f) => { const m = new Map(); for (const r of rows) m.set(r.brand, (m.get(r.brand) || []).concat(r)); return [...m].sort((a, b) => f(b[1]) - f(a[1]) || (a[0] < b[0] ? -1 : 1)); };
+const irByAct = (acts) => irBrands(acts, (l) => sum(l, "pcs")), irByPos = (pos) => irBrands(pos, (l) => l.length);
+const irCell = (n, pcs, p) => (n || pcs ? `<td class="num"><b class="${p === "100%" ? "ok" : ""}">${fmtNum(n)}</b>${p ? ` <i>${p}</i>` : ""}<small>${fmtNum(pcs)} pcs</small></td>` : `<td class="num z">${p ? "0 <i>0%</i>" : "–"}</td>`);
+const irTable = (hs, body) => `<div class="ff-w"><table class="ff ir-t" data-stk="1"><thead><tr><th>Brand</th>${hs.map(([l, t]) => `<th class="num" title="${esc(t)}">${l}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+function irBody() {
+  const { acts, pos } = IR.d, a = irProg(pos), t = IR_ACT.map(([k]) => irAct(acts, k));
+  if (!acts.length && !pos.length) return `<div class="panel"><div class="empty">Belum ada PO yang diproses pada ${esc(longDay(IR.day))} di ${esc(whName())}.</div></div>`;
+  const actCells = (l) => IR_ACT.map(([k]) => { const x = irAct(l, k); return irCell(x.n, x.pcs); }).join("");
+  const posCells = (l) => { const x = irProg(l), n = x.all.n; return irCell(n, x.all.pcs) + irCell(x.recv.n, x.got, ffPct(x.recv.n, n)) + irCell(x.done.n, x.put, ffPct(x.done.n, n)) + irCell(n - x.recv.n, x.all.pcs - x.got) + irCell(n - x.done.n, x.all.pcs - x.put); };
+  const rows = (l, cells) => l.map(([b, x]) => `<tr><td><b>${esc(b)}</b></td>${cells(x)}</tr>`).join("");
+  const noIn = pos.filter((r) => r.noIn).length, noSj = pos.filter((r) => r.noSj).length;
+  const p = (g, pcs) => (a.all.n ? `${fmtNum(g.n)} dari ${fmtNum(a.all.n)} PO · ${fmtNum(pcs)} dari ${fmtNum(a.all.pcs)} pcs` : "tidak ada PO datang");
+  const tone = (g) => (a.all.n && g.n === a.all.n ? "ok" : "");
+  return `<div class="ff-k ir-k">${IR_ACT.map(([k, l], i) => ffTile(l, `${fmtNum(t[i].n)} PO`, `${fmtNum(t[i].pcs)} pcs`, "", { in: "PO yang check in pada tanggal ini, pcs menurut surat jalan", recv: "PO yang BIL-nya terbit pada tanggal ini", put: "PO yang ditempatkan ke rak pada tanggal ini" }[k])).join("")}
+      ${ffTile("PO datang sudah receiving", ffPct(a.recv.n, a.all.n), p(a.recv, a.got), tone(a.recv), "Dari PO yang datang pada tanggal ini, porsi yang receiving-nya selesai sampai sekarang")}
+      ${ffTile("PO datang sudah putaway", ffPct(a.done.n, a.all.n), p(a.done, a.put), tone(a.done), "Dari PO yang datang pada tanggal ini, porsi yang seluruh barangnya sudah ditempatkan sampai sekarang")}</div>
+    <section class="panel ff-p"><h3>Diproses pada ${esc(longDay(IR.day))}</h3><div class="sub">Angka tebal = PO. Termasuk PO yang datang pada hari sebelumnya.</div>
+      ${acts.length ? irTable(IR_ACT.map(([, l]) => [l, ""]), rows(irByAct(acts), actCells) + `<tr class="tot"><td><b>Total</b></td>${actCells(acts)}</tr>`) : '<div class="empty">Belum ada proses pada tanggal ini.</div>'}</section>
+    <section class="panel ff-p"><h3>Progres PO yang datang ${esc(longDay(IR.day))}</h3><div class="sub">Status sampai saat ini. Persen = porsi dari PO datang di baris itu.${noIn ? ` Termasuk ${fmtNum(noIn)} PO tanpa check in.` : ""}</div>
+      ${pos.length ? irTable([["PO datang", "PO yang check in, ditambah PO yang langsung receiving tanpa check in"], ["Sudah receiving", ""], ["Sudah putaway", ""], ["Belum receiving", ""], ["Belum putaway", "Termasuk yang belum receiving"]], rows(irByPos(pos), posCells) + `<tr class="tot"><td><b>Total</b></td>${posCells(pos)}</tr>`) : '<div class="empty">Tidak ada PO yang datang pada tanggal ini.</div>'}
+      ${noSj ? `<div class="sub" style="margin:8px 0 0">${fmtNum(noSj)} PO belum diisi pcs surat jalannya, jadi pcs sebenarnya bisa lebih besar.</div>` : ""}</section>`;
+}
+async function renderInReport() {
+  if (!IR.day) IR.day = wibToday();
+  S.whs = await warehouses(); if (S.page !== "inreport") return;
+  const t = wibToday(), el = $("view"), day = IR.day, wh = S.wh;
+  const head = `<div class="ff-bar ir-bar">
+      <div class="ff-day"><button class="btn sq" data-irday="-1" aria-label="Hari sebelumnya" ${day <= IR_START ? "disabled" : ""}>‹</button><label class="field"><input type="date" id="ir-day" aria-label="Tanggal" value="${day}" min="${IR_START}" max="${t}"></label><button class="btn sq" data-irday="1" aria-label="Hari berikutnya" ${day >= t ? "disabled" : ""}>›</button>${day === t ? "" : `<button class="btn" data-irday="0">Hari ini</button>`}</div>
+      ${ibWhSel()}<button class="btn pri" id="ir-xlsx" disabled>Unduh Excel</button></div>`;
+  if (!S.silent) el.innerHTML = head + loading();
+  const d = await irLoad(day);
+  if (S.page !== "inreport" || day !== IR.day || wh !== S.wh) return;   // pilihan sudah berganti: hasil ini basi
+  IR.d = d; el.innerHTML = head + irBody() + gloss("inreport");
+  $("ir-xlsx").disabled = !d.acts.length && !d.pos.length; stampNow();
+}
+GLOSS.inreport = [["Check In", "PO yang didaftarkan datang pada tanggal ini di menu Inbound Proses. Pcs menurut surat jalan. Check in yang dibatalkan tidak dihitung."], ["Receiving", "PO yang dokumen penerimaannya (BIL) terbit di Jubelio pada tanggal ini. Pcs = jumlah yang diterima."], ["Putaway", "PO yang ditempatkan ke rak pada tanggal ini. Pcs = jumlah yang sudah ditempatkan. Jubelio hanya memberi satu jam per dokumen putaway, jadi putaway yang dikerjakan beberapa hari tercatat pada satu tanggal."], ["PO datang", "PO yang check in pada tanggal ini, ditambah PO yang BIL-nya terbit pada tanggal ini tanpa check in. Satu nomor PO dihitung satu kali walau datang beberapa kali pada hari yang sama."], ["Sudah receiving, Sudah putaway", "PO dihitung bila semua kedatangannya pada tanggal ini sudah selesai di tahap itu; pcs dihitung sesuai jumlah yang sudah diproses. Untuk tanggal lampau yang tampil tetap status terbaru, bukan status pada hari itu."], ["Belum receiving, Belum putaway", "sisa PO dan pcs yang masih harus dikerjakan. Belum putaway termasuk yang belum receiving."], ["Beberapa PO dalam satu surat jalan", "pcs surat jalan tidak terpisah per PO, jadi dicatat di PO pertama sampai receiving selesai."], ["Brand", "dari kode brand di nomor PO. Bila nomor PO tidak memuat kode, dari awalan SKU barang yang diterima. Selain itu masuk \"Tanpa brand\"."], ["Tidak dihitung", "transfer ke store (STTB / ACB), transfer antar gudang, dan retur tanpa dokumen BIL."], ["Catatan data", "data tersedia sejak 17 Des 2026; check in mulai dicatat 23 Des 2026."]];
+async function irXlsx(btn) {
+  const { acts, pos } = IR.d, day = IR.day, wname = whName(); btn.disabled = true; btn.textContent = "Menyiapkan…";
+  try {
+    const X = await soLib(), wb = X.utils.book_new(), pc = (a, b) => (b ? { t: "n", v: a / b, z: "0.0%" } : "");
+    const dt = (v) => (v ? new Date(v).toLocaleString("id-ID", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).replace(",", "") : "");
+    const add = (name, aoa, hr) => {   // hr = indeks baris judul kolom
+      const ws = X.utils.aoa_to_sheet(aoa);
+      ws["!cols"] = aoa[hr].map((_, c) => ({ wch: Math.min(42, Math.max(8, ...aoa.slice(hr).map((r) => String(r[c] && r[c].z ? "100.0%" : r[c] ?? "").length)) + 2) }));
+      ws["!autofilter"] = { ref: X.utils.encode_range({ s: { r: hr, c: 0 }, e: { r: aoa.length - 1, c: aoa[hr].length - 1 } }) };
+      X.utils.book_append_sheet(wb, ws, name);
+    };
+    const av = (l) => IR_ACT.flatMap(([k]) => { const x = irAct(l, k); return [x.n, x.pcs]; });
+    const pv = (l) => { const x = irProg(l); return [x.all.n, x.all.pcs, x.recv.n, x.got, pc(x.recv.n, x.all.n), x.done.n, x.put, pc(x.done.n, x.all.n)]; };
+    const names = [...new Set([...irByAct(acts), ...irByPos(pos)].map((x) => x[0]))];
+    add("Ringkasan", [["Daily Report Inbound"], ["Tanggal", longDay(day)], ["Gudang", wname], ["Diunduh", dt(Date.now())], [],
+      ["Brand", ...IR_ACT.flatMap(([, l]) => [`${l} PO`, `${l} pcs`]), "PO datang", "Pcs datang", "Sudah receiving PO", "Sudah receiving pcs", "Sudah receiving %", "Sudah putaway PO", "Sudah putaway pcs", "Sudah putaway %"],
+      ...names.map((b) => [b, ...av(acts.filter((r) => r.brand === b)), ...pv(pos.filter((r) => r.brand === b))]), ["Total", ...av(acts), ...pv(pos)]], 5);
+    add("PO Datang", [["No", "No. PO", "Brand", "Vendor", "Gudang", "Datang", "Check in", "Kedatangan", "Pcs datang", "Pcs diterima", "Pcs ditempatkan", "Status"],
+      ...pos.map((r, i) => [i + 1, r.po, r.brand, r.supplier || "", ibWh(r.loc), dt(r.at), r.noIn ? "Tidak" : "Ya", r.n, r.pcs, r.got, r.put, r.done ? "Selesai putaway" : r.recv ? "Belum selesai putaway" : "Belum selesai receiving"])], 0);
+    add("Proses Hari Ini", [["No", "Tahap", "Waktu", "No. PO", "Dokumen", "Brand", "Vendor", "Gudang", "Pcs", "Petugas"],
+      ...acts.map((r, i) => [i + 1, IR_ACT.find((x) => x[0] === r.stage)[1], dt(r.at), r.po, r.doc, r.brand, r.supplier || "", ibWh(r.loc), r.pcs, r.who ? uName(r.who) : ""])], 0);
+    X.writeFile(wb, `daily-report-inbound-${day}.xlsx`);
+  } catch (err) { alert("Gagal membuat file Excel: " + (err.message || err)); }
+  btn.disabled = false; btn.textContent = "Unduh Excel";
+}
+document.addEventListener("click", (e) => {
+  if (S.page !== "inreport") return;
+  const x = e.target.closest("#ir-xlsx"); if (x) return irXlsx(x);
+  const n = e.target.closest("[data-irday]"); if (n) { const k = Number(n.dataset.irday); IR.day = k ? addDays(IR.day, k) : wibToday(); return render(); }
+});
+document.addEventListener("change", (e) => {
+  if (S.page !== "inreport" || e.target.id !== "ir-day" || !e.target.value) return;
+  const v = e.target.value; IR.day = v > wibToday() ? wibToday() : v < IR_START ? IR_START : v; render();
+});
+
 // ---------- render ----------
 // ---------- sub menu di navigasi samping ----------
 function navSubs(id) {
@@ -3638,9 +3773,10 @@ async function render() {
   if (!S.silent) { document.body.classList.remove("nav-open"); S.rid = (S.rid || 0) + 1; }
   if (!S.page) { $("view").innerHTML = `<div class="err">Akun Anda belum diberi akses ke menu apa pun. Hubungi admin.</div>`; return; }
   try {
-    if (["fulfil", "outbound", "inbound", "inbproc", "bin", "binloc", "productivity", "userperf", "transfer", "tracking"].includes(S.page) && !whAllow().length) { $("view").innerHTML = NO_WH_MSG; return; }
+    if (["fulfil", "inreport", "outbound", "inbound", "inbproc", "bin", "binloc", "productivity", "userperf", "transfer", "tracking"].includes(S.page) && !whAllow().length) { $("view").innerHTML = NO_WH_MSG; return; }
     if (S.page === "access") await renderAccess();
     else if (S.page === "fulfil") await renderFulfil();
+    else if (S.page === "inreport") await renderInReport();
     else if (S.page === "inbound") await renderInbound();
     else if (S.page === "inbproc") await renderInbProc();
     else if (S.page === "bin") await renderBin();
@@ -3659,7 +3795,7 @@ async function render() {
 }
 // Refresh di latar belakang: data diambil dulu, tampilan baru menggantikan yang lama sekaligus.
 // Tidak ada layar "Memuat", posisi scroll dan halaman daftar tetap, dan ditunda bila pengguna sedang mengisi kolom.
-const SOFT_PAGES = ["fulfil", "outbound", "inbound", "inbproc", "bin", "productivity", "userperf", "stocksync", "transfer", "tracking"];
+const SOFT_PAGES = ["fulfil", "inreport", "outbound", "inbound", "inbproc", "bin", "productivity", "userperf", "stocksync", "transfer", "tracking"];
 let refBusy = false;
 async function softRefresh(force) {
   if (refBusy || !SOFT_PAGES.includes(S.page) || $("app").hidden) return;
@@ -6100,7 +6236,7 @@ async function namesLoad() {
 // ---------- manajemen akses (izin per fitur) ----------
 const MENU_LABEL = Object.fromEntries(NAV.map((n) => [n[0], n[1]]));
 const PERM_GROUPS = [
-  ["Menu", [["menu.fulfil", "Daily Fulfilment", "Buka menu Daily Fulfilment (otomatis terbuka juga untuk pemilik akses Outbound)"], ["menu.outbound", "Outbound", "Buka menu Analisa Outbound"], ["menu.inbound", "Inbound", "Buka menu Analisa Inbound"], ["menu.inbproc", "Inbound Proses", "Buka menu Inbound Proses: check in, receiving, dan putaway"], ["menu.bin", "Bin", "Buka menu Bin Location & Kapasitas"], ["menu.binloc", "Transfer Binloc", "Buka menu Transfer Stock Binloc dan lihat riwayatnya"], ["menu.productivity", "Produktivitas", "Buka menu Productivity"], ["menu.userperf", "User Perf", "Buka menu User Performance"], ["menu.stocksync", "Sync Stock", "Buka menu Sync Stock (pemantauan sync stok Jubelio ke marketplace)"], ["menu.transfer", "Store Transfer", "Buka menu Store Transfer lengkap: status STTB, SLA, prioritas pengerjaan, hari libur"], ["transfer.view", "Transfer (terbatas)", "Buka menu Store Transfer terbatas: hanya ringkasan per status dan daftar STTB, tanpa SLA dan prioritas"], ["menu.tracking", "Transfer Tracking", "Buka menu Transfer Tracking: resi dan status pengiriman STTB ke store lewat OTW Logistics"], ["menu.tools", "Tools", "Buka menu Tools (wajib untuk fitur Packing, Cycle Count, Order dari Memo, dan Order STTB dari Excel)"]]],
+  ["Menu", [["menu.fulfil", "Daily Fulfilment", "Buka menu Daily Fulfilment (otomatis terbuka juga untuk pemilik akses Outbound)"], ["menu.outbound", "Outbound", "Buka menu Analisa Outbound"], ["menu.inbound", "Inbound", "Buka menu Analisa Inbound"], ["menu.inbproc", "Inbound Proses", "Buka menu Inbound Proses (check in, receiving, putaway) dan Daily Report Inbound"], ["menu.bin", "Bin", "Buka menu Bin Location & Kapasitas"], ["menu.binloc", "Transfer Binloc", "Buka menu Transfer Stock Binloc dan lihat riwayatnya"], ["menu.productivity", "Produktivitas", "Buka menu Productivity"], ["menu.userperf", "User Perf", "Buka menu User Performance"], ["menu.stocksync", "Sync Stock", "Buka menu Sync Stock (pemantauan sync stok Jubelio ke marketplace)"], ["menu.transfer", "Store Transfer", "Buka menu Store Transfer lengkap: status STTB, SLA, prioritas pengerjaan, hari libur"], ["transfer.view", "Transfer (terbatas)", "Buka menu Store Transfer terbatas: hanya ringkasan per status dan daftar STTB, tanpa SLA dan prioritas"], ["menu.tracking", "Transfer Tracking", "Buka menu Transfer Tracking: resi dan status pengiriman STTB ke store lewat OTW Logistics"], ["menu.tools", "Tools", "Buka menu Tools (wajib untuk fitur Packing, Cycle Count, Order dari Memo, dan Order STTB dari Excel)"]]],
   ["Inbound Proses", [["inb.checkin", "Check in", "Mendaftarkan kedatangan PO dan mengatur antrean receiving"], ["inb.receive", "Scan receiving", "Scan barang datang dan membuat BIL di Jubelio"], ["inb.putaway", "Scan putaway", "Menyimpan rencana rak, scan penempatan, dan mengirimnya ke Jubelio"], ["inb.wa", "WhatsApp", "Mengirim bukti penerimaan dan mengatur grup WhatsApp"]]],
   ["Transfer Binloc", [["binloc.create", "Pindah stok", "Memindahkan stok antar rak di Jubelio (otomatis membuka menu Transfer Stock Binloc)"]]],
   ["Packing STTB", [["pack.scan", "Scan", "Scan packing Transfer STTB"], ["pack.print", "Cetak", "Cetak surat jalan dan label STTB (hanya di versi web)"], ["pack.cancel", "Batalkan", "Batalkan / hapus sesi packing yang berjalan"]]],
@@ -6240,7 +6376,7 @@ document.addEventListener("click", (e) => { if (!e.target.closest(".ac-whd")) do
 function paintMobNav() {
   let el = document.getElementById("mnav");
   if (!el) { el = document.createElement("nav"); el.id = "mnav"; el.setAttribute("aria-label", "Menu utama"); document.body.appendChild(el); }
-  const items = navList(), main = items.slice(0, 4), more = items.length > 4;
+  const items = navList(), main = items.filter((n) => n[0] !== "inreport").slice(0, 4), more = items.length > main.length;   // Daily Report Inbound ada di "Lainnya", supaya Inbound Proses tetap di bilah bawah
   el.style.display = items.length <= 1 ? "none" : "";
   el.innerHTML = main.map(([id, label, ic]) => `<a href="#${id}" class="${S.page === id ? "on" : ""}">${icon(ic)}<span>${esc(label.replace("Analisa ", "").replace("Bin Location & Kapasitas", "Bin").replace("User Performance", "User").replace("Manajemen Akses", "Akses"))}</span></a>`).join("") +
     (more ? `<button type="button" id="mnav-more">${icon("menu")}<span>Lainnya</span></button>` : "");
