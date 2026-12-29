@@ -2675,7 +2675,7 @@ async function ibReceiving() {
     return `<div class="ib-dr wrap"><div class="ib-dm"><div><b>${esc(b.bill_no)}</b> ${ibSeq(a)}${a || b.arrival_id ? "" : '<span class="badge b-mid">Tanpa check in</span> '}${d.map(ibDiffBadge).join(" ")}${(b.po_added || []).length ? ` <span class="badge b-low" title="${esc(b.po_added.map((x) => `${x.sku} +${x.over}`).join(", "))}">+${fmtNum(sum(b.po_added, "over"))} dari PO, PO diubah</span>` : ""} <span class="badge ${IB_WA[b.wa_status][1]}" title="${esc(b.wa_error || "")}">WA ${IB_WA[b.wa_status][0].toLowerCase()}</span></div>
       <small>${[esc(b.po_no || "tanpa PO"), esc(b.supplier || "Tanpa nama vendor"), S.wh ? "" : esc(ibWh(b.location_id))].filter(Boolean).join(" · ")} · ${a ? `Datang ${trDt(a.arrived_at)} · ` : ""}BIL ${trDt(b.bill_at)}${a ? ` · proses ${fmtDur(ibMin(a.arrived_at, b.bill_at))}` : ""}</small>${b.wa_error ? `<small class="ib-bad">${esc(b.wa_error)}</small>` : ""}</div>
       <div class="ib-dq"><b>${fmtNum(b.qty)}</b> pcs${a && a.qty_sj != null ? `<small style="color:var(--mute)"> / SJ ${fmtNum(a.qty_sj)}</small>` : ""}</div>
-      <div class="ib-da">${ibBtn("pdf", "<span>Bukti </span>PDF", `data-id="${b.bill_id}" aria-label="Bukti PDF ${esc(b.bill_no)}"`)}${can("inb.wa") ? ibBtn("send", b.wa_status === "sent" ? "<span>Kirim ulang </span>WA" : "<span>Kirim </span>WA", `data-id="${b.bill_id}" data-no="${esc(b.bill_no)}" data-loc="${b.location_id}" aria-label="${b.wa_status === "sent" ? "Kirim ulang" : "Kirim"} WA ${esc(b.bill_no)}"`) : ""}</div></div>`;
+      <div class="ib-da">${ibBtn("pdf", "<span>Bukti </span>PDF", `data-id="${b.bill_id}" aria-label="Bukti PDF ${esc(b.bill_no)}"`)}${ibBtn("xlsx", "<span>Unduh </span>Excel", `data-id="${b.bill_id}" aria-label="Unduh Excel ${esc(b.bill_no)}"`)}${can("inb.wa") ? ibBtn("send", b.wa_status === "sent" ? "<span>Kirim ulang </span>WA" : "<span>Kirim </span>WA", `data-id="${b.bill_id}" data-no="${esc(b.bill_no)}" data-loc="${b.location_id}" aria-label="${b.wa_status === "sent" ? "Kirim ulang" : "Kirim"} WA ${esc(b.bill_no)}"`) : ""}</div></div>`;
   }).join("");
   return `<div class="pagehead"><p class="lede">Dari scan barang hingga penerbitan BIL di Jubelio.</p>${ibWhSel()}</div>
     ${warn}<section class="panel ib-dl" style="position:relative;z-index:2"><h3>Antrean Receiving</h3><div class="ib-stats"><span><b>${fmtNum(que.reduce((k, r) => k + ibPoList(r).length, 0))}</b> PO</span><span><b>${fmtNum(que.filter((r) => r.status === "receiving").length)}</b> dalam proses</span>${old ? `<span class="ib-bad"><b class="ib-bad">${fmtNum(old)}</b> menunggu lebih dari 24 jam</span>` : ""}<span>Urut: prioritas, lalu waktu datang</span></div>${qBody || `<div class="empty">Tidak ada PO dalam antrean.</div>`}</section>
@@ -3111,6 +3111,66 @@ function ibPlanPrint() {
   ibPrint(ibDoc("LEMBAR PERINTAH PUTAWAY", `<b>${esc(d.no)}</b>${d.info ? " · " + esc(d.info) : ""} · ${esc(ibWh(d.loc))}`, [["Total", fmtNum(sum(L, "qty")) + " pcs"], ["Bin tujuan", fmtNum(new Set(L.map((x) => x.bin)).size)], ["Artikel", fmtNum(new Set(A.map((x) => x.art)).size)], ["Petugas", d.who || " "]],
     `<table><thead><tr><th>No</th><th>Rak tujuan</th><th>Artikel</th><th>Nama produk dan perkiraan SKU</th><th class="num">Qty</th><th class="w">Aktual</th><th>✓</th></tr></thead><tbody>${A.map((x, i) => `<tr><td>${i + 1}</td><td class="big">${esc(x.bin)}</td><td><b>${esc(x.art)}</b></td><td>${esc(x.name)}<br>${esc(x.skus.join(", "))}</td><td class="num big">${fmtNum(x.qty)}</td><td></td><td>&nbsp;&nbsp;&nbsp;</td></tr>`).join("")}${ibByArt(IB.left).map((x) => `<tr class="g"><td></td><td>BELUM ADA RAK</td><td>${esc(x.art)}</td><td>${esc(x.name)}</td><td class="num">${fmtNum(x.qty)}</td><td></td><td></td></tr>`).join("")}</tbody></table>`, ["Petugas putaway", "Checker"]));
 }
+// Versi Excel dari bukti PDF: satu sheet A4 siap cetak, qty berupa angka dan totalnya rumus. Isinya dari server (billData) supaya sama dengan PDF.
+function ibXlsx(d) {
+  const X = (s) => String(s ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const L = d.over ? "ABCDEF" : "ABCD", END = L[L.length - 1], W = d.over ? [5, 22, 44, 11, 11, 11] : [5, 24, 60, 14];
+  // gaya: [font, isian, garis, format angka, perataan]; urutannya dipakai lewat nama
+  const fonts = [], fills = ['<patternFill patternType="none"/>', '<patternFill patternType="gray125"/>'], borders = ["<left/><right/><top/><bottom/><diagonal/>"], xfs = [], ST = {};
+  const idx = (l, v) => { const i = l.indexOf(v); return i < 0 ? l.push(v) - 1 : i; };
+  const font = (sz = 10, b = 0, c = "111111") => idx(fonts, `${b ? "<b/>" : ""}<sz val="${sz}"/><color rgb="FF${c}"/><name val="Calibri"/><family val="2"/>`);
+  const fill = (c) => (c && c !== "-" ? idx(fills, `<patternFill patternType="solid"><fgColor rgb="FF${c}"/><bgColor indexed="64"/></patternFill>`) : 0);
+  const edge = (c, w = "thin") => (c ? idx(borders, ["left", "right", "top", "bottom"].map((s) => `<${s} style="${w}"><color rgb="FF${c}"/></${s}>`).join("") + "<diagonal/>") : 0);
+  const st = (k, f, bg, bc, h = "left", fmt = 0, wrap = 0, w) => { ST[k] = xfs.push(`<xf numFmtId="${fmt}" fontId="${f}" fillId="${fill(bg)}" borderId="${edge(bc, w)}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${h}" vertical="center"${h === "center" || bg === "-" ? "" : ' indent="1"'}${wrap ? ' wrapText="1"' : ""}/></xf>`) - 1; };
+  const GR = "BFBFBF", GO = "D9A852", GD = "0F873D", N0 = 3, NP = 165, PCS = 164;
+  st("def", font()); st("ttl", font(18, 1), "-"); st("sub", font(9, 0, "666666"), "-"); st("lbl", font(9, 1, "595959"), "F2F2F2", GR); st("val", font(10, 0), "", GR, "left", 0, 1); st("valb", font(11, 1), "", GR, "left", 0, 1);
+  st("num", font(11, 1), "", GR, "left", PCS); st("knum", font(11, 1), "", GR, "left", N0); st("bad", font(11, 1, "B91C1C"), "FDECEC", GR, "left", NP); st("bad0", font(11, 1, "B91C1C"), "FDECEC", GR, "left", N0); st("warn", font(10, 1, "B91C1C"), "FDECEC", "B91C1C", "left", 0, 1);
+  for (const [k, head, th, row, line, qc] of [["", "212121", "F1F1F1", "", GR, "111111"], ["o", "B86B08", "FFEDC7", "FFFAEB", GO, "995405"]]) {
+    st(k + "hd", font(11, 1, "FFFFFF"), head, head); st(k + "hr", font(11, 1, "FFFFFF"), head, head, "right"); st(k + "th", font(10, 1), th, line); st(k + "thr", font(10, 1), th, line, "right"); st(k + "thc", font(10, 1), th, line, "center");
+    st(k + "no", font(9, 0, "666666"), row, line, "center"); st(k + "sku", font(10, 1), row, line); st(k + "nm", font(), row, line, "left", 0, 1); st(k + "q", font(10, 1), row, line, "right", N0); st(k + "p", font(10, 1, qc), row, line, "right", NP); st(k + "tot", font(10, 1, k ? "7F4505" : "111111"), th, line, "left", 0, 1); st(k + "totq", font(11, 1, k ? "7F4505" : "111111"), th, line, "right", N0); st(k + "totp", font(11, 1, "7F4505"), th, line, "right", NP);
+  }
+  st("stamp", font(9, 1, GD), "", GD, "center", 0, 1, "medium");
+
+  const rows = [], merge = []; let head = 0;
+  const cell = (c, v, s) => { const r = `${L[c]}${rows.length + 1}`, a = `<c r="${r}" s="${ST[s]}"`; return v == null || v === "" ? `${a}/>` : typeof v === "number" ? `${a}><v>${v}</v></c>` : v.rich ? `${a} t="inlineStr"><is>${v.rich.map(([z, t]) => `<r><rPr><b/><sz val="${z}"/><color rgb="FF${GD}"/><rFont val="Calibri"/><family val="2"/></rPr><t xml:space="preserve">${X(t)}</t></r>`).join("")}</is></c>` : v.f ? `${a}><f>${v.f}</f><v>${v.v}</v></c>` : `${a} t="inlineStr"><is><t xml:space="preserve">${X(v)}</t></is></c>`; };
+  // satu baris: daftar [kolom awal, kolom akhir, isi, gaya]; kolom yang digabung tetap diberi garis
+  const add = (h, ...cs) => { const r = rows.length + 1; let x = ""; for (const [a, b, v, s] of cs) { for (let c = a; c <= b; c++) x += cell(c, c === a ? v : null, s); if (b > a) merge.push(`${L[a]}${r}:${L[b]}${r}`); } rows.push(`<row r="${r}" ht="${h}" customHeight="1">${x}</row>`); return r; };
+  const M = L.length - 1, chars = (a, b) => W.slice(a, b + 1).reduce((x, y) => x + y, 0), lines = (s, w) => String(s).split("\n").reduce((n, x) => n + Math.max(1, Math.ceil(x.length / w)), 0);
+  const kv = (k, v, s = "val") => add(typeof v === "string" ? Math.max(18, lines(v, chars(2, M) * (s === "val" ? 1.05 : .9)) * 14 + 4) : 18, [0, 1, k, "lbl"], [2, M, v, s]);
+  const gap = (h = 8) => add(h);
+
+  add(28, [0, M, "BUKTI PENERIMAAN BARANG", "ttl"]); add(14, [0, M, `Selesai receiving ${d.done}`, "sub"]); gap();
+  kv("No. BIL", d.bill_no, "valb"); kv("No. PO", d.po_no || "-", "valb"); kv("Vendor", d.supplier || "-", "valb"); kv("Gudang penerima", d.wh, "valb"); if (d.addr.length) kv("Alamat gudang", d.addr.join("\n")); kv("Diterima oleh", d.received_by || "-");
+  if (d.mates.length) kv("Satu surat jalan dengan", d.mates.join(", ")); if (d.bills.length) kv("BIL kedatangan ini", d.bills.join(", ")); if (d.split.length) kv("Pembagian", d.split.map(([k, q]) => `${k} ${fmtNum(q)} pcs`).join(", ")); if (d.note) kv("Catatan", d.note);
+  gap();
+  kv("Total diterima", d.total, "num"); kv("Qty surat jalan", d.qty_sj ?? "-", d.qty_sj == null ? "val" : "num"); kv("Selisih pcs", d.d_pcs ?? "-", d.d_pcs == null ? "val" : d.d_pcs ? "bad" : "knum");
+  kv("Koli diterima", d.koli_act ?? "-", d.koli_act == null ? "val" : d.d_koli ? "bad0" : "knum"); kv("Koli surat jalan", d.koli ?? "-", d.koli == null ? "val" : "knum");
+  if (d.warn.length) { gap(); const s = `SELISIH DENGAN SURAT JALAN.  ${d.warn.join("  |  ")}`; add(lines(s, chars(0, M) * .9) * 14 + 6, [0, M, s, "warn"]); }
+  if (d.over) {
+    const o = d.over, n = o.rows.length; gap(12); add(20, [0, 2, "LEBIH DARI PO", "ohd"], [3, M, `${fmtNum(n)} SKU`, "ohr"]);
+    const h = add(18, [0, 0, "No", "othc"], [1, 1, "SKU", "oth"], [2, 2, "Produk", "oth"], [3, 3, "PO awal", "othr"], [4, 4, "Lebih", "othr"], [5, 5, "PO baru", "othr"]);
+    o.rows.forEach((x, i) => add(lines(x.name, W[2] - 2) * 14 + 3, [0, 0, i + 1, "ono"], [1, 1, x.sku, "osku"], [2, 2, x.name, "onm"], [3, 3, x.from, "oq"], [4, 4, x.over, "op"], [5, 5, x.to, "oq"]));
+    const S = (c, k) => ({ f: `SUM(${c}${h + 1}:${c}${h + n})`, v: o.rows.reduce((s, x) => s + x[k], 0) });
+    add(18, [0, 2, "Jumlah SKU yang lebih", "otot"], [3, 3, S("D", "from"), "ototq"], [4, 4, S("E", "over"), "ototp"], [5, 5, S("F", "to"), "ototq"]);
+    add(18, [0, M, `${o.note}.${o.po ? `  Total PO: ${fmtNum(o.po[0])} menjadi ${fmtNum(o.po[1])} pcs` : ""}`, "otot"]);
+  }
+  gap(12); add(20, [0, 2, "RINCIAN BARANG", "hd"], [3, M, `${fmtNum(d.skus.length)} SKU`, "hr"]);
+  head = add(18, [0, 0, "No", "thc"], [1, 1, "SKU", "th"], [2, M - 1, "Produk", "th"], [M, M, "Qty", "thr"]);
+  d.skus.forEach((x, i) => add(lines(x.name, chars(2, M - 1) - 2) * 14 + 3, [0, 0, i + 1, "no"], [1, 1, x.sku, "sku"], [2, M - 1, x.name, "nm"], [M, M, x.qty, "q"]));
+  add(20, [0, M - 1, "TOTAL BIL INI (PCS)", "tot"], [M, M, d.skus.length ? { f: `SUM(${END}${head + 1}:${END}${head + d.skus.length})`, v: d.skus.reduce((s, x) => s + x.qty, 0) } : 0, "totq"]);
+  gap(12); add(60, [2, 2, { rich: [[22, "RECEIVED\n"], [9, `${d.done}\n${d.wh.toUpperCase()}`]] }, "stamp"]); gap(); add(14, [0, M, `Dibuat ${d.made}  |  NADI Warehouse App`, "sub"]);
+
+  const xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"', R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", P = "http://schemas.openxmlformats.org/package/2006/", CT = "application/vnd.openxmlformats-officedocument.spreadsheetml.", foot = (s) => X(String(s).replace(/&/g, "&&"));
+  const list = (t, l, w) => `<${t} count="${l.length}">${l.map((x) => (w ? `<${w}>${x}</${w}>` : x)).join("")}</${t}>`;
+  return pkZip([
+    { name: "[Content_Types].xml", data: `${xml}<Types xmlns="${P}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${CT}sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${CT}worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="${CT}styles+xml"/></Types>` },
+    { name: "_rels/.rels", data: `${xml}<Relationships xmlns="${P}relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>` },
+    { name: "xl/workbook.xml", data: `${xml}<workbook ${ns} xmlns:r="${R}"><sheets><sheet name="Bukti Penerimaan" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">'Bukti Penerimaan'!$${head}:$${head}</definedName></definedNames></workbook>` },
+    { name: "xl/_rels/workbook.xml.rels", data: `${xml}<Relationships xmlns="${P}relationships"><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${R}/styles" Target="styles.xml"/></Relationships>` },
+    { name: "xl/styles.xml", data: `${xml}<styleSheet ${ns}><numFmts count="2"><numFmt numFmtId="${PCS}" formatCode="#,##0&quot; pcs&quot;"/><numFmt numFmtId="${NP}" formatCode="+#,##0;-#,##0;0"/></numFmts>${list("fonts", fonts, "font")}${list("fills", fills, "fill")}${list("borders", borders, "border")}<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>${list("cellXfs", xfs)}</styleSheet>` },
+    { name: "xl/worksheets/sheet1.xml", data: `${xml}<worksheet ${ns}><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${END}${rows.length}"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${W.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rows.join("")}</sheetData><mergeCells count="${merge.length}">${merge.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.45" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;8${foot(d.bill_no)}  |  ${foot(d.po_no || "tanpa PO")}&amp;R&amp;8Lembar &amp;P dari &amp;N</oddFooter></headerFooter></worksheet>` },
+  ]);
+}
 async function ibPdf(id) {
   const w = window.open("", "_blank");   // dibuka saat klik supaya tidak diblokir browser
   try {
@@ -3162,6 +3222,7 @@ document.addEventListener("click", (e) => {
   if (a === "delarr") { const r = ((IB.tab === "checkin" ? IB.arrs : IB.que) || []).find((x) => x.id === id); if (!r || !confirm(`Hapus check in ${ibPoTxt(r)}${!(r.more_po || []).length && r.seq > 1 ? ` (kedatangan ke-${r.seq})` : ""}?\n\nDatang ${trDt(r.arrived_at)}${r.koli != null ? ` · ${fmtNum(r.koli)} koli` : ""}${r.qty_sj != null ? ` · ${fmtNum(r.qty_sj)} pcs` : ""}\n\nData dihapus permanen dan tidak dapat dikembalikan.`)) return; return ibRun("Menghapus check in…", () => ibDel(r)); }
   if (a === "sheet") return ibRun("Mengambil item PO dari Jubelio…", () => ibSheet(id));
   if (a === "pdf") return ibRun("Membuat bukti PDF…", () => ibPdf(id));
+  if (a === "xlsx") return ibRun("Membuat berkas Excel…", async () => { const d = await ibCall({ action: "bill_data", bill_id: id }); pkDownload(ibXlsx(d), `Bukti-${d.bill_no}.xlsx`); });
   if (a === "send") { const g = IB.groups.find((x) => Number(x.location_id) === Number(b.dataset.loc)); if (!g) { ibMsg("Grup WhatsApp untuk gudang ini belum diatur. Buka Pengaturan grup WhatsApp di bawah.", true); return render(); } if (!confirm(`Kirim bukti ${b.dataset.no} ke grup "${g.group_name || g.group_id}"?`)) return; return ibRun("Mengirim ke WhatsApp…", async () => { await ibCall({ action: "send", bill_id: id }); ibMsg(`Bukti ${b.dataset.no} terkirim.`); }); }
   if (a === "groups" || a === "groupsnew") { IB.waOpen = true; return ibRun("Memuat daftar grup…", async () => { IB.wa = (await ibCall({ action: "groups", refresh: a === "groupsnew" })).groups; ibMsg(`${fmtNum(IB.wa.length)} grup ditemukan.`); }); }
   if (a === "plan") return ibRun("Menyusun rekomendasi rak…", () => ibOpen(IB.docs[+b.dataset.i]));
