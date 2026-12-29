@@ -2390,13 +2390,13 @@ function ffPaint() {
     ${ffCards(cur, sp)}
     <section class="panel ff-p"><h3>Per tarikan</h3><div class="sub">Klik tarikan untuk menyaring kartu di atas serta semua tabel di bawah.</div>
       <div class="ff-w"><table class="ff">${ffHead("Tarikan").replace("</tr></thead>", "<th></th></tr></thead>")}<tbody>${pullRow(0, "Semua tarikan", `${FF.pulls.length} tarikan`, all)}${FF.pulls.map((p) => pullRow(p.no, ffName(p.no), ffRange(p), ffSum(p.rows))).join("")}</tbody></table></div></section>
-    <section class="panel ff-p"><h3>Per kurir · ${what}</h3><div class="sub">Urut prioritas layanan, lalu sisa terbanyak. Sisa = order yang belum siap kirim, tidak termasuk batal.</div>
-      <div class="ff-w"><table class="ff">${ffHead("Kurir").replace("</tr></thead>", `<th class="num">Sisa</th></tr></thead>`)}<tbody>${kurir}<tr class="tot"><td><b>Total</b></td>${ffCells(a)}${sisa(a)}</tr></tbody></table></div></section>
     <section class="panel ff-p"><h3>Per channel · ${what}</h3><div class="sub">Angka tebal = order, persen = porsi dari total order di baris itu.</div>
       <div class="ff-w"><table class="ff">${ffHead("Channel")}<tbody>${chan}<tr class="tot"><td><b>Total</b></td>${ffCells(a)}</tr></tbody></table></div>
       ${noQty ? `<div class="sub" style="margin:8px 0 0">Qty ${fmtNum(noQty)} order belum terisi dari Jubelio, jadi pcs sebenarnya bisa lebih besar.</div>` : ""}</section>
     <section class="panel ff-p"><h3>Per brand · ${what}</h3><div class="sub">Gabungan semua channel: marketplace, offline store, dan order manual.</div>
-      <div class="ff-w"><table class="ff">${ffHead("Brand")}<tbody>${brand}<tr class="tot"><td><b>Total</b></td>${ffCells(a)}</tr></tbody></table></div></section>`;
+      <div class="ff-w"><table class="ff">${ffHead("Brand")}<tbody>${brand}<tr class="tot"><td><b>Total</b></td>${ffCells(a)}</tr></tbody></table></div></section>
+    <section class="panel ff-p"><h3>Per kurir · ${what}</h3><div class="sub">Urut prioritas layanan, lalu sisa terbanyak. Sisa = order yang belum siap kirim, tidak termasuk batal.</div>
+      <div class="ff-w"><table class="ff">${ffHead("Kurir").replace("</tr></thead>", `<th class="num">Sisa</th></tr></thead>`)}<tbody>${kurir}<tr class="tot"><td><b>Total</b></td>${ffCells(a)}${sisa(a)}</tr></tbody></table></div></section>`;
 }
 async function renderFulfil() {
   if (!FF.day) FF.day = wibToday();
