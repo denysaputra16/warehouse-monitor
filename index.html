@@ -738,7 +738,8 @@
   .ff-flow { margin-bottom:14px; } .ff-flow h3 { margin:0 0 10px; } .ff-flow .sub { margin:10px 0 0; }
   .ff-fl { display:flex; align-items:stretch; gap:4px; }
   .ff-fl button { all:unset; box-sizing:border-box; cursor:pointer; flex:1 1 0; min-width:120px; padding:10px 12px; border-radius:10px; --f:#378add; background:color-mix(in srgb,var(--f) 17%,var(--card)); border-left:4px solid var(--f); color:var(--ink); }
-  .ff-fl button:nth-child(2) { --f:#7f77dd; } .ff-fl button:nth-child(3) { --f:#ef9f27; } .ff-fl button:nth-child(4) { --f:#1d9e75; }
+  .ff-fl.f6 button { min-width:0; } .ff-flow .sub b.hot { color:var(--t-bad); }
+  @media (max-width:1100px) { .ff-fl.f6 { display:grid; grid-template-columns:repeat(3,1fr); grid-auto-rows:1fr; } }
   .ff-fl button[aria-pressed="true"] { outline:2px solid var(--f); outline-offset:-2px; }
   .ff-fl button:focus-visible { outline:3px solid var(--f); outline-offset:1px; }
   .ff-fl span, .ff-fl small { display:block; font-size:12px; color:var(--mute); }
@@ -2271,7 +2272,7 @@ const ffSt = (o) => (o.stage === "picking" && /^PROCESS(ING)?$/i.test(o.jubelio_
 const FF_PULL = ["picking", "packing", "ready_to_ship"];
 const FF_GRP = [["mp", "Marketplace"], ["sttb", "Offline Store (STTB/ACB)"], ["manual", "Order Manual"]];
 const FF_START = "2026-12-09";   // awal pencatatan perubahan tahap
-const FF = { off: new Set(), day: "", gap: 15, min: 10, sel: 0, rows: [], pulls: [], wait: null };
+const FF = { off: new Set(), day: "", gap: 15, min: 10, sel: 0, rows: [], pulls: [], wait: null, q: null };
 function ffChannel(o) {
   const no = String(o.order_no || ""), s = String(o.source || "").trim();
   if (/^(STTB|ACB)-/i.test(no)) return ["sttb", /^ACB/i.test(no) ? "ACB" : "STTB"];
@@ -2288,7 +2289,8 @@ function ffBrand(o, grp) {
   const s = String(o.store_name || "").trim(), b = FF_BRANDS.find(([re]) => re.test(s));
   return b ? b[1] : grp === "manual" ? "Tanpa brand" : s.replace(/^.*? - /, "") || "Belum terbaca";
 }
-const ffByBrand = (rows) => { const m = new Map(); for (const r of rows) { if (!m.has(r.brand)) m.set(r.brand, []); m.get(r.brand).push(r); } return [...m].sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1)); };
+// wait = order yang belum ditarik (opsional): [brand, order ditarik, order belum ditarik]
+const ffByBrand = (rows, wait = []) => { const m = new Map(), g = (b) => { if (!m.has(b)) m.set(b, [b, [], []]); return m.get(b); }; for (const r of rows) g(r.brand)[1].push(r); for (const r of wait) g(r.brand)[2].push(r); return [...m.values()].sort((a, b) => b[1].length - a[1].length || b[2].length - a[2].length || (a[0] < b[0] ? -1 : 1)); };
 const FF_HM = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
 const ffHm = (t) => FF_HM.format(new Date(t));
 const ffName = (no) => `Tarikan ${no}`;
@@ -2340,14 +2342,14 @@ async function ffLoad(day) {
 const FF_SVC = [["Instant", /instan/i], ["Same Day", /same[\s-]*day/i], ["Next Day", /next[\s-]*day|\byes\b/i], ["Ambil Sendiri", /ambil/i], ["Hemat / Kargo", /hemat|ekonomi|economy|[ck]argo|trucking|jago/i], ["Reguler", /./], ["Belum ada kurir", /^$/]];
 const FF_SVC_ORD = ["Instant", "Same Day", "Next Day", "Reguler", "Hemat / Kargo", "Ambil Sendiri", "Belum ada kurir"];
 const ffSvc = (c) => FF_SVC.find(([, re]) => re.test(String(c || "").trim()))[0];
-function ffByCourier(rows) {
+function ffByCourier(rows, wait = []) {
   const m = new Map();
-  for (const r of rows) {
+  for (const [r, key] of [...rows.map((r) => [r, "rows"]), ...wait.map((r) => [r, "wait"])]) {
     const c = String(r.courier || "").trim(), k = c.toLowerCase().replace(/[^a-z0-9]/g, "");   // "GoSend SameDay" = "GoSend Same Day"
-    const x = m.get(k) || { name: c || "Belum ada kurir", svc: ffSvc(c), rows: [] }; if (c && c < x.name) x.name = c; x.rows.push(r); m.set(k, x);
+    const x = m.get(k) || { name: c || "Belum ada kurir", svc: ffSvc(c), rows: [], wait: [] }; if (c && c < x.name) x.name = c; x[key].push(r); m.set(k, x);
   }
   const left = (x) => { const a = ffSum(x.rows); return a.base - a.ok; };
-  return FF_SVC_ORD.map((s) => [s, [...m.values()].filter((x) => x.svc === s).sort((a, b) => left(b) - left(a) || b.rows.length - a.rows.length || (a.name < b.name ? -1 : 1))]).filter(([, l]) => l.length);
+  return FF_SVC_ORD.map((s) => [s, [...m.values()].filter((x) => x.svc === s).sort((a, b) => left(b) - left(a) || b.rows.length - a.rows.length || b.wait.length - a.wait.length || (a.name < b.name ? -1 : 1))]).filter(([, l]) => l.length);
 }
 function ffSum(rows) {
   const a = { n: 0, pcs: 0 }; for (const [k] of FF_ST) a[k] = { n: 0, pcs: 0 };
@@ -2364,61 +2366,78 @@ function ffCells(a) {
     ffStCols().map(([k]) => (a[k].n ? `<td class="num"><b>${fmtNum(a[k].n)}</b> <i>${ffPct(a[k].n, a.n)}</i><small>${fmtNum(a[k].pcs)} pcs</small></td>` : `<td class="num z">–</td>`)).join("") +
     `<td class="num"><b class="${a.base && a.ok === a.base ? "ok" : ""}">${ffPct(a.ok, a.base)}</b><small>${fmtNum(a.ok)}/${fmtNum(a.base)}</small></td>`;
 }
-const ffHead = (first) => `<thead><tr><th>${first}</th><th class="num">Total</th>${ffStCols().map(([, l]) => `<th class="num">${l}</th>`).join("")}<th class="num" title="(Siap kirim + Terkirim) dibagi total order tanpa yang batal">Selesai</th></tr></thead>`;
+// q = kolom Belum ditarik ikut tampil (hanya hari ini, semua tarikan)
+const ffHead = (first, q) => `<thead><tr><th>${first}</th>${q ? `<th class="num" title="Sudah dibayar, tetapi tombol Proses Pesanan di Jubelio belum diklik">Belum ditarik</th>` : ""}<th class="num">${q ? "Total ditarik" : "Total"}</th>${ffStCols().map(([, l]) => `<th class="num">${l}</th>`).join("")}<th class="num" title="(Siap kirim + Terkirim) dibagi total order tanpa yang batal">Selesai</th></tr></thead>`;
 const ffRange = (p) => { const n = p.rows.filter((r) => p.late.has(r.order_id)).length; return (ffHm(p.from) === ffHm(p.to) ? ffHm(p.from) : `${ffHm(p.from)}–${ffHm(p.to)}`) + (n ? ` · +${fmtNum(n)} susulan` : ""); };
 // ---- filter centang per channel: FF.off = channel yang tidak dicentang; berlaku untuk semua angka, tabel, dan Excel ----
 const FF_CH = { mp: ["Shopee", "TikTok/Tokopedia", "Tokopedia", "Plugo"], sttb: ["STTB", "ACB"], manual: ["Manual"] };
-const ffChans = (g) => [...new Set([...FF_CH[g], ...FF.rows.filter((r) => r.grp === g).map((r) => r.ch)])];
+const ffChans = (g) => [...new Set([...FF_CH[g], ...FF.rows.concat(FF.q ? FF.q.all : []).filter((r) => r.grp === g).map((r) => r.ch)])];
 const ffOn = (ch) => !FF.off.has(ch);
 const ffAllOn = () => FF_GRP.every(([g]) => ffChans(g).every(ffOn));
 const ffFilterTxt = () => (ffAllOn() ? "Semua" : FF_GRP.flatMap(([g]) => ffChans(g).filter(ffOn)).join(", ") || "Tidak ada");
 function ffChips() {
-  const n = (f) => fmtNum(FF.rows.filter(f).length);
+  const semua = FF.rows.concat(FF.q ? FF.q.all : []), n = (f) => fmtNum(semua.filter(f).length);   // hari ini: ditarik + belum ditarik
   const chip = (attr, v, label, state, cnt, cls) => `<button type="button" role="checkbox" aria-checked="${state}" class="ff-c ${cls}" ${attr}="${esc(v)}"><i aria-hidden="true">${state === "true" ? "✓" : state === "mixed" ? "–" : ""}</i>${esc(label)}<small>${cnt}</small></button>`;
   const any = FF_GRP.some(([g]) => ffChans(g).some(ffOn));
   return `<div class="ff-f" role="group" aria-label="Filter channel"><div class="ff-g">${chip("data-ffall", "1", "Semua", ffAllOn() ? "true" : any ? "mixed" : "false", n(() => true), "m")}</div>${FF_GRP.map(([g, l]) => {
-    const cs = ffChans(g), on = cs.filter(ffOn).length, kids = cs.filter((c) => !ffOn(c) || FF.rows.some((r) => r.ch === c));   // channel tanpa order disembunyikan
+    const cs = ffChans(g), on = cs.filter(ffOn).length, kids = cs.filter((c) => !ffOn(c) || semua.some((r) => r.ch === c));   // channel tanpa order disembunyikan
     return `<div class="ff-g">${chip("data-ffgrp", g, l.replace(/ .*\(.*/, "").replace("Order ", ""), on === cs.length ? "true" : on ? "mixed" : "false", n((r) => r.grp === g), "m")}${cs.length > 1 ? kids.map((c) => chip("data-ffch", c, c, String(ffOn(c)), n((r) => r.ch === c), "")).join("") : ""}</div>`;
   }).join("")}</div>`;
 }
 // ---- kartu "perlu dikerjakan sekarang": hanya hal yang belum terlihat di tabel ----
-// order yang sudah dibayar tetapi masih di antrean penjualan (14 hari terakhir); hanya untuk hari ini. null = tidak tersedia
+// order yang masih di antrean penjualan (14 hari terakhir), termasuk PENDING; hanya untuk hari ini. null = tidak tersedia
 async function ffWaiting(day) {
   if (day !== wibToday()) return null;
   const key = `ffw:${day}:${S.wh}`; if (S.cache[key]) return S.cache[key];
   try {
-    const r = await trAll(() => whQ(sb.from("orders").select("order_id,order_no,source,courier,ordered_at")).eq("stage", "new").in("jubelio_status", ["PAID", "READY_TO_PROCESS"]).gte("ordered_at", addDays(day, -14) + "T00:00:00+07:00").order("order_id"));
-    return (S.cache[key] = r.filter((o) => !/^jubelio-pos/i.test(o.source || "")).map((o) => ({ ...o, ch: ffChannel(o)[1] })));
+    const r = await trAll(() => whQ(sb.from("orders").select("order_id,order_no,source,store_name,courier,warehouse_name,jubelio_status,ordered_at,qty,sku_count")).eq("stage", "new").in("jubelio_status", ["PAID", "READY_TO_PROCESS", "PENDING"]).gte("ordered_at", addDays(day, -14) + "T00:00:00+07:00").order("order_id"));
+    return (S.cache[key] = r.filter((o) => !/^jubelio-pos/i.test(o.source || "")).map((o) => { const [grp, ch] = ffChannel(o); return { ...o, grp, ch, brand: ffBrand(o, grp), pcs: Number(o.qty) || 0 }; }));
   } catch (err) { console.warn("ffWaiting", err); return null; }
 }
 const ffDur = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)), h = Math.floor(m / 60), d = Math.floor(h / 24); return d ? `${d}h ${h % 24}j` : h ? `${h}j ${m % 60}m` : `${m}m`; };
 const ffTile = (l, v, sub, c, tip) => `<div class="${c || ""}" title="${esc(tip)}"><span>${l}</span><b>${v}</b><small>${esc(sub)}</small></div>`;
-function ffWaitTile() {
-  if (!FF.wait) return "";
-  const pulled = new Set(FF.rows.map((r) => r.order_id)), q = FF.wait.filter((o) => ffOn(o.ch) && !pulled.has(o.order_id));
-  // order bertanggal besok dst (mis. STTB terjadwal) belum waktunya ditarik: tidak masuk angka utama
-  const end = Date.parse(addDays(FF.day, 1) + "T00:00:00+07:00"), w = q.filter((o) => Date.parse(o.ordered_at) < end), later = q.length - w.length;
-  const fast = w.filter((o) => ["Instant", "Same Day"].includes(ffSvc(o.courier))).length, old = w.length ? ffDur(Date.now() - Math.min(...w.map((o) => Date.parse(o.ordered_at)))) : "";
-  const sub = [fast ? `${fmtNum(fast)} Instant/Same Day` : old ? `tertua ${old}` : "sudah ditarik semua", later ? `besok ${fmtNum(later)}` : ""].filter(Boolean).join(" · ");
-  return ffTile("Masih di Penjualan", fmtNum(w.length), sub, fast ? "hot" : w.length ? "" : "ok", "Sudah dibayar, tetapi tombol Proses Pesanan di Jubelio belum diklik (order 14 hari terakhir)" + (old ? `. Tertua ${old}` : "") + (later ? `. Tidak termasuk ${fmtNum(later)} order bertanggal besok atau sesudahnya` : ""));
+// Belum ditarik: all = semua channel, later = bertanggal besok dst (mis. STTB terjadwal, belum waktunya ditarik), pend = PENDING.
+// later dan pend tidak masuk hitungan order masuk. Nomor STTB yang dibuat ulang: hanya order_id terbaru.
+function ffQueue() {
+  if (!FF.wait) return null;
+  const last = new Map(); for (const o of [...FF.rows, ...FF.wait]) if (!(last.get(o.order_no) >= o.order_id)) last.set(o.order_no, o.order_id);
+  const pulled = new Set(FF.rows.map((r) => r.order_id)), end = Date.parse(addDays(FF.day, 1) + "T00:00:00+07:00");
+  const w = FF.wait.filter((o) => !pulled.has(o.order_id) && last.get(o.order_no) === o.order_id), pend = w.filter((o) => o.jubelio_status === "PENDING");
+  const paid = w.filter((o) => o.jubelio_status !== "PENDING"), all = paid.filter((o) => Date.parse(o.ordered_at) < end);
+  return { all, pend, later: paid.filter((o) => Date.parse(o.ordered_at) >= end) };
+}
+// satu baris rincian di bawah alur order
+function ffQueueTxt(rows) {
+  const lo = Date.parse(FF.day + "T00:00:00+07:00"), pend = FF.q.pend.filter((o) => ffOn(o.ch)).length, later = FF.q.later.filter((o) => ffOn(o.ch)).length;
+  const fast = rows.filter((o) => ["Instant", "Same Day"].includes(ffSvc(o.courier))).length, prev = rows.filter((o) => Date.parse(o.ordered_at) < lo).length;
+  const grp = [["mp", "Marketplace"], ["sttb", "STTB/ACB"], ["manual", "Manual"]].map(([g, l]) => [l, rows.filter((o) => o.grp === g).length]).filter((x) => x[1]).map(([l, n]) => `${l} ${fmtNum(n)}`).join(" · ");
+  const a = rows.length ? `<b>Belum ditarik ${fmtNum(rows.length)}</b>: ${grp}.${fast ? ` <b class="hot">${fmtNum(fast)} Instant/Same Day, dahulukan.</b>` : ""}${prev ? ` ${fmtNum(prev)} dari hari sebelumnya.` : ""} Tertua ${ffDur(Date.now() - Math.min(...rows.map((o) => Date.parse(o.ordered_at))))}.` : "Belum ditarik: tidak ada.";
+  const out = [pend ? `Pending ${fmtNum(pend)}` : "", later ? `untuk besok dan sesudahnya ${fmtNum(later)}` : ""].filter(Boolean).join(" · ");
+  return a + (out ? ` Di luar hitungan: ${out}.` : "");
 }
 // ---- alur order: berapa yang sudah melewati tiap tahap; klik tahap untuk melihat sisanya ----
 const FF_FLOW = [["Ditarik", null], ["Selesai picking", ["packing", "ready", "done"]], ["Selesai packing", ["ready", "done"]], ["Terkirim", ["done"]]];
-function ffFlow(cur) {
-  const live = cur.filter((r) => r.st !== "cancel"), batal = cur.length - live.length, sel = FF.flow || 0;
+// q = order belum ditarik (null: tanggal lampau atau satu tarikan dipilih, alur mulai dari Ditarik). Tahap -2 = order masuk, -1 = belum ditarik
+function ffFlow(cur, q) {
+  const live = cur.filter((r) => r.st !== "cancel"), batal = cur.length - live.length, sel = !q && FF.flow < 0 ? 0 : FF.flow || 0, masuk = live.length + (q ? q.length : 0);
+  const box = (i, l, n, sub, c) => `<button type="button" data-ffflow="${i}" aria-pressed="${sel === i}" style="--f:${c}"><span>${l}</span><b>${fmtNum(n)}</b><small>${sub}</small></button>`;
+  const pre = q ? box(-2, "Order masuk", masuk, `${fmtNum(ffSum(live).pcs + q.reduce((s, o) => s + o.pcs, 0))} pcs`, "#888780") + box(-1, "Belum ditarik", q.length, q.length ? `${ffPct(q.length, masuk)} · di Penjualan` : "tidak ada", "#d4537e") : "";
   const left = (i) => (FF_FLOW[i][1] ? live.filter((r) => !FF_FLOW[i][1].includes(r.st)) : []);
   const step = FF_FLOW.map(([l], i) => {
     const rest = left(i).length, n = live.length - rest;
-    return `<button type="button" data-ffflow="${i}" aria-pressed="${sel === i}"><span>${l}</span><b>${fmtNum(n)}</b><small>${i ? (rest ? `sisa ${fmtNum(rest)} · ${ffPct(n, live.length)}` : "selesai semua") : `${fmtNum(ffSum(live).pcs)} pcs`}</small></button>`;
+    return box(i, l, n, i ? (rest ? `sisa ${fmtNum(rest)} · ${ffPct(n, live.length)}` : live.length ? "selesai semua" : "–") : `${q && masuk ? `${ffPct(n, masuk)} · ` : ""}${fmtNum(ffSum(live).pcs)} pcs`, ["#378add", "#7f77dd", "#ef9f27", "#1d9e75"][i]);
   }).join("");
   let info;
-  if (!sel) info = `${fmtNum(live.length)} order ditarik${batal ? `, ${fmtNum(batal)} order batal tidak dihitung` : ""}.`;
+  if (sel < 0) {
+    const rs = sel === -1 ? q : live.concat(q), by = new Map(); for (const r of rs) by.set(r.ch, (by.get(r.ch) || 0) + 1);
+    info = `${fmtNum(rs.length)} order ${sel === -1 ? "belum ditarik" : "masuk (belum ditarik + ditarik)"}${rs.length ? ": " + [...by].sort((a, b) => b[1] - a[1]).map(([c, n]) => `${esc(c)} ${fmtNum(n)}`).join(" · ") : ""}.`;
+  } else if (!sel) info = `${fmtNum(live.length)} order ditarik${batal ? `, ${fmtNum(batal)} order batal tidak dihitung` : ""}.`;
   else {
     const rest = left(sel), by = new Map(); for (const r of rest) by.set(r.ch, (by.get(r.ch) || 0) + 1);
     const word = ["", "selesai picking", "selesai packing", "terkirim"][sel];
     info = rest.length ? `${fmtNum(rest.length)} order belum ${word}: ${[...by].sort((a, b) => b[1] - a[1]).map(([c, n]) => `${esc(c)} ${fmtNum(n)}`).join(" · ")}.` : `Semua order sudah ${word}.`;
   }
-  return `<section class="panel ff-flow"><h3>Alur order</h3><div class="ff-fl">${step}</div><div class="sub" aria-live="polite">${info}</div></section>`;
+  return `<section class="panel ff-flow"><h3>Alur order</h3><div class="ff-fl${q ? " f6" : ""}">${pre}${step}</div><div class="sub" aria-live="polite">${info}</div>${q ? `<div class="sub" style="margin-top:4px">${ffQueueTxt(q)}</div>` : ""}</section>`;
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-ffflow]"); if (!b) return;
@@ -2437,46 +2456,50 @@ function ffCards(cur, sp) {
     ffTile("Tarikan tertinggal", lateP ? ffName(lateP.no) : "–", lateP ? `sisa ${fmtNum(lateP.rows.filter(open).length)} dari ${fmtNum(lateP.rows.length)} order` : "semua tarikan selesai", lateP ? "" : "ok", "Tarikan paling awal yang belum selesai"),
     ffTile("Menunggu terlama", old ? ffDur(Date.now() - old.pull) : "–", old ? old.order_no : "tidak ada antrean", old ? "" : "ok", "Lama sejak Proses Pesanan diklik untuk order tertua yang masih siap proses, picking, atau packing" + (old ? `: ${old.order_no}` : "")),
     ffTile("Perlu tindakan", fmtNum(act), actTxt || "tidak ada", act ? "hot" : "ok", "Order yang sudah ditarik lalu statusnya mundur: stok kosong, antre ulang, atau pending"),
-    ffWaitTile(),
   ].join("")}</div>`;
 }
 function ffPaint() {
   const box = $("ff-body"); if (!box) return;
+  FF.q = ffQueue();
   // nomor tarikan dihitung dari semua order dulu, baru disaring, supaya nomornya tidak berubah saat channel dicentang / tidak
   FF.pulls = ffGroup(FF.rows, FF.gap, FF.min).map((p) => ({ ...p, rows: p.rows.filter((r) => ffOn(r.ch)) })).filter((p) => p.rows.length);
   const vis = FF.pulls.flatMap((p) => p.rows);
   const sp = FF.pulls.find((p) => p.no === FF.sel); if (!sp) FF.sel = 0;
-  const xb = $("ff-xlsx"); if (xb) xb.disabled = !vis.length;
-  if (!FF.rows.length) { box.innerHTML = `<div class="panel"><div class="empty">Belum ada order yang ditarik pada ${esc(longDay(FF.day))} di ${esc(whName())}.</div></div>` + (FF.wait ? `<div class="ff-k">${ffWaitTile()}</div>` : ""); return; }
-  if (!vis.length) { box.innerHTML = ffChips() + `<div class="panel"><div class="empty">Tidak ada order untuk channel yang dicentang.</div></div>`; return; }
+  const q = FF.q && !FF.sel ? FF.q.all.filter((o) => ffOn(o.ch)) : null, wait = q || [];
+  const xb = $("ff-xlsx"); if (xb) xb.disabled = !vis.length && !wait.length;
+  const kosong = vis.length ? "" : `<div class="panel"><div class="empty">${FF.rows.length ? "Tidak ada order yang ditarik untuk channel yang dicentang." : `Belum ada order yang ditarik pada ${esc(longDay(FF.day))} di ${esc(whName())}.`}</div></div>`;
+  if (kosong && !wait.length) { box.innerHTML = (FF.rows.length || (FF.q && FF.q.all.length) ? ffChips() : "") + (q && ffAllOn() ? ffFlow([], q) : "") + kosong; return; }
   const cur = sp ? sp.rows : vis, a = ffSum(cur), all = ffSum(vis);
   const what = sp ? `${ffName(sp.no)} (${ffRange(sp)})` : "Semua tarikan";
   const pullRow = (no, name, time, s) => `<tr class="pick${FF.sel === no ? " on" : ""}${no ? "" : " tot"}"><td><button type="button" class="ff-b" data-ffsel="${no}" aria-pressed="${FF.sel === no}"><b>${name}</b><small>${time}</small></button></td>${ffCells(s)}<td class="ff-dl"><button type="button" class="ff-x" data-ffdl="${no}" title="Unduh detail ${name} (Excel)" aria-label="Unduh detail ${name}, Excel">Excel</button></td></tr>`;
+  const wc = (rs) => (q ? `<td class="num${rs.length ? "" : " z"}">${rs.length ? `<b>${fmtNum(rs.length)}</b><small>${fmtNum(rs.reduce((s, o) => s + o.pcs, 0))} pcs</small>` : "–"}</td>` : "");   // sel Belum ditarik
   const chan = FF_GRP.filter(([g]) => ffChans(g).some(ffOn)).map(([g, l]) => {
     const rs = cur.filter((r) => r.grp === g), by = new Map();
+    const ws = wait.filter((o) => o.grp === g), wch = (c) => ws.filter((o) => o.ch === c);
     for (const r of rs) by.set(r.ch, (by.get(r.ch) || []).concat(r));
+    for (const o of ws) if (!by.has(o.ch)) by.set(o.ch, []);
     // Plugo selalu tampil di bawah Marketplace, juga saat ordernya nol
     if (g === "mp" && !by.has("Plugo") && ffOn("Plugo")) by.set("Plugo", []);
     const sub = g === "manual" ? [] : [...by].sort((x, y) => y[1].length - x[1].length);
-    return `<tr class="g"><td><b>${l}</b></td>${ffCells(ffSum(rs))}</tr>` + (g === "sttb" && sub.length < 2 ? "" : sub.map(([c, x]) => `<tr class="s"><td>${esc(c)}</td>${ffCells(ffSum(x))}</tr>`).join(""));
+    return `<tr class="g"><td><b>${l}</b></td>${wc(ws)}${ffCells(ffSum(rs))}</tr>` + (g === "sttb" && sub.length < 2 ? "" : sub.map(([c, x]) => `<tr class="s"><td>${esc(c)}</td>${wc(wch(c))}${ffCells(ffSum(x))}</tr>`).join(""));
   }).join("");
   const sisa = (x) => `<td class="num"><b>${x.base - x.ok ? fmtNum(x.base - x.ok) : "–"}</b></td>`;
-  const kurir = ffByCourier(cur).map(([s, l]) => { const t = ffSum(l.flatMap((x) => x.rows)), solo = l.length === 1 && l[0].name === s;
-    return `<tr class="g"><td><b>${esc(s)}</b></td>${ffCells(t)}${sisa(t)}</tr>` + (solo ? "" : l.map((x) => { const b = ffSum(x.rows); return `<tr class="s"><td>${esc(x.name)}</td>${ffCells(b)}${sisa(b)}</tr>`; }).join("")); }).join("");
-  const brand = ffByBrand(cur).map(([b, rs]) => `<tr><td><b>${esc(b)}</b></td>${ffCells(ffSum(rs))}</tr>`).join("");
+  const kurir = ffByCourier(cur, wait).map(([s, l]) => { const t = ffSum(l.flatMap((x) => x.rows)), solo = l.length === 1 && l[0].name === s;
+    return `<tr class="g"><td><b>${esc(s)}</b></td>${wc(l.flatMap((x) => x.wait))}${ffCells(t)}${sisa(t)}</tr>` + (solo ? "" : l.map((x) => { const b = ffSum(x.rows); return `<tr class="s"><td>${esc(x.name)}</td>${wc(x.wait)}${ffCells(b)}${sisa(b)}</tr>`; }).join("")); }).join("");
+  const brand = ffByBrand(cur, wait).map(([b, rs, ws]) => `<tr><td><b>${esc(b)}</b></td>${wc(ws)}${ffCells(ffSum(rs))}</tr>`).join("");
   const noQty = cur.filter((r) => r.qty == null).length;
   box.innerHTML = ffChips() + `
-    ${ffFlow(cur)}
-    ${ffCards(cur, sp)}
+    ${ffFlow(cur, q)}
+    ${kosong || `${ffCards(cur, sp)}
     <section class="panel ff-p"><h3>Per tarikan</h3><div class="sub">Klik tarikan untuk menyaring kartu di atas serta semua tabel di bawah.</div>
-      <div class="ff-w"><table class="ff">${ffHead("Tarikan").replace("</tr></thead>", "<th></th></tr></thead>")}<tbody>${pullRow(0, "Semua tarikan", `${FF.pulls.length} tarikan`, all)}${FF.pulls.map((p) => pullRow(p.no, ffName(p.no), ffRange(p), ffSum(p.rows))).join("")}</tbody></table></div></section>
-    <section class="panel ff-p"><h3>Per channel · ${what}</h3><div class="sub">Angka tebal = order, persen = porsi dari total order di baris itu.</div>
-      <div class="ff-w"><table class="ff">${ffHead("Channel")}<tbody>${chan}<tr class="tot"><td><b>Total</b></td>${ffCells(a)}</tr></tbody></table></div>
+      <div class="ff-w"><table class="ff">${ffHead("Tarikan").replace("</tr></thead>", "<th></th></tr></thead>")}<tbody>${pullRow(0, "Semua tarikan", `${FF.pulls.length} tarikan`, all)}${FF.pulls.map((p) => pullRow(p.no, ffName(p.no), ffRange(p), ffSum(p.rows))).join("")}</tbody></table></div></section>`}
+    <section class="panel ff-p"><h3>Per channel · ${what}</h3><div class="sub">Angka tebal = order, persen = porsi dari total ${q ? "ditarik" : "order"} di baris itu.</div>
+      <div class="ff-w"><table class="ff">${ffHead("Channel", q)}<tbody>${chan}<tr class="tot"><td><b>Total</b></td>${wc(wait)}${ffCells(a)}</tr></tbody></table></div>
       ${noQty ? `<div class="sub" style="margin:8px 0 0">Qty ${fmtNum(noQty)} order belum terisi dari Jubelio, jadi pcs sebenarnya bisa lebih besar.</div>` : ""}</section>
     <section class="panel ff-p"><h3>Per brand · ${what}</h3><div class="sub">Gabungan semua channel: marketplace, offline store, dan order manual.</div>
-      <div class="ff-w"><table class="ff">${ffHead("Brand")}<tbody>${brand}<tr class="tot"><td><b>Total</b></td>${ffCells(a)}</tr></tbody></table></div></section>
-    <section class="panel ff-p"><h3>Per kurir · ${what}</h3><div class="sub">Urut prioritas layanan, lalu sisa terbanyak. Sisa = order yang belum siap kirim, tidak termasuk batal.</div>
-      <div class="ff-w"><table class="ff">${ffHead("Kurir").replace("</tr></thead>", `<th class="num">Sisa</th></tr></thead>`)}<tbody>${kurir}<tr class="tot"><td><b>Total</b></td>${ffCells(a)}${sisa(a)}</tr></tbody></table></div></section>`;
+      <div class="ff-w"><table class="ff">${ffHead("Brand", q)}<tbody>${brand}<tr class="tot"><td><b>Total</b></td>${wc(wait)}${ffCells(a)}</tr></tbody></table></div></section>
+    <section class="panel ff-p"><h3>Per kurir · ${what}</h3><div class="sub">Urut prioritas layanan, lalu sisa terbanyak. Sisa = order yang sudah ditarik tetapi belum siap kirim, tidak termasuk batal.</div>
+      <div class="ff-w"><table class="ff">${ffHead("Kurir", q).replace("</tr></thead>", `<th class="num">Sisa</th></tr></thead>`)}<tbody>${kurir}<tr class="tot"><td><b>Total</b></td>${wc(wait)}${ffCells(a)}${sisa(a)}</tr></tbody></table></div></section>`;
 }
 async function renderFulfil() {
   if (!FF.day) FF.day = wibToday();
@@ -2495,11 +2518,11 @@ async function renderFulfil() {
   el.innerHTML = head + `<div id="ff-body"></div>${gloss("fulfil")}`;
   ffPaint(); stampNow();
 }
-GLOSS.fulfil = [["Kartu di atas", "hal yang perlu didahulukan. Instant & Same Day dan Sisa order = belum siap kirim. Tarikan tertinggal = tarikan paling awal yang belum selesai. Menunggu terlama = lama sejak Proses Pesanan diklik untuk order tertua yang masih siap proses, picking, atau packing (h = hari, j = jam, m = menit). Perlu tindakan = stok kosong, antre ulang, atau pending. Masih di Penjualan = sudah dibayar tetapi tombol Proses Pesanan belum diklik (di Jubelio ada di tab Siap Proses pada menu Penjualan). Order bertanggal besok atau sesudahnya, mis. STTB terjadwal, ditulis terpisah karena belum waktunya ditarik. Kartu ini hanya tampil untuk hari ini dan tidak ikut pilihan tarikan."], ["Ditarik", "saat tombol Proses Pesanan diklik di menu Penjualan Jubelio. Sejak saat itu order masuk laporan. Tanggal yang dipilih adalah tanggal klik tersebut, bukan tanggal order dibuat."], ["Siap proses", "tombol Proses Pesanan sudah diklik, tetapi order belum masuk picking (status PROCESS di Jubelio)."], ["Tarikan 1, 2, dst", "order yang ditarik berdekatan digabung menjadi satu tarikan. Bila tidak ada order yang ditarik selama jeda yang dipilih (mis. 15 menit), order berikutnya masuk tarikan baru."], ["Susulan", "order yang dipindah satuan atau dalam kelompok kecil, di bawah angka Min. order. Order ini dimasukkan ke tarikan dengan jam terdekat dan jumlahnya tertulis di samping jam tarikan. Pilih Min. order 1 untuk menampilkan setiap pindahan sebagai tarikan sendiri."], ["Filter channel", "channel yang dicentang saja yang dihitung di semua angka, tabel, dan file Excel. Nomor tarikan tetap sama walau channel disaring."], ["Status", "posisi order saat ini. Untuk tanggal lampau, yang tampil tetap status terbaru, bukan status pada hari itu."], ["Stok kosong, Antre ulang, Pending", "order yang sudah ditarik lalu statusnya mundur di Jubelio: stok kosong (EMPTY_STOCK), menunggu diproses ulang (PAID / READY_TO_PROCESS), atau tertahan (PENDING). Tetap dihitung belum selesai. Kolomnya hanya tampil bila ada isinya. Lainnya = status Jubelio yang belum dikenal aplikasi."], ["Selesai", "(Siap kirim + Terkirim) dibagi total order yang tidak batal."], ["Marketplace", "Shopee, TikTok/Tokopedia (nomor TT-), Tokopedia (nomor TP-), Plugo, dan kanal online lain. Penjualan kasir store (Jubelio POS) tidak dihitung."], ["Offline Store", "order transfer ke store bernomor STTB- atau ACB-. Transfer bisa langsung berstatus siap kirim tanpa melewati picking."], ["Order Manual", "order yang dibuat manual di Jubelio (sumber Internal) selain STTB/ACB."], ["Brand", "untuk STTB/ACB dari kode brand di nomor order, untuk order lain dari nama toko di Jubelio. Order SO- tanpa brand masuk \"Tanpa brand\"."], ["Per kurir", "layanan dibaca dari nama kurir di Jubelio dan diurutkan dari yang paling cepat: Instant, Same Day, Next Day, Reguler, Hemat / Kargo, lalu Ambil Sendiri. Sisa adalah order yang masih harus dikerjakan sampai siap kirim."], ["Catatan data", "status disinkron dari Jubelio tiap 1 menit, dan halaman ini memuat ulang sendiri tiap 1 menit selama hari ini dibuka. Data tarikan tersedia sejak 9 Des 2026."]];
+GLOSS.fulfil = [["Kartu di atas", "hal yang perlu didahulukan. Instant & Same Day dan Sisa order = belum siap kirim. Tarikan tertinggal = tarikan paling awal yang belum selesai. Menunggu terlama = lama sejak Proses Pesanan diklik untuk order tertua yang masih siap proses, picking, atau packing (h = hari, j = jam, m = menit). Perlu tindakan = stok kosong, antre ulang, atau pending."], ["Order masuk", "Belum ditarik + Ditarik, tidak termasuk batal. Hanya tampil untuk hari ini dan saat semua tarikan dipilih, karena jumlah order yang belum ditarik pada tanggal lampau tidak tersimpan."], ["Belum ditarik", "sudah dibayar tetapi tombol Proses Pesanan belum diklik (di Jubelio ada di tab Siap Proses pada menu Penjualan), dari order 14 hari terakhir. Order Pending dan order bertanggal besok atau sesudahnya, mis. STTB terjadwal, ditulis terpisah dan tidak dihitung."], ["Ditarik", "saat tombol Proses Pesanan diklik di menu Penjualan Jubelio. Sejak saat itu order masuk laporan. Tanggal yang dipilih adalah tanggal klik tersebut, bukan tanggal order dibuat."], ["Siap proses", "tombol Proses Pesanan sudah diklik, tetapi order belum masuk picking (status PROCESS di Jubelio)."], ["Tarikan 1, 2, dst", "order yang ditarik berdekatan digabung menjadi satu tarikan. Bila tidak ada order yang ditarik selama jeda yang dipilih (mis. 15 menit), order berikutnya masuk tarikan baru."], ["Susulan", "order yang dipindah satuan atau dalam kelompok kecil, di bawah angka Min. order. Order ini dimasukkan ke tarikan dengan jam terdekat dan jumlahnya tertulis di samping jam tarikan. Pilih Min. order 1 untuk menampilkan setiap pindahan sebagai tarikan sendiri."], ["Filter channel", "channel yang dicentang saja yang dihitung di semua angka, tabel, dan file Excel. Nomor tarikan tetap sama walau channel disaring."], ["Status", "posisi order saat ini. Untuk tanggal lampau, yang tampil tetap status terbaru, bukan status pada hari itu."], ["Stok kosong, Antre ulang, Pending", "order yang sudah ditarik lalu statusnya mundur di Jubelio: stok kosong (EMPTY_STOCK), menunggu diproses ulang (PAID / READY_TO_PROCESS), atau tertahan (PENDING). Tetap dihitung belum selesai. Kolomnya hanya tampil bila ada isinya. Lainnya = status Jubelio yang belum dikenal aplikasi."], ["Selesai", "(Siap kirim + Terkirim) dibagi total order yang tidak batal."], ["Marketplace", "Shopee, TikTok/Tokopedia (nomor TT-), Tokopedia (nomor TP-), Plugo, dan kanal online lain. Penjualan kasir store (Jubelio POS) tidak dihitung."], ["Offline Store", "order transfer ke store bernomor STTB- atau ACB-. Transfer bisa langsung berstatus siap kirim tanpa melewati picking."], ["Order Manual", "order yang dibuat manual di Jubelio (sumber Internal) selain STTB/ACB."], ["Brand", "untuk STTB/ACB dari kode brand di nomor order, untuk order lain dari nama toko di Jubelio. Order SO- tanpa brand masuk \"Tanpa brand\"."], ["Per kurir", "layanan dibaca dari nama kurir di Jubelio dan diurutkan dari yang paling cepat: Instant, Same Day, Next Day, Reguler, Hemat / Kargo, lalu Ambil Sendiri. Sisa adalah order yang masih harus dikerjakan sampai siap kirim."], ["Catatan data", "status disinkron dari Jubelio tiap 1 menit, dan halaman ini memuat ulang sendiri tiap 1 menit selama hari ini dibuka. Data tarikan tersedia sejak 9 Des 2026."]];
 // ---- Excel: detail per nomor order, lalu ringkasan dan per tarikan. no = 0: semua tarikan ----
 async function ffXlsx(btn, no) {
   const t0 = btn.textContent; btn.disabled = true; btn.textContent = "Menyiapkan…";
-  const day = FF.day, wname = whName(), gap = FF.gap, min = FF.min, ftxt = ffFilterTxt(), part = !ffAllOn(), cols = ffStCols(), pulls = FF.pulls.filter((p) => !no || p.no === no);   // dikunci sebelum menunggu
+  const day = FF.day, wname = whName(), gap = FF.gap, min = FF.min, ftxt = ffFilterTxt(), part = !ffAllOn(), cols = ffStCols(), pulls = FF.pulls.filter((p) => !no || p.no === no), wait = !no && FF.q ? FF.q.all.filter((o) => ffOn(o.ch)) : null;   // dikunci sebelum menunggu
   try {
     const X = await soLib(), rows = pulls.flatMap((p) => p.rows);
     const dt = (v) => (v ? new Date(v).toLocaleString("id-ID", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).replace(",", "") : "");
@@ -2517,8 +2540,8 @@ async function ffXlsx(btn, no) {
       ws["!autofilter"] = { ref: X.utils.encode_range({ s: { r: hr, c: 0 }, e: { r: aoa.length - 1, c: n - 1 } }) };
       X.utils.book_append_sheet(wb, ws, name);
     };
-    add("Ringkasan", [["Daily Fulfilment"], ["Tanggal tarik", longDay(day)], ["Gudang", wname], ["Tarikan", no ? ffName(no) : `Semua (${pulls.length})`], ["Jeda tarikan", `${gap} menit, minimal ${min} order`], ["Channel", ftxt], ["Diunduh", dt(Date.now())], [],
-      ["Kelompok", "Channel", ...heads], ...chanRows(rows, []), ["Total", "", ...vals(rows)]], 8);
+    add("Ringkasan", [["Daily Fulfilment"], ["Tanggal tarik", longDay(day)], ["Gudang", wname], ["Tarikan", no ? ffName(no) : `Semua (${pulls.length})`], ["Jeda tarikan", `${gap} menit, minimal ${min} order`], ["Channel", ftxt], ["Diunduh", dt(Date.now())], ...(wait ? [["Belum ditarik", wait.length]] : []), [],
+      ["Kelompok", "Channel", ...heads], ...chanRows(rows, []), ["Total", "", ...vals(rows)]], wait ? 9 : 8);
     add("Per Tarikan", [["Tarikan", "Mulai", "Selesai tarik", "Kelompok", "Channel", ...heads],
       ...pulls.flatMap((p) => { const pre = [p.no, ffHm(p.from), ffHm(p.to)]; return [...chanRows(p.rows, pre), [...pre, "Total", "", ...vals(p.rows)]]; })], 0);
     add("Per Brand", [["Tarikan", "Brand", ...heads],
@@ -2533,6 +2556,8 @@ async function ffXlsx(btn, no) {
     const skuTxt = (id, k) => { const l = sku.get(id); if (!l) return "Belum terbaca"; const t = l.map((x) => x[k] || "-").join("; "); return t.length > 32000 ? t.slice(0, 32000) + "…" : t; };   // batas isi sel Excel 32.767 karakter
     add("Detail SKU", [["No. order", "Tarikan", "Waktu Proses Pesanan", "Brand", "Channel", "Layanan", "Kurir", "Status", "SKU Number", "SKU Name", "Qty"],
       ...pulls.flatMap((p) => p.rows.flatMap((r) => { const pre = [String(r.order_no || ""), p.no, dt(r.pull), r.brand, r.ch, ffSvc(r.courier), r.courier || "", FF_STL[r.st]], l = sku.get(r.order_id); return l && l.length ? l.map((x) => [...pre, x.sku, x.name, x.qty]) : [[...pre, l ? "" : "Belum terbaca", "", ""]]; }))], 0);
+    if (wait) add("Belum Ditarik", [["No", "No. order", "Brand", "Kelompok", "Channel", "Toko", "Layanan", "Kurir", "Gudang", "Total SKU", "Total pcs", "Status Jubelio", "Order dibuat", "Menunggu (jam)"],
+      ...[...wait].sort((a, b) => FF_SVC_ORD.indexOf(ffSvc(a.courier)) - FF_SVC_ORD.indexOf(ffSvc(b.courier)) || Date.parse(a.ordered_at) - Date.parse(b.ordered_at)).map((o, i) => [i + 1, String(o.order_no || ""), o.brand, FF_GRP.find((g) => g[0] === o.grp)[1], o.ch, o.store_name || "", ffSvc(o.courier), o.courier || "", o.warehouse_name || "", o.sku_count ?? "", o.qty == null ? "" : o.pcs, o.jubelio_status, dt(o.ordered_at), Math.round((Date.now() - Date.parse(o.ordered_at)) / 360000) / 10])], 0);
     add("Detail Order", [["No", "No. order", "Tarikan", "Waktu Proses Pesanan", "Brand", "Kelompok", "Channel", "Toko", "Layanan", "Kurir", "Gudang", "SKU Number", "SKU Name", "Total SKU", "Total pcs", "Status", "Status Jubelio", "No. picklist", "Picker", "No. packlist", "Packer", "Order dibuat", "Invoice dibuat", "Resi dibuat", "Selesai picking", "Siap kirim", "Terkirim", "Alasan batal"],
       ...pulls.flatMap((p) => p.rows.map((r) => [p.no, r])).map(([pn, r], i) => [i + 1, String(r.order_no || ""), pn, dt(r.pull), r.brand, FF_GRP.find((g) => g[0] === r.grp)[1], r.ch, r.store_name || "", ffSvc(r.courier), r.courier || "", r.warehouse_name || "", skuTxt(r.order_id, "sku"), skuTxt(r.order_id, "name"), r.sku_count ?? "", r.qty == null ? "" : r.pcs, FF_STL[r.st], r.jubelio_status || "", ...who(r.order_id, "picker"), ...who(r.order_id, "packer"), dt(r.ordered_at), dt(r.invoice_created_at), dt(r.awb_created_at), dt(r.at.packing), dt(r.at.ready_to_ship), dt(r.at.done),
         // Jubelio juga mengisi alasan batal di order yang tidak batal, jadi hanya ditulis untuk order batal
