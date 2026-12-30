@@ -734,6 +734,49 @@
   .pk-card.pk-warn { background:rgba(251,191,36,.12); border:1px solid rgba(217,119,6,.6); box-shadow:0 0 0 3px rgba(251,191,36,.08),0 6px 24px rgba(251,191,36,.12); }
   .pk-warn h3 { color:var(--t-warn); } .pk-warn .sub { color:var(--t-warn2); }
   .pk-badge-bad { background:#dc2626; color:#fff; padding:2px 10px; border-radius:999px; }
+  /* ===== monitoring sistem ===== */
+  #mo-root { display:flex; flex-direction:column; gap:14px; --mo-ok:#1d9e75; --mo-warn:#ef9f27; --mo-bad:#e24b4a; }
+  #mo-root h3 { margin:0 0 6px; }
+  #mo-root .ok { --c:var(--mo-ok); } #mo-root .warn { --c:var(--mo-warn); } #mo-root .bad { --c:var(--mo-bad); } #mo-root .na { --c:#888780; }
+  .mo-hero { display:flex; align-items:center; gap:18px; padding:18px 20px; border-radius:var(--r); border:1px solid color-mix(in srgb,var(--c) 45%,var(--line)); background:color-mix(in srgb,var(--c) 10%,var(--card)); }
+  .mo-hero h3 { font-size:19px; } .mo-hero p { margin:0; color:var(--mute); }
+  .mo-orb { flex:none; width:54px; height:54px; border-radius:50%; position:relative; border:2px solid var(--c); display:grid; place-items:center; }
+  .mo-orb i { width:30px; height:30px; border-radius:50%; background:var(--c); }
+  .mo-orb::after { content:""; position:absolute; inset:-2px; border-radius:50%; border:2px solid var(--c); opacity:0; }
+  .mo-flow { display:flex; align-items:center; gap:4px; }
+  .mo-node { flex:0 0 150px; display:flex; flex-direction:column; align-items:center; gap:4px; text-align:center; padding:14px 8px; border-radius:14px; border:2px solid var(--c); background:color-mix(in srgb,var(--c) 9%,var(--card)); }
+  .mo-node svg { width:24px; height:24px; color:var(--c); } .mo-node small { color:var(--mute); }
+  .mo-link { flex:1; min-width:24px; height:8px; position:relative; }
+  .mo-link::before { content:""; position:absolute; left:0; right:0; top:3px; height:2px; background:color-mix(in srgb,var(--c) 35%,transparent); }
+  .mo-link i { position:absolute; top:1px; left:0; width:6px; height:6px; border-radius:50%; background:var(--c); opacity:0; }
+  .mo-rings { display:grid; grid-template-columns:repeat(auto-fit,minmax(128px,1fr)); gap:10px; margin-top:8px; }
+  .mo-ring { display:flex; flex-direction:column; align-items:center; text-align:center; gap:2px; padding:12px 6px; border:1px solid var(--line); border-radius:14px; }
+  .mo-ring svg { width:84px; height:84px; } .mo-ring circle { fill:none; stroke-width:8; } .mo-ring .t { stroke:color-mix(in srgb,var(--mute) 22%,transparent); }
+  .mo-ring .v { stroke:var(--c); stroke-linecap:round; stroke-dasharray:var(--len); stroke-dashoffset:var(--off); }
+  .mo-ring text { fill:var(--ink); font-size:17px; font-weight:800; } .mo-ring small { color:var(--mute); font-size:11.5px; } .mo-ring .n { font-size:11px; }
+  .mo-man { margin-top:12px; } .mo-man summary { cursor:pointer; color:var(--acc); font-weight:600; }
+  .mo-form { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; } .mo-form label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--mute); } .mo-form input { width:130px; }
+  .mo-jobs { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:8px; margin-top:8px; }
+  .mo-job { display:grid; grid-template-columns:12px 1fr; column-gap:8px; align-items:center; padding:9px 11px; border-radius:11px; border:1px solid var(--line); }
+  .mo-job i { width:9px; height:9px; border-radius:50%; background:var(--c); grid-row:1 / 3; } .mo-job b { overflow-wrap:anywhere; } .mo-job small { color:var(--mute); font-size:11.5px; }
+  .mo-job.bad { border-color:var(--mo-bad); background:color-mix(in srgb,var(--mo-bad) 10%,transparent); }
+  .mo-err { margin-top:10px; color:var(--t-bad); overflow-wrap:anywhere; } .mo-err p { margin:4px 0; }
+  .mo-bars > div { display:grid; grid-template-columns:minmax(0,220px) 1fr 80px; gap:10px; align-items:center; padding:5px 0; }
+  .mo-bars span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .mo-bars i { height:9px; border-radius:9px; background:color-mix(in srgb,var(--mute) 18%,transparent); overflow:hidden; }
+  .mo-bars u { display:block; height:100%; border-radius:9px; background:var(--acc); } .mo-bars b { text-align:right; font-variant-numeric:tabular-nums; }
+  .mo-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+  .mo-facts > div { padding:10px 12px; border:1px solid var(--line); border-radius:12px; } .mo-facts small { display:block; color:var(--mute); } .mo-facts b { font-size:17px; }
+  .mo-log { list-style:none; margin:6px 0 0; padding:0 0 0 14px; border-left:2px solid var(--line); }
+  .mo-log li { display:flex; flex-wrap:wrap; gap:8px; align-items:baseline; padding:5px 0; } .mo-log small { color:var(--mute); } .mo-log span { flex:1 1 220px; }
+  @media (max-width:700px) { .mo-flow { flex-direction:column; align-items:stretch; } .mo-node { flex:none; } .mo-link { height:18px; width:8px; align-self:center; flex:none; min-width:8px; } .mo-link::before { left:3px; right:auto; top:0; bottom:0; width:2px; height:auto; } .mo-link i { display:none; } .mo-bars > div { grid-template-columns:minmax(0,120px) 1fr 70px; } }
+  @keyframes moDot { 0% { left:0; opacity:0; } 15% { opacity:1; } 85% { opacity:1; } 100% { left:calc(100% - 6px); opacity:0; } }
+  @keyframes moPulse { 0% { transform:scale(1); opacity:.7; } 100% { transform:scale(1.6); opacity:0; } }
+  @keyframes moFill { from { stroke-dashoffset:var(--len); } to { stroke-dashoffset:var(--off); } }
+  @media (prefers-reduced-motion:no-preference) {
+    .mo-orb::after { animation:moPulse 1.8s ease-out infinite; }
+    .mo-link i { animation:moDot 2.1s linear infinite; } .mo-link i:nth-child(2) { animation-delay:.7s; } .mo-link i:nth-child(3) { animation-delay:1.4s; }
+    .mo-ring .v { animation:moFill 1s ease-out; }
+  }
   /* ===== pilihan tema ===== */
   .ff-flow { margin-bottom:14px; } .ff-flow h3 { margin:0 0 10px; } .ff-flow .sub { margin:10px 0 0; }
   .ff-fl { display:flex; align-items:stretch; gap:4px; }
@@ -868,11 +911,11 @@ const ICON = {
 };
 const icon = (n) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[n] || ""}</svg>`;
 
-const NAV = [["fulfil", "Daily Fulfilment", "check"], ["inreport", "Daily Report Inbound", "inb"], ["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["inbproc", "Inbound Proses", "box"], ["bin", "Bin Location & Kapasitas", "bin"], ["binloc", "Transfer Stock Binloc", "swap"], ["productivity", "Productivity", "prod"], ["userperf", "User Performance", "users"], ["stocksync", "Sync Stock", "sync"], ["transfer", "Store Transfer", "store"], ["tracking", "Transfer Tracking", "out"], ["tools", "Tools", "tool"], ["access", "Manajemen Akses", "users"]];
-const MENU_KEYS = NAV.filter((n) => n[0] !== "access").map((n) => n[0]);
+const NAV = [["fulfil", "Daily Fulfilment", "check"], ["inreport", "Daily Report Inbound", "inb"], ["outbound", "Analisa Outbound", "out"], ["inbound", "Analisa Inbound", "inb"], ["inbproc", "Inbound Proses", "box"], ["bin", "Bin Location & Kapasitas", "bin"], ["binloc", "Transfer Stock Binloc", "swap"], ["productivity", "Productivity", "prod"], ["userperf", "User Performance", "users"], ["stocksync", "Sync Stock", "sync"], ["transfer", "Store Transfer", "store"], ["tracking", "Transfer Tracking", "out"], ["tools", "Tools", "tool"], ["monitor", "Monitoring Sistem", "chart"], ["access", "Manajemen Akses", "users"]];
+const MENU_KEYS = NAV.filter((n) => n[0] !== "access" && n[0] !== "monitor").map((n) => n[0]);
 const isMob = () => matchMedia("(max-width:700px)").matches;
 const can = (p) => Array.isArray(S.perms) && S.perms.includes(p);
-function navOk(id) { if (id === "inreport") return can("menu.inreport") || can("menu.inbproc"); if (id === "fulfil") return can("menu.fulfil") || can("menu.outbound"); if (id === "access") return can("access.manage"); if (id === "transfer") return can("menu.transfer") || can("transfer.view"); if (id === "tracking") return can("menu.tracking") || can("tracking.edit"); if (id === "binloc") return can("menu.binloc") || can("binloc.create"); return can("menu." + id); }
+function navOk(id) { if (id === "inreport") return can("menu.inreport") || can("menu.inbproc"); if (id === "fulfil") return can("menu.fulfil") || can("menu.outbound"); if (id === "access" || id === "monitor") return can("access.manage"); if (id === "transfer") return can("menu.transfer") || can("transfer.view"); if (id === "tracking") return can("menu.tracking") || can("tracking.edit"); if (id === "binloc") return can("menu.binloc") || can("binloc.create"); return can("menu." + id); }
 // Store Transfer: menu.transfer = tampilan penuh; transfer.view saja = terbatas (ringkasan status + daftar STTB, tanpa SLA & prioritas)
 const trFull = () => can("menu.transfer");
 const navList = () => NAV.filter((n) => navOk(n[0]));
@@ -3864,6 +3907,92 @@ document.addEventListener("change", (e) => {
   const v = e.target.value; IR.day = v > wibToday() ? wibToday() : v < IR_START ? IR_START : v; render();
 });
 
+// ===== Monitoring Sistem (admin) =====
+const MO_SYS = { gh: null, ghAt: 0, data: null };
+const moSize = (b) => (b == null ? "–" : b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.round(b / 1e3) + " KB").replace(".", ",");
+const moAgo = (t) => { if (!t) return "belum ada"; const m = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 60000)); return m < 1 ? "baru saja" : m < 60 ? `${m} mnt lalu` : m < 1440 ? `${Math.floor(m / 60)} jam lalu` : `${Math.floor(m / 1440)} hari lalu`; };
+const moLevel = (p) => (p == null ? "na" : p >= 90 ? "bad" : p >= 70 ? "warn" : "ok");
+
+async function moGithub() {
+  if (MO_SYS.gh && Date.now() - MO_SYS.ghAt < 600000) return MO_SYS.gh;   // batas API GitHub tanpa login: 60 kali per jam
+  const get = async (p) => { const r = await fetch("https://api.github.com/repos/denysaputra16/warehouse-monitor" + p); if (!r.ok) throw new Error(r.status); return r.json(); };
+  try {
+    const [repo, commits] = await Promise.all([get(""), get("/commits?path=index.html&per_page=4")]);
+    MO_SYS.ghAt = Date.now();
+    return (MO_SYS.gh = { bytes: repo.size * 1024, commits: commits.map((c) => ({ sha: c.sha.slice(0, 7), msg: c.commit.message.split("\n")[0], at: c.commit.author.date })) });
+  } catch (e) { return MO_SYS.gh; }
+}
+
+function moRing(label, used, limit, fmt, note) {
+  const p = used == null ? null : (used / limit) * 100, lv = moLevel(p), C = 2 * Math.PI * 34;
+  return `<div class="mo-ring ${lv}"><svg viewBox="0 0 84 84" role="img" aria-label="${label}: ${p == null ? "belum diisi" : Math.round(p) + " persen"}"><circle class="t" cx="42" cy="42" r="34"/>${p == null ? "" : `<circle class="v" cx="42" cy="42" r="34" style="--len:${C.toFixed(1)};--off:${(C * (1 - Math.min(p, 100) / 100)).toFixed(1)}" transform="rotate(-90 42 42)"/>`}<text x="42" y="47" text-anchor="middle">${p == null ? "?" : Math.round(p) + "%"}</text></svg><b>${label}</b><small>${used == null ? "belum diisi" : `${fmt(used)} / ${fmt(limit)}`}</small>${note ? `<small class="n">${note}</small>` : ""}</div>`;
+}
+
+function moNode(ic, title, sub, lv) {
+  return `<div class="mo-node ${lv}">${icon(ic)}<b>${title}</b><small>${sub}</small></div>`;
+}
+const moLink = (lv) => `<div class="mo-link ${lv}" aria-hidden="true"><i></i><i></i><i></i></div>`;
+
+async function renderMonitor() {
+  const el = $("view");
+  if (!S.silent) el.innerHTML = loading();
+  const t0 = performance.now();
+  const [res, gh] = await Promise.all([sb.rpc("sys_monitor"), moGithub()]);
+  const ping = Math.round(performance.now() - t0);
+  if (S.page !== "monitor") return;
+  const d = res.error ? null : res.data;
+  MO_SYS.data = d;
+  const jobs = d ? d.jobs : [], sync = d ? d.sync : [], man = (d && d.manual) || {};
+  const jobBad = jobs.filter((j) => !j.active || (j.status && j.status !== "succeeded" && j.status !== "running" && j.status !== "starting")), syncBad = sync.filter((s) => s.ok === false);
+  const quota = [
+    ["Database", d && d.db_bytes, 500e6, moSize],
+    ["File storage", d && d.storage_bytes, 1e9, moSize],
+    ["Log", man.log_gb && man.log_gb.value * 1e9, 1e9, moSize, man.log_gb && `diisi ${moAgo(man.log_gb.at)}`],
+    ["Egress", man.egress_gb && man.egress_gb.value * 1e9, 5e9, moSize, man.egress_gb && `diisi ${moAgo(man.egress_gb.at)}`],
+    ["Edge Function", man.edge_calls && Number(man.edge_calls.value), 500000, fmtNum, man.edge_calls && `diisi ${moAgo(man.edge_calls.at)}`],
+    ["Repo GitHub", gh && gh.bytes, 1e9, moSize],
+  ];
+  const used = quota.filter((q) => q[1] != null).map((q) => ({ name: q[0], p: (q[1] / q[2]) * 100 }));
+  const over = used.filter((q) => q.p >= 90), near = used.filter((q) => q.p >= 70 && q.p < 90);
+  const issues = [...over.map((q) => `${q.name} ${Math.round(q.p)}% dari batas`), ...jobBad.map((j) => `Jadwal ${j.name} bermasalah`), ...syncBad.map((s) => `Sinkron ${s.entity} gagal`), ...near.map((q) => `${q.name} mendekati batas (${Math.round(q.p)}%)`)];
+  const lv = !d ? "na" : over.length || syncBad.length ? "bad" : issues.length ? "warn" : "ok";
+  const title = { ok: "Semua sistem normal", warn: "Ada yang perlu diperhatikan", bad: "Perlu tindakan", na: "Data backend belum tersedia" }[lv];
+  const lastSync = sync.reduce((a, s) => (!a || s.started_at > a ? s.started_at : a), null);
+  const nav = performance.getEntriesByType("navigation")[0], loadS = nav && nav.duration ? (nav.duration / 1000).toFixed(1).replace(".", ",") + " dtk" : "–";
+  el.innerHTML = `<div id="mo-root">
+    <section class="mo-hero ${lv}"><div class="mo-orb" aria-hidden="true"><i></i></div><div><h3>${title}</h3><p>${issues.length ? esc(issues.slice(0, 4).join(" · ")) + (issues.length > 4 ? ` · +${issues.length - 4} lainnya` : "") : d ? "Tidak ada masalah yang terdeteksi." : "Fungsi database sys_monitor belum dipasang atau akun tidak punya akses."}</p></div></section>
+    <section class="panel"><h3>Alur data</h3><div class="mo-flow">
+      ${moNode("sync", "Jubelio", "sumber data", syncBad.length ? "bad" : d ? "ok" : "na")}${moLink(syncBad.length ? "bad" : "ok")}
+      ${moNode("clock", "Sinkron", d ? `${moAgo(lastSync)} · ${jobs.length} jadwal` : "–", syncBad.length ? "bad" : jobBad.length ? "warn" : d ? "ok" : "na")}${moLink(jobBad.length ? "warn" : "ok")}
+      ${moNode("bin", "Database", d ? moSize(d.db_bytes) : "–", d ? moLevel((d.db_bytes / 500e6) * 100) : "na")}${moLink(d ? "ok" : "bad")}
+      ${moNode("box", "Aplikasi", d ? `respons ${fmtNum(ping)} ms` : "GitHub Pages", ping > 3000 ? "warn" : "ok")}
+    </div></section>
+    <section class="panel"><h3>Kuota paket gratis</h3><div class="sub">Kuning mulai 70%, merah mulai 90%.</div><div class="mo-rings">${quota.map((q) => moRing(...q)).join("")}</div>
+      ${d ? `<details class="mo-man"><summary>Perbarui angka Log, Egress, dan Edge Function</summary><p class="sub">Tiga angka ini belum bisa diambil otomatis. Salin dari <a href="https://supabase.com/dashboard/org/xsgwkiecsdrjawgmstnn/usage" target="_blank" rel="noopener">halaman Usage Supabase</a>.</p><div class="mo-form">${[["log_gb", "Log (GB)"], ["egress_gb", "Egress (GB)"], ["edge_calls", "Panggilan Edge"]].map(([k, l]) => `<label>${l}<input class="ac-in" type="number" min="0" step="any" data-mo-key="${k}" value="${man[k] ? Number(man[k].value) : ""}"></label>`).join("")}<button type="button" class="btn pri" id="mo-save">Simpan</button></div><div class="sub" id="mo-msg" aria-live="polite"></div></details>` : ""}</section>
+    ${d ? `<section class="panel"><h3>Backend: denyut jadwal otomatis</h3><div class="sub">${jobs.length - jobBad.length} dari ${jobs.length} jadwal sehat.</div><div class="mo-jobs">${jobs.map((j) => { const bad = jobBad.includes(j); return `<div class="mo-job ${bad ? "bad" : j.status ? "ok" : "na"}"><i aria-hidden="true"></i><b>${esc(j.name)}</b><small>${esc(j.schedule)} · ${j.active ? moAgo(j.start_time) : "dimatikan"}${bad && j.status ? " · " + esc(j.status) : ""}</small></div>`; }).join("")}</div>
+      ${syncBad.length ? `<div class="mo-err">${syncBad.map((s) => `<p><b>${esc(s.entity)}</b>: ${esc(s.error || "gagal tanpa pesan")}</p>`).join("")}</div>` : ""}</section>
+    <section class="panel"><h3>Backend: tabel terbesar</h3><div class="mo-bars">${d.tables.map((x) => `<div><span>${esc(x.name)}</span><i><u style="width:${Math.max(2, (x.bytes / (d.tables[0].bytes || 1)) * 100).toFixed(0)}%"></u></i><b>${moSize(x.bytes)}</b></div>`).join("")}</div></section>` : ""}
+    <section class="panel"><h3>Frontend</h3><div class="mo-facts">
+      <div><small>Waktu buka halaman</small><b>${loadS}</b></div>
+      <div><small>Mode aplikasi</small><b>${matchMedia("(display-mode: standalone)").matches ? "Terpasang (PWA)" : "Browser"}</b></div>
+      <div><small>Service worker</small><b>${navigator.serviceWorker && navigator.serviceWorker.controller ? "Aktif" : "Tidak aktif"}</b></div>
+      <div><small>Koneksi</small><b>${navigator.onLine ? "Online" : "Offline"}</b></div></div>
+      ${gh ? `<div class="sub" style="margin-top:12px">Perubahan terakhir di GitHub</div><ol class="mo-log">${gh.commits.map((c) => `<li><code>${esc(c.sha)}</code><span>${esc(c.msg)}</span><small>${moAgo(c.at)}</small></li>`).join("")}</ol>` : `<div class="sub">Data GitHub sedang tidak bisa diambil.</div>`}</section>
+  </div>`;
+  stampNow();
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("#mo-save"); if (!b) return;
+  const msg = $("mo-msg"), rows = [...document.querySelectorAll("[data-mo-key]")].filter((i) => i.value !== "");
+  if (!rows.length || rows.some((i) => !(Number(i.value) >= 0))) { msg.textContent = "Isi minimal satu angka, tidak boleh negatif."; return; }
+  b.disabled = true; msg.textContent = "Menyimpan…";
+  for (const i of rows) {
+    const { error } = await sb.rpc("sys_usage_set", { p_key: i.dataset.moKey, p_value: Number(i.value) });
+    if (error) { msg.textContent = "Gagal menyimpan: " + error.message; b.disabled = false; return; }
+  }
+  S.silent = true; try { await renderMonitor(); } finally { S.silent = false; }
+});
+
 // ---------- render ----------
 // ---------- sub menu di navigasi samping ----------
 function navSubs(id) {
@@ -3960,6 +4089,7 @@ async function render() {
   try {
     if (["fulfil", "inreport", "outbound", "inbound", "inbproc", "bin", "binloc", "productivity", "userperf", "transfer", "tracking"].includes(S.page) && !whAllow().length) { $("view").innerHTML = NO_WH_MSG; return; }
     if (S.page === "access") await renderAccess();
+    else if (S.page === "monitor") await renderMonitor();
     else if (S.page === "fulfil") await renderFulfil();
     else if (S.page === "inreport") await renderInReport();
     else if (S.page === "inbound") await renderInbound();
@@ -3980,7 +4110,7 @@ async function render() {
 }
 // Refresh di latar belakang: data diambil dulu, tampilan baru menggantikan yang lama sekaligus.
 // Tidak ada layar "Memuat", posisi scroll dan halaman daftar tetap, dan ditunda bila pengguna sedang mengisi kolom.
-const SOFT_PAGES = ["fulfil", "inreport", "outbound", "inbound", "inbproc", "bin", "productivity", "userperf", "stocksync", "transfer", "tracking"];
+const SOFT_PAGES = ["fulfil", "inreport", "outbound", "inbound", "inbproc", "bin", "productivity", "userperf", "stocksync", "transfer", "tracking", "monitor"];
 const ffToday = () => S.page === "fulfil" && FF.day === wibToday();   // Daily Fulfilment hari ini dimuat ulang tiap 1 menit, menu lain tiap 5 menit
 let refBusy = false;
 async function softRefresh(force) {
