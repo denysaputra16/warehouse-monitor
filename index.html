@@ -2559,9 +2559,9 @@ async function ffXlsx(btn, no) {
     const who = (id, role) => { const s = staff.get(id + role) || {}; return [s.ref_no || "", s.staff || ""]; };
     // SKU per order (orders.items, diisi sync-jubelio); null = belum terbaca dari Jubelio
     const sku = new Map((await chunkAll(rows.concat(wait || []).map((r) => r.order_id), 120, (part) => sb.from("orders").select("order_id,items").in("order_id", part))).flatMap((r) => { if (r.error) throw new Error(r.error.message); return r.data || []; }).map((o) => [o.order_id, o.items]));
-    // satu baris per SKU: data order diulang, Total SKU dan Total pcs hanya di baris pertama supaya penjumlahan kolom tetap benar
-    const skuCols = ["SKU Number", "SKU Name", "Qty SKU", "Total SKU", "Total pcs"];
-    const perSku = (o, pre, post) => ffSkuRows(sku.get(o.order_id)).map((x, i) => [...pre, ...x, i ? "" : o.sku_count ?? "", i || o.qty == null ? "" : o.pcs, ...post]);
+    // satu baris per SKU: data order diulang, Total pcs = jumlah SKU di baris itu
+    const skuCols = ["SKU Number", "SKU Name", "Total pcs"];
+    const perSku = (o, pre, post) => ffSkuRows(sku.get(o.order_id)).map((x) => [...pre, ...x, ...post]);
     if (wait) add("Belum Ditarik", [["No", "No. order", "Brand", "Kelompok", "Channel", "Toko", "Layanan", "Kurir", "Gudang", ...skuCols, "Status Jubelio", "Order dibuat", "Menunggu (jam)"],
       ...[...wait].sort((a, b) => FF_SVC_ORD.indexOf(ffSvc(a.courier)) - FF_SVC_ORD.indexOf(ffSvc(b.courier)) || Date.parse(a.ordered_at) - Date.parse(b.ordered_at)).flatMap((o, i) => perSku(o, [i + 1, String(o.order_no || ""), o.brand, FF_GRP.find((g) => g[0] === o.grp)[1], o.ch, o.store_name || "", ffSvc(o.courier), o.courier || "", o.warehouse_name || ""], [o.jubelio_status, dt(o.ordered_at), Math.round((Date.now() - Date.parse(o.ordered_at)) / 360000) / 10]))], 0);
     add("Detail Order", [["No", "No. order", "Tarikan", "Waktu Proses Pesanan", "Brand", "Kelompok", "Channel", "Toko", "Layanan", "Kurir", "Gudang", ...skuCols, "Status", "Status Jubelio", "No. picklist", "Picker", "No. packlist", "Packer", "Order dibuat", "Invoice dibuat", "Resi dibuat", "Selesai picking", "Siap kirim", "Terkirim", "Alasan batal"],
