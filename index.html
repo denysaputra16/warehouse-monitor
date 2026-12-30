@@ -3936,6 +3936,9 @@ const moLink = (lv) => `<div class="mo-link ${lv}" aria-hidden="true"><i></i><i>
 async function renderMonitor() {
   const el = $("view");
   if (!S.silent) el.innerHTML = loading();
+  // angka Log, Egress, dan Edge Function diambil otomatis; bila gagal, isian manual tetap dipakai
+  let auto = false;
+  try { const r = await sb.functions.invoke("monitor-usage"); auto = !!(r.data && r.data.ok); } catch (_) { /* pakai angka tersimpan */ }
   const t0 = performance.now();
   const [res, gh] = await Promise.all([sb.rpc("sys_monitor"), moGithub()]);
   const ping = Math.round(performance.now() - t0);
@@ -3947,9 +3950,9 @@ async function renderMonitor() {
   const quota = [
     ["Database", d && d.db_bytes, 500e6, moSize],
     ["File storage", d && d.storage_bytes, 1e9, moSize],
-    ["Log", man.log_gb && man.log_gb.value * 1e9, 1e9, moSize, man.log_gb && `diisi ${moAgo(man.log_gb.at)}`],
-    ["Egress", man.egress_gb && man.egress_gb.value * 1e9, 5e9, moSize, man.egress_gb && `diisi ${moAgo(man.egress_gb.at)}`],
-    ["Edge Function", man.edge_calls && Number(man.edge_calls.value), 500000, fmtNum, man.edge_calls && `diisi ${moAgo(man.edge_calls.at)}`],
+    ["Log", man.log_gb && man.log_gb.value * 1e9, 1e9, moSize, man.log_gb && `diperbarui ${moAgo(man.log_gb.at)}`],
+    ["Egress", man.egress_gb && man.egress_gb.value * 1e9, 5e9, moSize, man.egress_gb && `diperbarui ${moAgo(man.egress_gb.at)}`],
+    ["Edge Function", man.edge_calls && Number(man.edge_calls.value), 500000, fmtNum, man.edge_calls && `diperbarui ${moAgo(man.edge_calls.at)}`],
     ["Repo GitHub", gh && gh.bytes, 1e9, moSize],
   ];
   const used = quota.filter((q) => q[1] != null).map((q) => ({ name: q[0], p: (q[1] / q[2]) * 100 }));
@@ -3968,7 +3971,7 @@ async function renderMonitor() {
       ${moNode("box", "Aplikasi", d ? `respons ${fmtNum(ping)} ms` : "GitHub Pages", ping > 3000 ? "warn" : "ok")}
     </div></section>
     <section class="panel"><h3>Kuota paket gratis</h3><div class="sub">Kuning mulai 70%, merah mulai 90%.</div><div class="mo-rings">${quota.map((q) => moRing(...q)).join("")}</div>
-      ${d ? `<details class="mo-man"><summary>Perbarui angka Log, Egress, dan Edge Function</summary><p class="sub">Tiga angka ini belum bisa diambil otomatis. Salin dari <a href="https://supabase.com/dashboard/org/xsgwkiecsdrjawgmstnn/usage" target="_blank" rel="noopener">halaman Usage Supabase</a>.</p><div class="mo-form">${[["log_gb", "Log (GB)"], ["egress_gb", "Egress (GB)"], ["edge_calls", "Panggilan Edge"]].map(([k, l]) => `<label>${l}<input class="ac-in" type="number" min="0" step="any" data-mo-key="${k}" value="${man[k] ? Number(man[k].value) : ""}"></label>`).join("")}<button type="button" class="btn pri" id="mo-save">Simpan</button></div><div class="sub" id="mo-msg" aria-live="polite"></div></details>` : ""}</section>
+      ${d && auto ? `<div class="sub" style="margin-top:10px">Log, Egress, dan Edge Function diambil otomatis dari Supabase.</div>` : ""}${d && !auto ? `<details class="mo-man"><summary>Perbarui angka Log, Egress, dan Edge Function</summary><p class="sub">Tiga angka ini belum bisa diambil otomatis. Salin dari <a href="https://supabase.com/dashboard/org/xsgwkiecsdrjawgmstnn/usage" target="_blank" rel="noopener">halaman Usage Supabase</a>.</p><div class="mo-form">${[["log_gb", "Log (GB)"], ["egress_gb", "Egress (GB)"], ["edge_calls", "Panggilan Edge"]].map(([k, l]) => `<label>${l}<input class="ac-in" type="number" min="0" step="any" data-mo-key="${k}" value="${man[k] ? Number(man[k].value) : ""}"></label>`).join("")}<button type="button" class="btn pri" id="mo-save">Simpan</button></div><div class="sub" id="mo-msg" aria-live="polite"></div></details>` : ""}</section>
     ${d ? `<section class="panel"><h3>Backend: denyut jadwal otomatis</h3><div class="sub">${jobs.length - jobBad.length} dari ${jobs.length} jadwal sehat.</div><div class="mo-jobs">${jobs.map((j) => { const bad = jobBad.includes(j); return `<div class="mo-job ${bad ? "bad" : j.status ? "ok" : "na"}"><i aria-hidden="true"></i><b>${esc(j.name)}</b><small>${esc(j.schedule)} · ${j.active ? moAgo(j.start_time) : "dimatikan"}${bad && j.status ? " · " + esc(j.status) : ""}</small></div>`; }).join("")}</div>
       ${syncBad.length ? `<div class="mo-err">${syncBad.map((s) => `<p><b>${esc(s.entity)}</b>: ${esc(s.error || "gagal tanpa pesan")}</p>`).join("")}</div>` : ""}</section>
     <section class="panel"><h3>Backend: tabel terbesar</h3><div class="mo-bars">${d.tables.map((x) => `<div><span>${esc(x.name)}</span><i><u style="width:${Math.max(2, (x.bytes / (d.tables[0].bytes || 1)) * 100).toFixed(0)}%"></u></i><b>${moSize(x.bytes)}</b></div>`).join("")}</div></section>` : ""}
