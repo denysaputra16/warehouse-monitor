@@ -2310,19 +2310,16 @@ function ffGroup(rows, gapMin, min) {
   for (const p of big) p.rows.sort((a, b) => a.pull - b.pull);
   return big;
 }
-async function ffLoad(day) {
-  const key = `ff:${day}:${S.wh}`;
-  if (S.cache[key]) return S.cache[key];
-  const lo = day + "T00:00:00+07:00", hi = addDays(day, 1) + "T00:00:00+07:00";
-  const ev = await trAll(() => sb.from("order_stage_history").select("order_id,changed_at").in("to_stage", FF_PULL).gte("changed_at", lo).lt("changed_at", hi).order("changed_at").order("order_id"));
-  const ids = [...new Set(ev.map((e) => e.order_id))];
+// data lengkap beberapa order: baris siap tampil (tanpa penjualan kasir, tarikan hari sebelumnya, dan nomor STTB lama)
+async function ffBuild(ids, lo) {
   const flat = (res) => res.flatMap((r) => { if (r.error) throw new Error(r.error.message); return r.data || []; });
   const [ords, hist] = await Promise.all([
     chunkAll(ids, 120, (part) => whQ(sb.from("orders").select("order_id,order_no,source,store_name,courier,warehouse_name,stage,jubelio_status,ordered_at,qty,sku_count,awb_created_at,invoice_created_at,cancel_reason,cancel_reason_detail")).in("order_id", part)).then(flat),
     chunkAll(ids, 120, (part) => sb.from("order_stage_history").select("order_id,to_stage,changed_at").in("order_id", part)).then(flat),
   ]);
   const at = new Map();   // order_id -> waktu pertama tiap tahap
-  for (const h of hist) { const m = at.get(h.order_id) || {}, t = Date.parse(h.changed_at); if (!m[h.to_stage] || t < m[h.to_stage]) m[h.to_stage] = t; at.set(h.order_id, m); }
+  let last = 0;
+  for (const h of hist) { const m = at.get(h.order_id) || {}, t = Date.parse(h.changed_at); if (!m[h.to_stage] || t < m[h.to_stage]) m[h.to_stage] = t; at.set(h.order_id, m); if (t > last) last = t; }
   // nomor STTB yang dibuat ulang di Jubelio: pakai order_id terbaru saja (sama seperti Store Transfer)
   const nos = [...new Set(ords.map((o) => o.order_no).filter((n) => /^(STTB|ACB)-/i.test(n || "")))], newest = new Map();
   for (const r of await trIn("orders", "order_id,order_no", nos)) if (!(newest.get(r.order_no) >= r.order_id)) newest.set(r.order_no, r.order_id);
@@ -2336,6 +2333,42 @@ async function ffLoad(day) {
     const [grp, ch] = ffChannel(o);
     rows.push({ ...o, pull, at: m, grp, ch, brand: ffBrand(o, grp), st: ffSt(o), pcs: Number(o.qty) || 0 });
   }
+  return { rows, last, hist };
+}
+// penanda kejadian di jendela tumpang tindih, supaya kejadian yang sudah diproses tidak diambil ulang
+const ffKeys = (ev, since) => new Set(ev.filter((e) => Date.parse(e.changed_at) >= since - FF_OVERLAP_MS).map((e) => `${e.order_id}|${e.to_stage}|${Date.parse(e.changed_at)}`));
+// Muat ulang otomatis hari ini hanya mengambil order yang tahapnya berubah; data lengkap diambil lagi tiap 10 menit,
+// saat halaman dibuka, atau saat tombol muat ulang ditekan.
+const FF_FULL_MS = 600000, FF_OVERLAP_MS = 120000;
+async function ffLoad(day) {
+  const key = `ff:${day}:${S.wh}`;
+  if (S.cache[key]) return S.cache[key];
+  const lo = day + "T00:00:00+07:00", hi = addDays(day, 1) + "T00:00:00+07:00", old = FF.live;
+  if (S.silent && old && old.key === key && day === wibToday() && Date.now() - old.fullAt < FF_FULL_MS) {
+    const from = new Date(old.since - FF_OVERLAP_MS).toISOString();
+    const ev = await trAll(() => sb.from("order_stage_history").select("order_id,to_stage,changed_at").gt("changed_at", from).order("changed_at").order("order_id"));
+    const known = new Set(old.rows.map((r) => r.order_id)), a = Date.parse(lo), b = Date.parse(hi);
+    const ids = new Set();
+    let since = old.since;
+    for (const e of ev) {
+      const t = Date.parse(e.changed_at); if (t > since) since = t;
+      if (old.seen.has(`${e.order_id}|${e.to_stage}|${t}`)) continue;
+      if (known.has(e.order_id) || (!old.skip.has(e.order_id) && FF_PULL.includes(e.to_stage) && t >= a && t < b)) ids.add(e.order_id);
+    }
+    let rows = old.rows;
+    if (ids.size) {
+      const fresh = (await ffBuild([...ids], lo)).rows, got = new Set(fresh.map((r) => r.order_id));
+      const remade = new Set(fresh.filter((r) => r.grp === "sttb").map((r) => r.order_no));
+      for (const id of ids) if (!got.has(id)) old.skip.add(id);
+      rows = rows.filter((r) => !ids.has(r.order_id) && !remade.has(r.order_no)).concat(fresh);
+    }
+    FF.live = { ...old, rows, since, seen: ffKeys(ev, since) };
+    return (S.cache[key] = rows);
+  }
+  const ev = await trAll(() => sb.from("order_stage_history").select("order_id,changed_at").in("to_stage", FF_PULL).gte("changed_at", lo).lt("changed_at", hi).order("changed_at").order("order_id"));
+  const ids = [...new Set(ev.map((e) => e.order_id))];
+  const { rows, last, hist } = await ffBuild(ids, lo), got = new Set(rows.map((r) => r.order_id));
+  FF.live = { key, rows, since: last || Date.parse(lo), seen: ffKeys(hist, last || Date.parse(lo)), fullAt: Date.now(), skip: new Set(ids.filter((id) => !got.has(id))) };
   return (S.cache[key] = rows);
 }
 // Per kurir: dikelompokkan menurut kecepatan layanan (urutan prioritas), di dalam kelompok yang sisanya terbanyak lebih dulu
@@ -4039,7 +4072,7 @@ let qt;
 document.addEventListener("input", (e) => { if (e.target.id === "sq") { clearTimeout(qt); qt = setTimeout(() => { S.sq = e.target.value; S.spg = 1; renderShipList(); }, 250); }
   if (e.target.id === "bq") { clearTimeout(qt); qt = setTimeout(() => { S.bq = e.target.value; S.bpg = 1; renderBinList(); }, 250); } });
 $("burger").onclick = () => document.body.classList.toggle("nav-open");
-$("btn-refresh").onclick = () => { if (SOFT_PAGES.includes(S.page)) softRefresh(true); else { S.cache = {}; render(); } };
+$("btn-refresh").onclick = () => { FF.live = null; if (SOFT_PAGES.includes(S.page)) softRefresh(true); else { S.cache = {}; render(); } };
 $("btn-login").onclick = () => sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.href.split("#")[0] } });
 
 // ===== Tools > Packing Transfer STTB =====
