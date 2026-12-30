@@ -4476,7 +4476,8 @@ const acbTo = (h) => (isHeadOffice(h.shipping_address) ? "Head Office" : h.shipp
 async function acbLoad() {
   const tok = ++ACB.tok;
   try {
-    const { data: ords, error } = await whQ(sb.from("orders").select("order_id,order_no,ordered_at,qty,location_id,warehouse_name,stage").like("order_no", "ACB-%").neq("stage", "cancelled")).order("ordered_at", { ascending: false }).limit(300);
+    // semua gudang yang diizinkan, bukan S.wh: menu Tools tidak punya pilihan gudang, sedangkan S.wh bisa terisi dari menu lain
+    const { data: ords, error } = await sb.from("orders").select("order_id,order_no,ordered_at,qty,location_id,warehouse_name,stage").like("order_no", "ACB-%").neq("stage", "cancelled").in("location_id", whAllow().length ? whAllow() : [-987654321]).order("ordered_at", { ascending: false }).limit(300);
     if (error) throw new Error(error.message);
     const nos = (ords || []).map((o) => o.order_no);
     // bukan trIn: error di sini harus kelihatan, supaya ACB yang sudah dicetak tidak tampil sebagai belum
