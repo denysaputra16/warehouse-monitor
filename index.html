@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="NADI">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>NADI Warehouse App</title>
-<script>document.documentElement.dataset.theme = localStorage.getItem("wm-theme") || "dark";</script>
+<script>function wmTheme(v) { const d = document.documentElement.dataset; d.theme = v === "dark" || v === "lime" ? "dark" : "light"; if (v === "dark" || v === "light") delete d.skin; else d.skin = v; } wmTheme(localStorage.getItem("wm-theme") || "dark");</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'"><noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"></noscript>
@@ -713,12 +713,12 @@
   nav .nav-sub a.cur, nav .nav-sub button.on { background:#14b8a640; color:#fff; font-weight:600; box-shadow:inset 3px 0 0 #2dd4bf; }
   nav .nav-sub .nav-sub button.on { background:#14b8a621; color:#5eead4; box-shadow:none; }
   nav .nav-sub a:focus-visible, nav .nav-sub button:focus-visible { outline:2px solid #2dd4bf; outline-offset:-2px; }
-  @keyframes navGeser { from { opacity:0; transform:translateX(-14px); } to { opacity:1; transform:none; } }
+  @keyframes navTurun { from { opacity:0; transform:translateY(-10px); } to { opacity:1; transform:none; } }
   @media (prefers-reduced-motion:no-preference) {
-    .nav-sub.anim > a, .nav-sub.anim > button { animation:navGeser .28s ease-out both; animation-delay:calc(var(--i, 0) * 60ms - var(--el, 0ms)); }
+    .nav-sub.anim > a, .nav-sub.anim > button { animation:navTurun .3s ease-out both; animation-delay:calc(var(--i, 0) * 70ms + 60ms - var(--el, 0ms)); }
   }
   @media (max-width:900px) and (prefers-reduced-motion:no-preference) {
-    body.nav-open .nav-sub > a, body.nav-open .nav-sub > button { animation:navGeser .28s ease-out both; animation-delay:calc(var(--i, 0) * 60ms + 120ms); }
+    body.nav-open .nav-sub > a, body.nav-open .nav-sub > button { animation:navTurun .3s ease-out both; animation-delay:calc(var(--i, 0) * 70ms + 120ms); }
   }
   @media (min-width:901px) { #view > .subtabs { display:none; } }
   /* ===== warna status mengikuti tema (terang/gelap) ===== */
@@ -734,6 +734,49 @@
   .pk-card.pk-warn { background:rgba(251,191,36,.12); border:1px solid rgba(217,119,6,.6); box-shadow:0 0 0 3px rgba(251,191,36,.08),0 6px 24px rgba(251,191,36,.12); }
   .pk-warn h3 { color:var(--t-warn); } .pk-warn .sub { color:var(--t-warn2); }
   .pk-badge-bad { background:#dc2626; color:#fff; padding:2px 10px; border-radius:999px; }
+  /* ===== pilihan tema ===== */
+  .ff-flow { margin-bottom:14px; } .ff-flow h3 { margin:0 0 10px; } .ff-flow .sub { margin:10px 0 0; }
+  .ff-fl { display:flex; gap:4px; }
+  .ff-fl button { all:unset; box-sizing:border-box; cursor:pointer; flex-basis:0; min-width:120px; padding:10px 12px; border-radius:10px; --f:#378add; background:color-mix(in srgb,var(--f) 17%,var(--card)); border-left:4px solid var(--f); color:var(--ink); }
+  .ff-fl button:nth-child(2) { --f:#7f77dd; } .ff-fl button:nth-child(3) { --f:#ef9f27; } .ff-fl button:nth-child(4) { --f:#1d9e75; }
+  .ff-fl button[aria-pressed="true"] { outline:2px solid var(--f); outline-offset:-2px; }
+  .ff-fl button:focus-visible { outline:3px solid var(--f); outline-offset:1px; }
+  .ff-fl span, .ff-fl small { display:block; font-size:12px; color:var(--mute); }
+  .ff-fl b { display:block; font-size:26px; line-height:1.25; font-variant-numeric:tabular-nums; }
+  @media (max-width:700px) { .ff-fl { display:grid; grid-template-columns:1fr 1fr; } .ff-fl button { min-width:0; } .ff-fl b { font-size:21px; } }
+  .skin-list { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .skin-title { grid-column:1 / -1; color:var(--mute); font-weight:600; }
+  .skin-list button { all:unset; box-sizing:border-box; cursor:pointer; display:flex; align-items:center; gap:7px; padding:6px 8px; border-radius:9px; border:1px solid var(--line); font-size:11.5px; line-height:1.25; color:var(--ink); }
+  .skin-list button:hover { border-color:var(--acc); }
+  .skin-list button:focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
+  .skin-list i { flex:none; width:18px; height:18px; border-radius:50%; border:1px solid var(--line); background:linear-gradient(135deg,var(--a) 50%,var(--b) 50%); }
+  :root[data-theme="dark"]:not([data-skin]) [data-skin-pick="dark"], :root[data-theme="light"]:not([data-skin]) [data-skin-pick="light"],
+  :root[data-skin="lime"] [data-skin-pick="lime"], :root[data-skin="putih"] [data-skin-pick="putih"], :root[data-skin="teal"] [data-skin-pick="teal"], :root[data-skin="indigo"] [data-skin-pick="indigo"] { border-color:var(--acc); box-shadow:inset 0 0 0 1px var(--acc); font-weight:700; }
+  .prof-menu { width:260px; max-height:80vh; overflow-y:auto; }
+
+  :root[data-skin="lime"] { --bg:#111315; --card:#1a1d21; --surface2:#22262b; --ink:#eceef0; --mute:#9aa3ad; --line:#2a2f36; --acc:#c6f24e; --acc-soft:#2b341a; --nav-bg:#16181b; --hdr:#111315e6; --glow:#c6f24e;
+    --sk-pri:#c6f24e; --sk-on:#1a2400; --sk-nav:#aeb6bf; --sk-head:#fff; --sk-nav-on:#c6f24e; --sk-nav-ink:#1a2400; --sk-hover:#ffffff0f; --sk-edge:#ffffff14; }
+  :root[data-skin="putih"] { --bg:#fafafa; --card:#fff; --surface2:#f4f4f5; --ink:#18181b; --mute:#62626b; --line:#e8e8e8; --acc:#3730a3; --acc-soft:#eef2ff; --nav-bg:#fff; --hdr:#fafafae6; --glow:#3730a3;
+    --sk-pri:#18181b; --sk-on:#fff; --sk-nav:#52525b; --sk-head:#18181b; --sk-nav-on:#eef2ff; --sk-nav-ink:#3730a3; --sk-hover:#f4f4f5; --sk-edge:#e8e8e8; }
+  :root[data-skin="teal"] { --bg:#f2f6f5; --card:#fff; --surface2:#e9f1ef; --ink:#10302c; --mute:#4f6964; --line:#dbe7e4; --acc:#0f766e; --acc-soft:#dff5f1; --nav-bg:#0f3d38; --hdr:#f2f6f5e6; --glow:#0f766e;
+    --sk-pri:#0f766e; --sk-on:#fff; --sk-nav:#b9d8d2; --sk-head:#fff; --sk-nav-on:#2dd4bf; --sk-nav-ink:#06302b; --sk-hover:#ffffff14; --sk-edge:#ffffff1f; }
+  :root[data-skin="indigo"] { --bg:#f4f4fb; --card:#fff; --surface2:#eeeef9; --ink:#1e1b4b; --mute:#5b5b82; --line:#e3e3f3; --acc:#4f46e5; --acc-soft:#eeedff; --nav-bg:#1e1b4b; --hdr:#f4f4fbe6; --glow:#4f46e5;
+    --sk-pri:#4f46e5; --sk-on:#fff; --sk-nav:#c3c6ea; --sk-head:#fff; --sk-nav-on:#4f46e5; --sk-nav-ink:#fff; --sk-hover:#ffffff12; --sk-edge:#ffffff1a; }
+  :root[data-skin] body::before { display:none; }
+  :root[data-skin] aside { background:var(--nav-bg); border-color:var(--sk-edge); color:var(--sk-nav); box-shadow:var(--shadow); }
+  :root[data-skin] .brand { color:var(--sk-head); border-bottom-color:var(--sk-edge); }
+  :root[data-skin] .brand small, :root[data-skin] .nav-title { color:var(--sk-nav); }
+  :root[data-skin] .brand .logo { background:var(--sk-pri); color:var(--sk-on); box-shadow:none; }
+  :root[data-skin] nav a, :root[data-skin] nav .nav-sub a, :root[data-skin] nav .nav-sub button { color:var(--sk-nav); }
+  :root[data-skin] nav a:hover, :root[data-skin] nav .nav-sub a:hover, :root[data-skin] nav .nav-sub button:hover { background:var(--sk-hover); color:var(--sk-head); }
+  :root[data-skin] nav a.on, :root[data-skin] nav .nav-sub a.cur, :root[data-skin] nav .nav-sub button.on { background:var(--sk-nav-on); color:var(--sk-nav-ink); box-shadow:none; font-weight:700; }
+  :root[data-skin] nav .nav-sub .nav-sub button.on { background:var(--sk-hover); color:var(--sk-head); box-shadow:inset 3px 0 0 var(--sk-nav-on); }
+  :root[data-skin] nav a.on::before { display:none; }
+  :root[data-skin] nav a .cnt { background:var(--sk-hover); color:var(--sk-nav); }
+  :root[data-skin] nav a.on .cnt { color:var(--sk-nav-ink); }
+  :root[data-skin] nav a .cnt.hot { background:#dc2626; color:#fff; }
+  :root[data-skin] .nav-sub { border-left-color:var(--sk-edge); }
+  :root[data-skin] .btn.pri, :root[data-skin] .btn.pri:hover, :root[data-skin] .prof-btn, :root[data-skin] #mnav .on { background:var(--sk-pri); color:var(--sk-on); box-shadow:none; }
 </style>
 </head>
 <body>
@@ -770,7 +813,15 @@
         <div class="prof-menu" id="prof-menu" hidden>
           <div class="me" id="me"></div>
           <div class="sync"><span class="dot" id="sync-dot"></span><span id="sync-txt">Sinkron: –</span></div>
-          <button class="btn" id="btn-theme" title="Ganti tema terang/gelap">Ganti tema</button>
+          <div class="skin-list" role="group" aria-label="Pilih tema">
+            <div class="skin-title">Tema</div>
+            <button type="button" data-skin-pick="dark"><i style="--a:#1b1846;--b:#818cf8"></i>Standar gelap</button>
+            <button type="button" data-skin-pick="light"><i style="--a:#f4f6fb;--b:#4f46e5"></i>Standar terang</button>
+            <button type="button" data-skin-pick="lime"><i style="--a:#111315;--b:#c6f24e"></i>Grafit Lime</button>
+            <button type="button" data-skin-pick="putih"><i style="--a:#ffffff;--b:#18181b"></i>Putih Bersih</button>
+            <button type="button" data-skin-pick="teal"><i style="--a:#0f3d38;--b:#2dd4bf"></i>Teal Gudang</button>
+            <button type="button" data-skin-pick="indigo"><i style="--a:#1e1b4b;--b:#4f46e5"></i>Indigo Halus</button>
+          </div>
           <button class="btn" id="btn-install" hidden>Pasang aplikasi</button>
           <button class="btn" id="btn-out">Keluar</button>
         </div>
@@ -2351,6 +2402,29 @@ function ffWaitTile() {
   const sub = [fast ? `${fmtNum(fast)} Instant/Same Day` : old ? `tertua ${old}` : "sudah ditarik semua", later ? `besok ${fmtNum(later)}` : ""].filter(Boolean).join(" · ");
   return ffTile("Masih di Penjualan", fmtNum(w.length), sub, fast ? "hot" : w.length ? "" : "ok", "Sudah dibayar, tetapi tombol Proses Pesanan di Jubelio belum diklik (order 14 hari terakhir)" + (old ? `. Tertua ${old}` : "") + (later ? `. Tidak termasuk ${fmtNum(later)} order bertanggal besok atau sesudahnya` : ""));
 }
+// ---- alur order: berapa yang sudah melewati tiap tahap; klik tahap untuk melihat sisanya ----
+const FF_FLOW = [["Ditarik", null], ["Selesai picking", ["packing", "ready", "done"]], ["Selesai packing", ["ready", "done"]], ["Terkirim", ["done"]]];
+function ffFlow(cur) {
+  const live = cur.filter((r) => r.st !== "cancel"), batal = cur.length - live.length, sel = FF.flow || 0;
+  const left = (i) => (FF_FLOW[i][1] ? live.filter((r) => !FF_FLOW[i][1].includes(r.st)) : []);
+  const step = FF_FLOW.map(([l], i) => {
+    const rest = left(i).length, n = live.length - rest;
+    return `<button type="button" data-ffflow="${i}" aria-pressed="${sel === i}" style="flex-grow:${Math.max(live.length ? n / live.length : 0, 0.45).toFixed(2)}"><span>${l}</span><b>${fmtNum(n)}</b><small>${i ? (rest ? `sisa ${fmtNum(rest)} · ${ffPct(n, live.length)}` : "selesai semua") : `${fmtNum(ffSum(live).pcs)} pcs`}</small></button>`;
+  }).join("");
+  let info;
+  if (!sel) info = `${fmtNum(live.length)} order ditarik${batal ? `, ${fmtNum(batal)} order batal tidak dihitung` : ""}.`;
+  else {
+    const rest = left(sel), by = new Map(); for (const r of rest) by.set(r.ch, (by.get(r.ch) || 0) + 1);
+    const word = ["", "selesai picking", "selesai packing", "terkirim"][sel];
+    info = rest.length ? `${fmtNum(rest.length)} order belum ${word}: ${[...by].sort((a, b) => b[1] - a[1]).map(([c, n]) => `${esc(c)} ${fmtNum(n)}`).join(" · ")}.` : `Semua order sudah ${word}.`;
+  }
+  return `<section class="panel ff-flow"><h3>Alur order</h3><div class="ff-fl">${step}</div><div class="sub" aria-live="polite">${info}</div></section>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ffflow]"); if (!b) return;
+  FF.flow = Number(b.dataset.ffflow); ffPaint();
+  const n = document.querySelector(`[data-ffflow="${FF.flow}"]`); if (n) n.focus({ preventScroll: true });
+});
 function ffCards(cur, sp) {
   const open = (r) => r.st !== "ready" && r.st !== "done" && r.st !== "cancel", left = cur.filter(open), cnt = (f) => left.filter(f).length;
   const svc = (s) => cnt((r) => ffSvc(r.courier) === s), ins = svc("Instant"), same = svc("Same Day");
@@ -2392,6 +2466,7 @@ function ffPaint() {
   const brand = ffByBrand(cur).map(([b, rs]) => `<tr><td><b>${esc(b)}</b></td>${ffCells(ffSum(rs))}</tr>`).join("");
   const noQty = cur.filter((r) => r.qty == null).length;
   box.innerHTML = ffChips() + `
+    ${ffFlow(cur)}
     ${ffCards(cur, sp)}
     <section class="panel ff-p"><h3>Per tarikan</h3><div class="sub">Klik tarikan untuk menyaring kartu di atas serta semua tabel di bawah.</div>
       <div class="ff-w"><table class="ff">${ffHead("Tarikan").replace("</tr></thead>", "<th></th></tr></thead>")}<tbody>${pullRow(0, "Semua tarikan", `${FF.pulls.length} tarikan`, all)}${FF.pulls.map((p) => pullRow(p.no, ffName(p.no), ffRange(p), ffSum(p.rows))).join("")}</tbody></table></div></section>
@@ -3745,17 +3820,35 @@ function navSubOn(id) {
   if (id === "tools") { const s = toolSubs(); return s.some((x) => x[0] === S.tsub) ? S.tsub : (s[0] || [""])[0]; }
   return "";
 }
+// klik menu utama hanya membuka / menutup sub menunya; halaman baru berganti setelah sub menu dipilih.
+// null = mengikuti halaman aktif, "" = ditutup pengguna
+let NAV_EXP = { top: null, kid: null };
+window.addEventListener("hashchange", () => { NAV_EXP = { top: null, kid: null }; });
+const navStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 document.addEventListener("click", (e) => {
+  const head = e.target.closest("[data-navexp]");
+  if (head && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault();
+    const lv = head.dataset.navlv, key = head.dataset.navexp, box = head.nextElementSibling;
+    const isOpen = head.getAttribute("aria-expanded") === "true";
+    NAV_EXP[lv] = isOpen ? "" : key;
+    if (isOpen && box && box.classList.contains("nav-sub") && !navStill()) {
+      box.style.overflow = "hidden";
+      box.animate([{ height: box.offsetHeight + "px", opacity: 1 }, { height: "0px", opacity: 0 }], { duration: 220, easing: "ease", fill: "forwards" });
+      setTimeout(paintNav, 220);
+    } else paintNav();
+    return;
+  }
   const b = e.target.closest("[data-navsub]");
   if (!b) { if (e.target.closest(".subtabs button")) setTimeout(paintNav, 0); return; }
-  const k = b.dataset.navsub;
-  if (S.page === "outbound") S.osub = k;
-  else if (S.page === "inbproc") { if (IB.busy) return; IB.tab = k; ibMsg(null); }
-  else if (S.page === "productivity") { S.pkind = k; S.pstep = 1; }
-  else if (S.page === "userperf") S.upsub = k;
-  else if (S.page === "stocksync") SG.tab = k;
-  else if (S.page === "tools") S.tsub = k;
-  render();
+  const k = b.dataset.navsub, page = b.dataset.navpage;
+  if (page === "outbound") S.osub = k;
+  else if (page === "inbproc") { if (IB.busy) return; IB.tab = k; ibMsg(null); }
+  else if (page === "productivity") { S.pkind = k; S.pstep = 1; }
+  else if (page === "userperf") S.upsub = k;
+  else if (page === "stocksync") SG.tab = k;
+  else if (page === "tools") S.tsub = k;
+  if (S.page !== page) location.hash = page; else render();
 });
 // menu gabungan di navigasi samping: beberapa halaman di bawah satu induk
 const NAV_GROUP = { label: "Analisa In dan Out", icon: "chart", ids: ["outbound", "inbound"] };
@@ -3768,19 +3861,30 @@ function paintNav() {
     return `<div class="nav-sub${el < 700 ? " anim" : ""}" style="--el:${el}ms">${inner}</div>`;
   };
   const chev = (open) => `<i class="chev${open ? " open" : ""}" aria-hidden="true"></i>`;
-  const subHtml = (id) => { const subs = navSubs(id); return subs.length > 1 ? subBox(id, subs.map(([k, l], i) => `<button type="button" style="--i:${i}" data-navsub="${k}" class="${navSubOn(id) === k ? "on" : ""}">${l}</button>`).join("")) : ""; };
+  const exp = (lv, key, open) => ` data-navexp="${key}" data-navlv="${lv}" aria-expanded="${open}"`;
+  const subHtml = (id) => subBox(id, navSubs(id).map(([k, l], i) => `<button type="button" style="--i:${i}" data-navpage="${id}" data-navsub="${k}" class="${S.page === id && navSubOn(id) === k ? "on" : ""}">${l}</button>`).join(""));
   let grouped = false;
   $("nav").innerHTML = '<div class="nav-title">Menu</div>' + navList().map(([id, label, ic]) => {
     if (NAV_GROUP.ids.includes(id)) {
       if (grouped) return "";
       grouped = true;
-      const kids = navList().filter((n) => NAV_GROUP.ids.includes(n[0])), open = NAV_GROUP.ids.includes(S.page);
-      return `<a href="#${kids[0][0]}" class="grp${open ? " open" : ""}">${icon(NAV_GROUP.icon)}<span>${NAV_GROUP.label}</span>${chev(open)}</a>` +
-        (open ? subBox("grp", kids.map((n, i) => `<a href="#${n[0]}" style="--i:${i}" class="${S.page === n[0] ? "cur" : ""}">${n[1]}</a>${S.page === n[0] ? subHtml(n[0]) : ""}`).join("")) : "");
+      const kids = navList().filter((n) => NAV_GROUP.ids.includes(n[0]));
+      const open = (NAV_EXP.top ?? (NAV_GROUP.ids.includes(S.page) ? "grp" : "")) === "grp";
+      return `<a href="#${kids[0][0]}" class="grp${open ? " open" : ""}"${exp("top", "grp", open)}>${icon(NAV_GROUP.icon)}<span>${NAV_GROUP.label}</span>${chev(open)}</a>` +
+        (open ? subBox("grp", kids.map((n, i) => {
+          const has = navSubs(n[0]).length > 1, on = has && (NAV_EXP.kid ?? (S.page === n[0] ? n[0] : "")) === n[0];
+          return `<a href="#${n[0]}" style="--i:${i}" class="${S.page === n[0] ? "cur" : ""}"${has ? exp("kid", n[0], on) : ""}>${n[1]}</a>${on ? subHtml(n[0]) : ""}`;
+        }).join("")) : "");
     }
-    const subs = navSubs(id), open = S.page === id && subs.length > 1;
-    return `<a href="#${id}" class="${S.page === id ? "on" : ""}">${icon(ic)}<span>${label}</span>${id === "stocksync" && S.sgCrit ? `<span class="cnt hot" title="${fmtNum(S.sgCrit)} masalah kritis sync stok">${S.sgCrit > 999 ? "999+" : fmtNum(S.sgCrit)}</span>` : ""}${subs.length > 1 ? chev(open) : ""}</a>${open ? subHtml(id) : ""}`;
+    const has = navSubs(id).length > 1, open = has && (NAV_EXP.top ?? (S.page === id ? id : "")) === id;
+    return `<a href="#${id}" class="${S.page === id ? "on" : ""}"${has ? exp("top", id, open) : ""}>${icon(ic)}<span>${label}</span>${id === "stocksync" && S.sgCrit ? `<span class="cnt hot" title="${fmtNum(S.sgCrit)} masalah kritis sync stok">${S.sgCrit > 999 ? "999+" : fmtNum(S.sgCrit)}</span>` : ""}${has ? chev(open) : ""}</a>${open ? subHtml(id) : ""}`;
   }).join("");
+  // kotak sub menu yang baru dibuka turun dari tinggi nol
+  if (!navStill()) for (const [key, t] of Object.entries(opened)) {
+    if (t !== now) continue;
+    const head = $("nav").querySelector(`[data-navexp="${key}"]`), box = head && head.nextElementSibling;
+    if (box) box.animate([{ height: "0px", overflow: "hidden" }, { height: box.offsetHeight + "px", overflow: "hidden" }], { duration: 300, easing: "ease" });
+  }
   NAV_OPENED = opened;
 }
 async function render() {
@@ -3876,7 +3980,8 @@ document.addEventListener("click", (e) => {
     S.to = t; S.from = k === "mtd" ? monthKey(t) : k === "ytd" ? t.slice(0, 4) + "-01-01" : addDays(t, -(Number(k) - 1));
     return render();
   }
-  if (e.target.closest("#btn-theme")) { const d = document.documentElement, n = d.dataset.theme === "dark" ? "light" : "dark"; d.dataset.theme = n; localStorage.setItem("wm-theme", n); return; }
+  const skin = e.target.closest("[data-skin-pick]");
+  if (skin) { const n = skin.dataset.skinPick; wmTheme(n); localStorage.setItem("wm-theme", n); return; }
   if (e.target.closest("#btn-out")) return sb.auth.signOut().then(() => location.reload());
   if (e.target.closest("#sprev")) { S.spg--; return renderShipList(); }
   if (e.target.closest("#snext")) { S.spg++; return renderShipList(); }
