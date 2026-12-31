@@ -782,6 +782,9 @@
   .mo-chart > u { position:absolute; left:0; right:0; border-top:2px dashed var(--mute); }
   .mo-chart > div { flex:1 1 0; max-width:56px; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; position:relative; }
   .mo-chart i { width:100%; border-radius:6px 6px 0 0; background:var(--c); } .mo-chart b { font-size:11px; } .mo-chart small { position:absolute; bottom:-18px; font-size:10.5px; color:var(--mute); }
+  .mo-reflist { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:8px; margin:8px 0; }
+  .mo-ref { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:12px; }
+  .mo-ref > span { display:flex; flex-direction:column; min-width:0; } .mo-ref small { color:var(--mute); font-size:11.5px; } .mo-ref em { font-style:normal; font-size:12px; font-weight:700; } .mo-ref select { flex:none; }
   /* ===== pilihan tema ===== */
   .ff-flow { margin-bottom:14px; } .ff-flow h3 { margin:0 0 10px; } .ff-flow .sub { margin:10px 0 0; }
   .ff-fl { display:flex; align-items:stretch; gap:4px; }
@@ -2387,12 +2390,12 @@ async function ffBuild(ids, lo) {
 const ffKeys = (ev, since) => new Set(ev.filter((e) => Date.parse(e.changed_at) >= since - FF_OVERLAP_MS).map((e) => `${e.order_id}|${e.to_stage}|${Date.parse(e.changed_at)}`));
 // Muat ulang otomatis hari ini hanya mengambil order yang tahapnya berubah; data lengkap diambil lagi tiap 10 menit,
 // saat halaman dibuka, atau saat tombol muat ulang ditekan.
-const FF_FULL_MS = 600000, FF_OVERLAP_MS = 120000;
+const FF_OVERLAP_MS = 120000;
 async function ffLoad(day) {
   const key = `ff:${day}:${S.wh}`;
   if (S.cache[key]) return S.cache[key];
   const lo = day + "T00:00:00+07:00", hi = addDays(day, 1) + "T00:00:00+07:00", old = FF.live;
-  if (S.silent && old && old.key === key && day === wibToday() && Date.now() - old.fullAt < FF_FULL_MS) {
+  if (S.silent && old && old.key === key && day === wibToday() && Date.now() - old.fullAt < refSec("ffFull") * 1000) {
     const from = new Date(old.since - FF_OVERLAP_MS).toISOString();
     const ev = await trAll(() => sb.from("order_stage_history").select("order_id,to_stage,changed_at").gt("changed_at", from).order("changed_at").order("order_id"));
     const known = new Set(old.rows.map((r) => r.order_id)), a = Date.parse(lo), b = Date.parse(hi);
@@ -3941,7 +3944,7 @@ function moNode(ic, title, sub, lv) {
 }
 const moLink = (lv) => `<div class="mo-link ${lv}" aria-hidden="true"><i></i><i></i><i></i></div>`;
 
-const MO_SUBS = [["sys", "Status Sistem"], ["log", "Riwayat Cek Log"]];
+const MO_SUBS = [["sys", "Status Sistem"], ["log", "Riwayat Cek Log"], ["ref", "Setting Refresh"]];
 const moTabs = () => `<div class="subtabs">${MO_SUBS.map(([k, l]) => `<button type="button" data-msub="${k}" class="${navSubOn("monitor") === k ? "on" : ""}">${l}</button>`).join("")}</div>`;
 const moCycle = (t) => { const d = new Date(t); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - (d.getUTCDate() < 4 ? 1 : 0), 4); };   // periode tagihan mulai tanggal 4
 const moWhen = (t) => new Date(t).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -3991,8 +3994,69 @@ document.addEventListener("click", async (e) => {
   S.silent = true; try { await renderMonitorLog(); } finally { S.silent = false; }
 });
 
+const REF_OPTS = [0, 60, 120, 300, 600, 900, 1800, 3600];
+const refLabel = (s) => (s ? s / 60 + " menit" : "Mati");
+const refPerHour = (s) => (s ? fmtNum(Math.round(3600 / s)) + "× per jam" : "hanya tombol muat ulang");
+const loadText = (k) => { const x = loadTimes()[k]; return x ? `Lama muat ${(x.ms / 1000).toFixed(1).replace(".", ",")} dtk · diukur ${moAgo(x.at)}` : "Lama muat belum diukur"; };
+const refSelect = (k, label, opts) => `<label class="mo-ref"><span><b>${label}</b>${k === "ffFull" ? "" : `<em>${loadText(k)}</em>`}<small id="refh-${k}">${refPerHour(refSec(k))}</small></span><select class="ac-role" data-ref="${k}">${[...new Set([...opts, refSec(k)])].sort((a, b) => a - b).map((s) => `<option value="${s}"${s === refSec(k) ? " selected" : ""}>${refLabel(s)}</option>`).join("")}</select></label>`;
+const REF_PRESET = { hemat: { fulfil: 120, ffFull: 1800, other: 600 }, normal: { fulfil: 60, ffFull: 600, other: 300 } };
+async function renderMonitorRef() {
+  const el = $("view");
+  if (!S.silent) el.innerHTML = moTabs() + loading();
+  const { row, error } = await refLoad();
+  if (S.page !== "monitor" || S.msub !== "ref") return;
+  if (error) { el.innerHTML = `${moTabs()}<div id="mo-root"><section class="panel"><h3>Setting Refresh</h3><p class="sub">Belum bisa dimuat: ${esc(error.message || String(error))}</p></section></div>`; return; }
+  const name = (id) => (NAV.find((n) => n[0] === id) || [id, id])[1];
+  el.innerHTML = `${moTabs()}<div id="mo-root">
+    <section class="panel"><h3>Setting Refresh</h3><div class="sub">Berlaku untuk semua pengguna, paling lambat 10 menit setelah disimpan. Makin jarang, makin hemat kuota log.</div>
+      <div class="mo-form"><button type="button" class="btn" data-refpreset="hemat">Isi mode hemat</button><button type="button" class="btn" data-refpreset="normal">Isi bawaan</button><button type="button" class="btn" id="mo-ref-measure">Ukur lama muat semua halaman</button></div>
+      <div class="sub">Lama muat diukur di perangkat ini. Saat mengukur, layar berpindah-pindah sebentar.</div></section>
+    <section class="panel"><h3>Daily Fulfilment</h3><div class="mo-reflist">${refSelect("fulfil", "Muat ulang pesanan hari ini", REF_OPTS)}${refSelect("ffFull", "Muat penuh (cek ulang semua pesanan)", [300, 600, 900, 1800, 3600])}</div></section>
+    <section class="panel"><h3>Menu lain</h3><div class="mo-reflist">${SOFT_PAGES.filter((p) => p !== "fulfil").map((p) => refSelect(p, name(p), REF_OPTS)).join("")}</div>
+      <div class="sub">Menu di luar daftar ini tidak memuat ulang otomatis.</div></section>
+    <section class="panel"><div class="mo-form"><button type="button" class="btn pri" id="mo-ref-save">Simpan</button></div><div class="sub" id="mo-ref-msg" aria-live="polite">${row ? `Terakhir diubah ${moAgo(row.updated_at)}${row.updated_by ? " oleh " + esc(UN.get(row.updated_by.toLowerCase()) || row.updated_by) : ""}.` : "Masih memakai setelan bawaan."}</div></section></div>`;
+  stampNow();
+}
+document.addEventListener("change", (e) => {
+  const s = e.target.closest("select[data-ref]"); if (!s) return;
+  $("refh-" + s.dataset.ref).textContent = refPerHour(Number(s.value));
+  $("mo-ref-msg").textContent = "Ada perubahan yang belum disimpan.";
+});
+document.addEventListener("click", async (e) => {
+  const pre = e.target.closest("[data-refpreset]");
+  if (pre) {
+    const p = REF_PRESET[pre.dataset.refpreset];
+    document.querySelectorAll("select[data-ref]").forEach((s) => { s.value = p[s.dataset.ref] ?? p.other; $("refh-" + s.dataset.ref).textContent = refPerHour(Number(s.value)); });
+    $("mo-ref-msg").textContent = "Sudah diisi. Tekan Simpan untuk memberlakukan.";
+    return;
+  }
+  if (e.target.closest("#mo-ref-measure")) return refMeasure();
+  const b = e.target.closest("#mo-ref-save"); if (!b) return;
+  const cfg = Object.fromEntries([...document.querySelectorAll("select[data-ref]")].map((s) => [s.dataset.ref, Number(s.value)])), msg = $("mo-ref-msg");
+  b.disabled = true; msg.textContent = "Menyimpan…";
+  const { error } = await sb.rpc("set_refresh", { p_cfg: cfg });
+  b.disabled = false;
+  if (error) { msg.textContent = "Gagal menyimpan: " + error.message; return; }
+  REF = cfg; msg.textContent = "Tersimpan. Layar ini langsung memakai setelan baru.";
+});
+
+async function refMeasure() {
+  if (refBusy) return;
+  refBusy = true;   // tahan muat ulang otomatis selama mengukur
+  try {
+    for (const p of SOFT_PAGES.filter((x) => x !== "monitor" && navOk(x))) {
+      const rid = (S.rid || 0) + 1;
+      S.page = p; S.cache = {}; await render();
+      if (S.rid !== rid) return;   // pengguna memilih menu lain: hentikan
+    }
+    S.page = "monitor"; S.msub = "sys"; S.cache = {}; await render();
+    S.msub = "ref"; await render();
+  } finally { refBusy = false; }
+}
+
 async function renderMonitor() {
   if (S.msub === "log") return renderMonitorLog();
+  if (S.msub === "ref") return renderMonitorRef();
   const el = $("view");
   if (!S.silent) el.innerHTML = moTabs() + loading();
   // angka Log, Egress, dan Edge Function diambil otomatis; bila gagal, isian manual tetap dipakai
@@ -4021,6 +4085,7 @@ async function renderMonitor() {
   const title = { ok: "Semua sistem normal", warn: "Ada yang perlu diperhatikan", bad: "Perlu tindakan", na: "Data backend belum tersedia" }[lv];
   const lastSync = sync.reduce((a, s) => (!a || s.started_at > a ? s.started_at : a), null);
   const nav = performance.getEntriesByType("navigation")[0], loadS = nav && nav.duration ? (nav.duration / 1000).toFixed(1).replace(".", ",") + " dtk" : "–";
+  if (S.page !== "monitor" || navSubOn("monitor") !== "sys") return;   // pengguna sudah pindah selagi data dimuat
   el.innerHTML = `${moTabs()}<div id="mo-root">
     <section class="mo-hero ${lv}"><div class="mo-orb" aria-hidden="true"><i></i></div><div><h3>${title}</h3><p>${issues.length ? esc(issues.slice(0, 4).join(" · ")) + (issues.length > 4 ? ` · +${issues.length - 4} lainnya` : "") : d ? "Tidak ada masalah yang terdeteksi." : "Fungsi database sys_monitor belum dipasang atau akun tidak punya akses."}</p></div></section>
     <section class="panel"><h3>Alur data</h3><div class="mo-flow">
@@ -4072,7 +4137,7 @@ function navSubOn(id) {
   if (id === "inbproc") return IB.tab === "receiving" || IB.tab === "putaway" ? IB.tab : "checkin";
   if (id === "productivity") return S.pkind === "transfer" ? "transfer" : "marketplace";
   if (id === "userperf") return S.upsub === "in" ? "in" : "out";
-  if (id === "monitor") return S.msub === "log" ? "log" : "sys";
+  if (id === "monitor") return S.msub === "log" || S.msub === "ref" ? S.msub : "sys";
   if (id === "stocksync") return SG.tab === "list" || SG.tab === "store" ? SG.tab : "sum";
   if (id === "tools") { const s = toolSubs(); return s.some((x) => x[0] === S.tsub) ? S.tsub : (s[0] || [""])[0]; }
   return "";
@@ -4145,12 +4210,20 @@ function paintNav() {
   }
   NAV_OPENED = opened;
 }
+// lama muat terakhir tiap halaman, dicatat di perangkat ini untuk ditampilkan di Setting Refresh
+const loadTimes = () => { try { return JSON.parse(localStorage.getItem("nadi-loadms")) || {}; } catch (_) { return {}; } };
+function loadSave(page, ms) {
+  if (page === "monitor" && S.msub && S.msub !== "sys") return;
+  try { localStorage.setItem("nadi-loadms", JSON.stringify({ ...loadTimes(), [page]: { ms: Math.round(ms), at: new Date().toISOString() } })); } catch (_) { /* penyimpanan diblokir */ }
+}
 async function render() {
   if (!navOk(S.page)) S.page = (navList()[0] || [""])[0];
   paintNav(); paintMobNav();
+  S.loadedAt = Date.now();
   $("ptitle").textContent = (NAV.find((n) => n[0] === S.page) || ["", "NADI Warehouse App"])[1];
   if (!S.silent) { document.body.classList.remove("nav-open"); S.rid = (S.rid || 0) + 1; }
   if (!S.page) { $("view").innerHTML = `<div class="err">Akun Anda belum diberi akses ke menu apa pun. Hubungi admin.</div>`; return; }
+  const loadPage = S.page, loadStart = performance.now();
   try {
     if (["fulfil", "inreport", "outbound", "inbound", "inbproc", "bin", "binloc", "productivity", "userperf", "transfer", "tracking"].includes(S.page) && !whAllow().length) { $("view").innerHTML = NO_WH_MSG; return; }
     if (S.page === "access") await renderAccess();
@@ -4168,6 +4241,7 @@ async function render() {
     else if (S.page === "transfer") await renderTransfer();
     else if (S.page === "tracking") await renderTracking();
     else await renderOutbound();
+    if (S.page === loadPage) loadSave(loadPage, performance.now() - loadStart);
   } catch (e) {
     if (S.silent) { const st = $("stamp"); if (st) st.textContent = "Gagal memperbarui · tampilan lama dipertahankan"; return; }
     $("view").innerHTML = `<div class="err">Gagal memuat data: ${esc(e.message)}</div>`;
@@ -4176,7 +4250,25 @@ async function render() {
 // Refresh di latar belakang: data diambil dulu, tampilan baru menggantikan yang lama sekaligus.
 // Tidak ada layar "Memuat", posisi scroll dan halaman daftar tetap, dan ditunda bila pengguna sedang mengisi kolom.
 const SOFT_PAGES = ["fulfil", "inreport", "outbound", "inbound", "inbproc", "bin", "productivity", "userperf", "stocksync", "transfer", "tracking", "monitor"];
-const ffToday = () => S.page === "fulfil" && FF.day === wibToday();   // Daily Fulfilment hari ini dimuat ulang tiap 1 menit, menu lain tiap 5 menit
+const ffToday = () => S.page === "fulfil" && FF.day === wibToday();
+// jeda muat ulang (detik, 0 = mati) diatur admin di Monitoring Sistem > Setting Refresh; berlaku untuk semua pengguna
+const REF_DEF = { fulfil: 60, ffFull: 600 };
+let REF = {};
+const refSec = (k) => (Number.isFinite(REF[k]) ? REF[k] : REF_DEF[k] ?? 300);
+async function refLoad() {
+  try {
+    const { data, error } = await sb.from("app_settings").select("value,updated_at,updated_by").eq("key", "refresh").maybeSingle();
+    if (error) return { error };
+    REF = (data && data.value) || {};
+    return { row: data };
+  } catch (error) { return { error }; }
+}
+function refTick() {
+  if (document.hidden || (S.page === "monitor" && S.msub === "ref")) return;
+  let sec = refSec(S.page);
+  if (S.page === "fulfil" && !ffToday() && sec) sec = Math.max(300, sec);   // tanggal lampau tidak perlu secepat hari ini
+  if (sec && Date.now() - (S.loadedAt || 0) >= sec * 1000) softRefresh(false);
+}
 let refBusy = false;
 async function softRefresh(force) {
   if (refBusy || !SOFT_PAGES.includes(S.page) || $("app").hidden) return;
@@ -6827,8 +6919,10 @@ async function boot() {
   $("login").hidden = true; $("app").hidden = false;
   S.to = wibToday(); S.from = monthKey(S.to);
   readHash(); sgBadge(); await render();
-  setInterval(() => { if (document.hidden) return; sgBadge(); if (!ffToday()) softRefresh(false); }, 300000);
-  setInterval(() => { if (!document.hidden && ffToday()) softRefresh(false); }, 60000);
+  refLoad();
+  setInterval(() => { if (!document.hidden) sgBadge(); }, 300000);
+  setInterval(() => { if (!document.hidden) refLoad(); }, 600000);   // ambil setelan terbaru dari admin
+  setInterval(refTick, 5000);
 }
 boot();
 
