@@ -3022,7 +3022,7 @@ async function ibRun(label, fn) {
 const ibData = async (qy) => { const { data, error } = await qy; if (error) throw new Error(error.message); return data || []; };
 const ibNowWib = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 16);
 const ibMin = (a, b) => (Date.parse(b) - Date.parse(a)) / 60000;
-const ibWh = (id) => (S.whs.find((w) => Number(w.location_id) === Number(id)) || {}).name || "Gudang " + id;
+const ibWh = (id) => (S.whs.find((w) => Number(w.location_id) === Number(id)) || (IB.whAll || []).find((w) => Number(w.location_id) === Number(id)) || {}).name || "Gudang " + id;
 const IB_ST = { waiting: ["Menunggu", "b-mid"], receiving: ["Dalam proses", "b-low"], done: ["Selesai", "b-ok"], cancelled: ["Dibatalkan", "b-gray"] };
 const ibBadge = (m, k) => `<span class="badge ${m[k][1]}">${m[k][0]}</span>`;
 const ibTh = (hs) => `<thead><tr>${hs.map((h) => (h[0] === "#" ? `<th class="num">${h.slice(1)}</th>` : `<th>${h}</th>`)).join("")}</tr></thead>`;
@@ -3058,12 +3058,14 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   #ib-root .ib-note { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:12px; line-height:1.45; color:var(--ink); overflow-wrap:anywhere; } #ib-root .sub .ib-note { display:block; }
   #ib-root .ib-q { padding:6px 0; line-height:1.35; } #ib-root .ib-q.hot { padding-left:8px; } .ib-qt { display:flex; flex-wrap:wrap; gap:2px 6px; align-items:center; } .ib-ci { color:var(--ink); font-weight:600; } #ib-root .ib-q .ib-da .pk-btn[data-ib="scan"] { min-width:86px; } #ib-root .ib-q .ib-note { -webkit-line-clamp:1; font-size:11.5px; color:var(--mute); cursor:pointer; } #ib-root .ib-q .ib-note.all { -webkit-line-clamp:unset; }
   @media (max-width:700px) { .ib-q { position:relative; align-items:flex-start; } .ib-q .ib-n { width:14px; } .ib-q .ib-da { position:absolute; right:0; top:7px; } .ib-q .ib-qt, .ib-q .ib-qt + small { padding-right:124px; } #ib-root .ib-q .ib-da .pk-btn[data-ib="scan"] { min-width:78px; padding:0 8px; height:34px; min-height:34px; } .ib-q .ib-menu summary { width:34px; height:34px; } }
+  .ib-locs { display:flex; gap:8px; flex-wrap:wrap; margin-top:4px; } .ib-locs button { border:1.5px solid var(--line); background:var(--card); color:var(--ink); border-radius:9px; min-height:36px; padding:4px 14px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer; } .ib-locs button.on { border-color:#15803d; background:#15803d; color:#fff; } #ib-root .ib-locs select { height:36px; font-size:12.5px; width:auto; max-width:100%; }
+  .ib-lc { border:1px solid var(--line); border-radius:10px; padding:8px 12px 10px; margin-top:8px; font-size:13px; } .ib-lc .ib-form { margin-top:4px; } .ib-dst { font-size:14px; }
   .ib-rack { font-size:21px; font-weight:800; line-height:1.3; margin:4px 0 8px; overflow-wrap:anywhere; }
   @media (max-width:700px) { #ib-root .panel, #ib-root .pk-card { padding:16px; } #ib-root .pk-btn { min-height:38px; } #ib-root .pk-btn.ib-big { height:44px; min-height:44px; } #ib-root .ib-row .ac-in { height:44px; } .ib-card { padding:14px 16px; } .ib-card > .ib-big { width:100%; } #ib-root .kpis { gap:12px; } #ib-root .ib-dl { padding:12px; } #ib-root #ib-scan { flex:1 1 100% !important; } #ib-scan ~ .pk-btn { flex:1; } .ib-dr { gap:8px; } #ib-root .ib-dr .pk-btn { height:36px; min-height:36px; padding:0 14px; } .ib-dr .pk-btn span { display:none; } .ib-menu summary { width:36px; height:36px; } #ib-root .ib-menu .pk-btn { width:100%; } .ib-dr.wrap { flex-wrap:wrap; gap:4px 8px; } .ib-dr.wrap .ib-dm { flex:1 1 100%; } .ib-dr.wrap .ib-dq { flex:1; text-align:left; } #ib-root .ib-form .ac-in { height:40px; } .ib-form { grid-template-columns:1fr 1fr; } .ib-form .full { grid-column:1/-1; } }
 </style>`);
 async function renderInbProc() {
   const el = $("view"); if (!S.silent && !$("ib-root")) el.innerHTML = loading();
-  S.whs = await warehouses();
+  S.whs = await warehouses(); IB.whAll = (await q("whs", () => sb.from("warehouses").select("location_id,name").order("name"))).data || [];
   const body = IB.tab === "receiving" ? await ibReceiving() : IB.tab === "putaway" ? await ibPutaway() : await ibCheckin();
   if (S.page !== "inbproc") return;
   el.innerHTML = `<div class="subtabs">${IB_TABS.map(([k, l]) => `<button class="${IB.tab === k ? "on" : ""}" data-ibtab="${k}">${l}</button>`).join("")}</div>
@@ -3075,7 +3077,7 @@ async function renderInbProc() {
 async function ibFind(q, live) {
   if (live) return (await ibCall({ action: "find_po", q })).rows;
   const s = q.replace(/["\\%*,()]/g, " ").trim();
-  return ibData(whQ(sb.from("inbound").select("doc_id,doc_no,supplier,location_id,ordered_at,receive_pct")).or(`doc_no.ilike."*${s}*",supplier.ilike."*${s}*"`).neq("status", "cancelled").order("ordered_at", { ascending: false }).limit(20));
+  return ibData(sb.from("inbound").select("doc_id,doc_no,supplier,location_id,ordered_at,receive_pct").or(`doc_no.ilike."*${s}*",supplier.ilike."*${s}*"`).neq("status", "cancelled").order("ordered_at", { ascending: false }).limit(20));
 }
 // Keterangan PO dari Jubelio. Hasil pencarian tampil dulu, keterangannya menyusul supaya daftar tidak menunggu.
 const ibNoteHtml = (note) => (note ? `<small class="ib-note" title="${esc(note)}">Ket: ${esc(note)}</small>` : "");
@@ -3097,45 +3099,60 @@ const ibSeq = (r) => (!r ? "" : (r.more_po || []).length ? ` <span class="badge 
 const ibWho = (label, ...l) => { const n = [...new Set(l.filter(Boolean).map((x) => uName(x)))]; return n.length ? `${label} ${esc(n.join(", "))}` : ""; };
 const ibWhoLine = (l) => { const s = l.filter(Boolean).join(" · "); return s ? `<small class="ib-who">Petugas: ${s}</small>` : ""; };
 const ibPicked = () => (IB.po ? [IB.po, ...IB.more] : []);
-const ibPrior = async (id) => { IB.prior[id] = (await ibData(sb.from("inb_arrivals").select("id,po_id,po_no,seq,more_po,status,arrived_at,koli,qty_sj,sj_no,created_by").contains("po_ids", [id]).neq("status", "cancelled").order("arrived_at").limit(100))).map((r) => ({ ...r, seq: (ibPoList(r).find((x) => x.id === Number(id)) || {}).seq || 1 })); };
+const ibPrior = async (id) => { IB.prior[id] = (await ibData(sb.from("inb_arrivals").select("id,po_id,po_no,seq,more_po,location_id,status,arrived_at,koli,qty_sj,sj_no,created_by").contains("po_ids", [id]).neq("status", "cancelled").order("arrived_at").limit(100))).map((r) => ({ ...r, seq: (ibPoList(r).find((x) => x.id === Number(id)) || {}).seq || 1 })); };
+// Check in tidak memakai filter gudang: PO gudang mana pun bisa dicatat, tujuannya dipilih di sini. Satu baris inb_arrivals per gudang tujuan (seq sama).
+const ibHere = (qy) => qy.in("location_id", whAllow().length ? whAllow() : [-987654321]);
+function ibLocs() {
+  const ok = S.whs.map((w) => Number(w.location_id)); if (IB.form.locs) return IB.form.locs;
+  const l = [...new Set(ibPicked().map((po) => Number(po.location_id)))].filter((x) => ok.includes(x));
+  return l.length ? l : ok.includes(-1) ? [-1] : ok.slice(0, 1);
+}
+const ibLocHtml = (locs) => `<div style="margin:2px 0 10px"><span class="pk-lbl">Gudang tujuan <span style="font-weight:500;color:var(--mute)">(bisa lebih dari satu)</span></span>
+  <div class="ib-locs">${(S.whs.length <= 4 ? S.whs : S.whs.filter((w) => locs.includes(Number(w.location_id)))).map((w) => { const on = locs.includes(Number(w.location_id)); return `<button type="button" class="${on ? "on" : ""}" data-ib="loc" data-id="${w.location_id}" aria-pressed="${on}">${on ? "✓ " : ""}${esc(w.name)}</button>`; }).join("")}${S.whs.length > 4 ? `<select id="ib-addloc" class="ac-in" aria-label="Tambah gudang tujuan"><option value="">+ Tambah gudang</option>${S.whs.filter((w) => !locs.includes(Number(w.location_id))).map((w) => `<option value="${w.location_id}">${esc(w.name)}</option>`).join("")}</select>` : ""}</div></div>`;
+function ibLocSet(id) {
+  const l = ibLocs(), on = l.includes(id); if (on && l.length < 2) return ccToast("Pilih minimal satu gudang tujuan.", 1);
+  IB.form.locs = on ? l.filter((x) => x !== id) : [...l, id]; ibMsg(null); return render();
+}
 const ibNextSeq = (id) => (IB.prior[id] || []).reduce((m, r) => Math.max(m, r.seq), 0) + 1;
-const ibPriorHtml = (po) => { const l = IB.prior[po.doc_id] || []; return l.length ? `<div class="pk-msg" style="margin:0 0 10px"><b>${IB.more.length ? esc(po.doc_no) : "PO ini"} sudah ${fmtNum(l.length)} kali check in.</b> Lanjutkan hanya bila barang yang datang berbeda; akan dicatat sebagai kedatangan ke-${ibNextSeq(po.doc_id)}.
-  ${l.slice(-3).map((r) => `<div>ke-${r.seq} · ${[trDt(r.arrived_at), r.koli != null ? fmtNum(r.koli) + " koli" : "", r.qty_sj != null ? fmtNum(r.qty_sj) + " pcs" : "", r.sj_no ? (/^sj/i.test(r.sj_no) ? "" : "SJ ") + esc(r.sj_no) : "", ibWho("oleh", r.created_by)].filter(Boolean).join(" · ")} ${ibBadge(IB_ST, r.status)}</div>`).join("")}</div>` : ""; };// Hapus permanen, oleh pencatatnya atau admin. Aturan lengkapnya ditegakkan database (inb_arr_delete); yang sudah selesai hanya bila BIL-nya sudah dihapus di Jubelio.
+const ibPriorHtml = (po) => { const l = IB.prior[po.doc_id] || []; return l.length ? `<div class="pk-msg" style="margin:0 0 10px"><b>${IB.more.length ? esc(po.doc_no) : "PO ini"} sudah ${fmtNum(new Set(l.map((r) => r.seq)).size)} kali check in.</b> Lanjutkan hanya bila barang yang datang berbeda; akan dicatat sebagai kedatangan ke-${ibNextSeq(po.doc_id)}.
+  ${l.slice(-4).map((r) => `<div>ke-${r.seq} · ${[esc(ibWh(r.location_id)), trDt(r.arrived_at), r.koli != null ? fmtNum(r.koli) + " koli" : "", r.qty_sj != null ? fmtNum(r.qty_sj) + " pcs" : "", r.sj_no ? (/^sj/i.test(r.sj_no) ? "" : "SJ ") + esc(r.sj_no) : "", ibWho("oleh", r.created_by)].filter(Boolean).join(" · ")} ${ibBadge(IB_ST, r.status)}</div>`).join("")}</div>` : ""; };// Hapus permanen, oleh pencatatnya atau admin. Aturan lengkapnya ditegakkan database (inb_arr_delete); yang sudah selesai hanya bila BIL-nya sudah dihapus di Jubelio.
 const ibDelBtn = (r) => (can("inb.checkin") && (r.status !== "done" || (r.bills && !r.bills.length)) && (r.created_by === S.email || can("access.manage")) ? ibBtn("delarr", "Hapus", `data-id="${r.id}" aria-label="Hapus check in ${esc(ibPoTxt(r))}"`) : "");
 async function ibDel(r) {
   const { error } = await sb.rpc("inb_arr_delete", { p_id: r.id }); if (error) throw new Error(error.message);
   ibMsg(`Check in ${ibPoTxt(r)} telah dihapus.`);
 }async function ibCheckin() {
-  const rows = await ibData(whQ(sb.from("inb_arrivals").select("*,bills:inb_bills(bill_id,received_by)")).gte("arrived_at", new Date(Date.now() - 7 * 86400000).toISOString()).order("arrived_at", { ascending: false }).limit(300));
+  const rows = await ibData(ibHere(sb.from("inb_arrivals").select("*,bills:inb_bills(bill_id,received_by)")).gte("arrived_at", new Date(Date.now() - 7 * 86400000).toISOString()).order("arrived_at", { ascending: false }).limit(300));
   IB.arrs = rows;
   const today = rows.filter((r) => r.status !== "cancelled" && WIB_YMD.format(new Date(r.arrived_at)) === wibToday());
-  const f = IB.form, v = (k) => esc(f[k] ?? "");
+  const f = IB.form, v = (k) => esc(f[k] ?? ""), locs = IB.po ? ibLocs() : [], many = locs.length > 1;
   const inp = (k, l, attr = "") => `<label><span class="pk-lbl">${l}</span><input class="ac-in" data-ibf="${k}" value="${v(k)}" ${attr}></label>`;
+  const cnt = (l) => inp(`koli:${l}`, "Koli (surat jalan)", 'type="number" min="0" inputmode="numeric"') + inp(`qty:${l}`, "Total pcs (surat jalan)", 'type="number" min="0" inputmode="numeric"');
   const form = !can("inb.checkin") ? "" : IB.po && !IB.add ? `<section class="panel ib-dl"><h3>Data Kedatangan</h3>
       ${ibPicked().map((po, i) => `<div class="ib-row" style="gap:8px;margin-bottom:8px;flex-wrap:nowrap"><div class="sub" style="flex:1;min-width:0;margin:0"><b>${esc(po.doc_no)}</b> · ${esc(po.supplier || "tanpa nama vendor")} · ${esc(ibWh(po.location_id))}${po.receive_pct > 0 ? ` · sudah diterima ${Math.round(po.receive_pct)}%` : ""}${ibPoNote(po.doc_id)}</div>${i ? ibBtn("delpo", "Hapus", `data-i="${i - 1}" aria-label="Hapus ${esc(po.doc_no)}"`) : ""}</div>${ibPriorHtml(po)}`).join("")}
       ${IB.more.length < 4 ? `<div class="ib-row" style="gap:8px;margin-bottom:10px">${ibBtn("addpo", "+ Tambah PO")}<small style="color:var(--mute)">${IB.more.length ? "Koli, pcs, dan surat jalan di bawah berlaku untuk semua PO." : "Bila satu surat jalan berisi beberapa PO."}</small></div>` : ""}
-      <div class="ib-form"><label class="full"><span class="pk-lbl">Jam datang (WIB)</span><input type="datetime-local" class="ac-in" data-ibf="at" value="${esc(f.at || ibNowWib())}" max="${ibNowWib()}"></label>
-        ${inp("koli", "Koli (surat jalan)", 'type="number" min="0" inputmode="numeric"')}${inp("qty_sj", "Total pcs (surat jalan)", 'type="number" min="0" inputmode="numeric"')}${inp("sj_no", "No. surat jalan", 'maxlength="60"')}</div>
+      ${ibLocHtml(locs)}<div class="ib-form"><label class="full"><span class="pk-lbl">Jam datang (WIB)</span><input type="datetime-local" class="ac-in" data-ibf="at" value="${esc(f.at || ibNowWib())}" max="${ibNowWib()}"></label>
+        ${many ? "" : cnt(locs[0])}${inp("sj_no", "No. surat jalan", 'maxlength="60"')}</div>${many ? locs.map((l) => `<div class="ib-lc"><b>${esc(ibWh(l))}</b><div class="ib-form">${cnt(l)}</div></div>`).join("") + '<small style="display:block;color:var(--mute);margin-top:6px">Isi koli dan pcs untuk masing-masing gudang. Setiap gudang masuk antrean receiving sendiri.</small>' : ""}
       <details class="ib-more"><summary>Informasi tambahan (opsional)</summary><div class="ib-form">${inp("driver", "Nama pengirim", 'maxlength="60"')}${inp("plate", "No. kendaraan", 'maxlength="20"')}${inp("note", "Catatan", 'maxlength="200"')}</div></details>
       <label style="display:flex;gap:8px;align-items:center;margin:6px 0 10px"><input type="checkbox" data-ibf="urgent" ${f.urgent ? "checked" : ""}> Prioritas: dahulukan di antrean receiving</label>
       <div class="ib-act"><button class="pk-btn ok ib-big" data-ib="save">Konfirmasi Kedatangan${IB.more.length ? ` (${IB.more.length + 1} PO)` : ibNextSeq(IB.po.doc_id) > 1 ? " ke-" + ibNextSeq(IB.po.doc_id) : ""}</button><button class="pk-btn ib-big" data-ib="clearpo">Pilih PO Lain</button></div></section>`
     : `<section class="panel ib-dl"><h3>${IB.add ? "Tambah PO ke Surat Jalan Ini" : "Check In Kedatangan PO"}</h3>${IB.add ? `<div class="ib-row" style="gap:8px;margin-bottom:10px"><div class="sub" style="flex:1;min-width:0;margin:0">Bersama <b>${esc(ibPicked().map((x) => x.doc_no).join(", "))}</b></div>${ibBtn("addback", "Kembali")}</div>` : ""}
       <div class="ib-row" style="gap:8px"><input id="ib-q" class="ac-in" style="flex:1 1 130px" value="${esc(IB.q)}" placeholder="Nomor PO atau nama vendor" aria-label="Cari nomor PO atau nama vendor" autocomplete="off"><button class="pk-btn pri ib-big" data-ib="find">Cari</button><button class="pk-btn ib-big" data-ib="pocam">Kamera</button></div>
       ${IB.found ? IB.found.map((r, i) => `<div class="ib-dr"><div class="ib-dm"><b>${esc(r.doc_no)}</b><small>${[esc(r.supplier || "Tanpa nama vendor"), esc(ibWh(r.location_id)), `PO ${trDt(r.ordered_at)}`, r.receive_pct > 0 ? `sudah diterima ${Math.round(r.receive_pct)}%` : ""].filter(Boolean).join(" · ")}</small>${ibPoNote(r.doc_id)}</div>${ibBtn("pick", "Pilih", `data-i="${i}" aria-label="Pilih ${esc(r.doc_no)}"`, "pri")}</div>`).join("") + `<div class="ib-dr"><div class="ib-dm"><small>${IB.found.length ? "PO tidak tercantum?" : "PO tidak ditemukan. PO yang baru terbit dapat dicari langsung ke Jubelio."}</small></div>${ibBtn("findlive", "Cari di Jubelio")}</div>` : ""}</section>`;
-  const body = rows.map((r) => `<div class="ib-dr ${r.urgent && r.status !== "done" && r.status !== "cancelled" ? "hot" : ""}"><div class="ib-dm"><div><b>${esc(ibPoTxt(r))}</b> ${ibBadge(IB_ST, r.status)}${ibSeq(r)}${r.urgent ? ' <span class="badge b-bad">Prioritas</span>' : ""}</div><small>${[esc(r.supplier || "Tanpa nama vendor"), S.wh ? "" : esc(ibWh(r.location_id)), trDt(r.arrived_at), r.sj_no ? (/^sj/i.test(r.sj_no) ? "" : "SJ ") + esc(r.sj_no) : ""].filter(Boolean).join(" · ")}</small>${ibWhoLine([ibWho("Check in", r.created_by), ibWho("Receiving", r.started_by, ...(r.bills || []).map((b) => b.received_by))])}${ibNotes(r)}</div><div class="ib-dq">${r.koli != null ? `<div><b>${fmtNum(r.koli)}</b> koli</div>` : ""}${r.qty_sj != null ? `<div><b>${fmtNum(r.qty_sj)}</b> pcs</div>` : ""}</div>${ibDelBtn(r)}</div>`).join("");
-  return `<div class="pagehead"><p class="lede">Waktu check in menjadi dasar prioritas receiving.</p>${ibWhSel()}</div>
+  const body = rows.map((r) => `<div class="ib-dr ${r.urgent && r.status !== "done" && r.status !== "cancelled" ? "hot" : ""}"><div class="ib-dm"><div><b>${esc(ibPoTxt(r))}</b> ${ibBadge(IB_ST, r.status)}${ibSeq(r)}${r.urgent ? ' <span class="badge b-bad">Prioritas</span>' : ""}</div><small>${[esc(r.supplier || "Tanpa nama vendor"), `<span class="ib-ci">${esc(ibWh(r.location_id))}</span>`, trDt(r.arrived_at), r.sj_no ? (/^sj/i.test(r.sj_no) ? "" : "SJ ") + esc(r.sj_no) : ""].filter(Boolean).join(" · ")}</small>${ibWhoLine([ibWho("Check in", r.created_by), ibWho("Receiving", r.started_by, ...(r.bills || []).map((b) => b.received_by))])}${ibNotes(r)}</div><div class="ib-dq">${r.koli != null ? `<div><b>${fmtNum(r.koli)}</b> koli</div>` : ""}${r.qty_sj != null ? `<div><b>${fmtNum(r.qty_sj)}</b> pcs</div>` : ""}</div>${ibDelBtn(r)}</div>`).join("");
+  return `<div class="pagehead"><p class="lede">Semua PO dari semua gudang dapat check in di sini. Waktu check in menjadi dasar prioritas receiving.</p></div>
     ${form}<section class="panel ib-dl"><h3>Kedatangan 7 Hari Terakhir</h3><div class="ib-stats"><span>Hari ini: <b>${fmtNum(today.reduce((k, r) => k + ibPoList(r).length, 0))}</b> PO</span><span><b>${fmtNum(sum(today, "koli"))}</b> koli</span><span><b>${fmtNum(sum(today, "qty_sj"))}</b> pcs menurut surat jalan</span></div><div class="ib-list scroll">${body || '<div class="empty">Belum ada kedatangan tercatat.</div>'}</div></section>`;
 }
 async function ibSave() {
   const f = IB.form, n = (k) => (String(f[k] ?? "").trim() === "" ? null : Math.max(0, Math.round(Number(f[k])))), s = (k) => String(f[k] ?? "").trim() || null;
-  const row = { po_id: IB.po.doc_id, po_no: IB.po.doc_no, supplier: IB.po.supplier || null, location_id: IB.po.location_id, koli: n("koli"), qty_sj: n("qty_sj"), sj_no: s("sj_no"), driver: s("driver"), plate: s("plate"), note: s("note"), urgent: !!f.urgent, seq: ibNextSeq(IB.po.doc_id) };
+  const row = { po_id: IB.po.doc_id, po_no: IB.po.doc_no, supplier: IB.po.supplier || null, sj_no: s("sj_no"), driver: s("driver"), plate: s("plate"), note: s("note"), urgent: !!f.urgent, seq: ibNextSeq(IB.po.doc_id) };
   if (IB.more.length) row.more_po = IB.more.map((x) => ({ po_id: x.doc_id, po_no: x.doc_no, note: IB.notes[x.doc_id] ?? null, seq: ibNextSeq(x.doc_id) }));
   if (IB.po.doc_id in IB.notes) row.po_note = IB.notes[IB.po.doc_id];   // belum termuat = dilengkapi server
   if (f.at) row.arrived_at = f.at + ":00+07:00";   // tidak diubah = jam server saat disimpan
-  const { error } = await sb.from("inb_arrivals").insert(row);
+  const locs = ibLocs();   // satu permintaan: semua gudang tersimpan, atau tidak sama sekali
+  const { error } = await sb.from("inb_arrivals").insert(locs.map((l) => ({ ...row, location_id: l, koli: n(`koli:${l}`), qty_sj: n(`qty:${l}`) })));
   if (error && error.code === "23505") { await Promise.all(ibPicked().map((x) => ibPrior(x.doc_id))); throw new Error(`${ibPicked().map((x) => x.doc_no).join(" atau ")} baru saja di-check in dari perangkat lain. Periksa daftarnya di bawah; bila barangnya berbeda, konfirmasi lagi.`); }
   if (error) throw new Error( /inb_arrivals_time/.test(error.message) ? "Jam datang tidak boleh melewati waktu sekarang." : error.message);
-  ibMsg(`${ibPoTxt(row)}${!row.more_po && row.seq > 1 ? ` (kedatangan ke-${row.seq})` : ""} berhasil check in dan masuk antrean Receiving.`);
+  ibMsg(`${ibPoTxt(row)}${!row.more_po && row.seq > 1 ? ` (kedatangan ke-${row.seq})` : ""} berhasil check in dan masuk antrean Receiving ${locs.map(ibWh).join(" dan ")}.`);
   IB.po = null; IB.more = []; IB.form = {}; IB.found = null; IB.q = "";
 }
 
@@ -3147,14 +3164,15 @@ function ibDiff(a, pcs) {
 }
 const ibDiffText = (x) => `${fmtNum(x.act)} ${x.k} diterima, surat jalan ${fmtNum(x.sj)} (${x.d > 0 ? "lebih" : "kurang"} ${fmtNum(Math.abs(x.d))})`;
 const ibDiffBadge = (x) => (x.d ? `<span class="badge b-bad">${x.d > 0 ? "+" : ""}${fmtNum(x.d)} ${x.k}</span>` : `<span class="badge b-ok">${x.k} sesuai</span>`);
-const ibQueue = () => ibData(whQ(sb.from("inb_arrivals").select("*")).in("status", ["waiting", "receiving"]).order("urgent", { ascending: false }).order("arrived_at").limit(500));
+const ibQueue = () => ibData(ibHere(sb.from("inb_arrivals").select("*")).in("status", ["waiting", "receiving"]).order("urgent", { ascending: false }).order("arrived_at").limit(500));
 const IB_WA = { off: ["Tidak dikirim", "b-gray"], pending: ["Menunggu kirim", "b-low"], sending: ["Mengirim", "b-low"], sent: ["Terkirim", "b-ok"], failed: ["Gagal", "b-bad"] };
 async function ibReceiving() {
   if (IB.rv) { IB.rv.scans = await ibScans("recv", "arrival_id", IB.rv.a.id); return ibRvHtml(); }
   const since = new Date(trDay0(addDays(wibToday(), 1 - Number(IB.days)))).toISOString();
-  const [que, bills, groups] = await Promise.all([ibQueue(),
+  const [queAll, bills, groups] = await Promise.all([ibQueue(),
     ibData(whQ(sb.from("inb_bills").select("bill_id,bill_no,po_no,supplier,location_id,bill_at,received_by,qty,po_qty,po_added,arrival_id,putaway_no,wa_status,wa_error,arrival:inb_arrivals(created_by,started_by,arrived_at,koli,koli_act,qty_sj,status,seq,po_id,po_no,more_po)")).gte("bill_at", since).order("bill_at", { ascending: false }).limit(500)),
     ibData(sb.from("inb_wa_groups").select("*"))]);
+  const que = queAll.filter((r) => !S.wh || String(r.location_id) === S.wh), rest = new Map(); for (const r of queAll) if (!que.includes(r)) rest.set(r.location_id, (rest.get(r.location_id) || 0) + ibPoList(r).length);
   IB.que = que; IB.groups = groups;
   // total per kedatangan dihitung dari semua gudang, bukan hanya gudang yang sedang dipilih
   const arrIds = [...new Set(bills.map((b) => b.arrival_id).filter(Boolean))], sib = arrIds.length ? await ibData(sb.from("inb_bills").select("arrival_id,qty").in("arrival_id", arrIds)) : [];
@@ -3184,7 +3202,7 @@ async function ibReceiving() {
       <div class="ib-da">${ibBtn("pdf", "<span>Bukti </span>PDF", `data-id="${b.bill_id}" aria-label="Bukti PDF ${esc(b.bill_no)}"`)}${ibBtn("xlsx", "<span>Unduh </span>Excel", `data-id="${b.bill_id}" aria-label="Unduh Excel ${esc(b.bill_no)}"`)}${can("inb.wa") ? ibBtn("send", b.wa_status === "sent" ? "<span>Kirim ulang </span>WA" : "<span>Kirim </span>WA", `data-id="${b.bill_id}" data-no="${esc(b.bill_no)}" data-loc="${b.location_id}" aria-label="${b.wa_status === "sent" ? "Kirim ulang" : "Kirim"} WA ${esc(b.bill_no)}"`) : ""}</div></div>`;
   }).join("");
   return `<div class="pagehead"><p class="lede">Dari scan barang hingga penerbitan BIL di Jubelio.</p>${ibWhSel()}</div>
-    <section class="panel ib-dl" style="position:relative;z-index:2"><h3>Antrean Receiving</h3><div class="ib-stats"><span><b>${fmtNum(que.reduce((k, r) => k + ibPoList(r).length, 0))}</b> PO</span><span><b>${fmtNum(que.filter((r) => r.status === "receiving").length)}</b> dalam proses</span>${old ? `<span class="ib-bad"><b class="ib-bad">${fmtNum(old)}</b> menunggu lebih dari 24 jam</span>` : ""}<span>Urut: prioritas, lalu waktu datang</span></div>${qBody || `<div class="empty">Tidak ada PO dalam antrean.</div>`}</section>
+    <section class="panel ib-dl" style="position:relative;z-index:2"><h3>Antrean Receiving</h3><div class="ib-stats"><span><b>${fmtNum(que.reduce((k, r) => k + ibPoList(r).length, 0))}</b> PO</span><span><b>${fmtNum(que.filter((r) => r.status === "receiving").length)}</b> dalam proses</span>${old ? `<span class="ib-bad"><b class="ib-bad">${fmtNum(old)}</b> menunggu lebih dari 24 jam</span>` : ""}<span>Urut: prioritas, lalu waktu datang</span>${rest.size ? `<span>Di gudang lain: ${[...rest].map(([l, k]) => `<b>${fmtNum(k)}</b> PO ${esc(ibWh(l))}`).join(", ")}</span>` : ""}</div>${qBody || `<div class="empty">Tidak ada PO dalam antrean.</div>`}</section>
     <section class="panel ib-dl"><h3>Riwayat Penerimaan (BIL)</h3><div class="ib-stats"><span title="Selisih dihitung dari seluruh BIL dalam satu kedatangan terhadap surat jalan"><b>${fmtNum(sum(bills, "qty"))}</b> pcs diterima</span><span><b>${fmtNum(bills.length)}</b> BIL</span><span><b>${fmtNum(noArr)}</b> tanpa check in</span>${lead.length ? `<span>Rata-rata proses <b>${fmtDur(mean(lead))}</b></span>` : ""}</div>
       <div class="ib-row" style="gap:8px"><input id="ib-bq" class="ac-in" style="flex:1 1 160px" value="${esc(IB.bq)}" placeholder="Cari BIL, PO, vendor, atau petugas" aria-label="Cari BIL, PO, vendor, atau petugas"><select id="ib-days" class="ac-role" style="height:36px" aria-label="Rentang waktu">${[["1", "Hari ini"], ["7", "7 hari"], ["30", "30 hari"], ["90", "90 hari"]].map(([k, l]) => `<option value="${k}" ${IB.days === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div class="ib-list scroll">${bBody || '<div class="empty">Belum ada BIL pada rentang ini.</div>'}</div></section>${can("inb.wa") ? ibWaHtml() : ""}`;
@@ -3537,7 +3555,7 @@ function ibRvHtml() {
   return `<div class="ib-scan"><div class="pagehead"><button class="pk-btn" data-ib="rvback">‹ Antrean</button><p class="lede"><b>${esc(ibPoTxt(v.a))}</b>${ibSeq(v.a)} · ${esc(v.a.supplier || "Tanpa nama vendor")}</p></div>
     <div class="pk-card"><div class="ib-prog" style="margin-bottom:12px">${fmtNum(n)} <small>pcs telah discan${cnt ? ` · ${fmtNum(cnt)} SKU` : ""}</small></div>
       ${v.a.bill_error ? `<div class="pk-msg err" style="margin:0 0 12px">${esc(v.a.bill_error)}</div>` : ""}
-      ${locked ? `<div class="ib-fb">Pengiriman ke Jubelio perlu diverifikasi<small>Sistem akan memeriksa Jubelio terlebih dahulu untuk mencegah BIL ganda.</small></div>` : `<b>Gudang tujuan</b>${dest}${ibScanBox("Scan atau ketik SKU")}<label class="ib-row"><b style="flex:1 1 180px">Koli aktual${v.a.koli != null ? ` <small style="font-weight:600;opacity:.75">(surat jalan ${fmtNum(v.a.koli)} koli)</small>` : ""}</b><input id="ib-koli" class="ac-in q" type="number" min="0" inputmode="numeric" value="${esc(v.a.koli_act ?? "")}"></label>`}
+      ${locked ? `<div class="ib-fb">Pengiriman ke Jubelio perlu diverifikasi<small>Sistem akan memeriksa Jubelio terlebih dahulu untuk mencegah BIL ganda.</small></div>` : `<div class="ib-dst">Gudang tujuan: <b>${esc(ibWh(v.loc))}</b></div><details class="ib-more" ${v.loc !== Number(v.a.location_id) || locs.some((l) => Number(l) !== Number(v.a.location_id)) ? "open" : ""}><summary>Ada barang untuk gudang lain?</summary>${dest}</details>${ibScanBox("Scan atau ketik SKU")}<label class="ib-row"><b style="flex:1 1 180px">Koli aktual${v.a.koli != null ? ` <small style="font-weight:600;opacity:.75">(surat jalan ${fmtNum(v.a.koli)} koli)</small>` : ""}</b><input id="ib-koli" class="ac-in q" type="number" min="0" inputmode="numeric" value="${esc(v.a.koli_act ?? "")}"></label>`}
       ${ov.length ? `<div class="ib-fb over">Lebih dari PO: ${ibOverText(ov)}<small>Qty PO di Jubelio akan diubah sesuai hasil scan saat BIL diterbitkan.</small></div>` : ""}${v.pos.length > 1 && n && !locked ? ibPartHtml() : ""}<div class="ib-act"><button class="pk-btn ok ib-big" data-ib="bill" ${n ? "" : "disabled"}>${locked ? "Verifikasi & Kirim Ulang" : `Terbitkan BIL (${fmtNum(n)} pcs)`}</button>${n && !locked ? '<button class="pk-btn ib-big" data-ib="undo">Batalkan Scan Terakhir</button>' : ""}</div></div>
     ${locked ? "" : `<details class="pk-card ib-more" id="ib-det" ${IB.det ? "open" : ""}><summary>Rincian per SKU</summary><div class="ib-list scroll">${rows.map((i) => `<div class="ib-dr"><div class="ib-dm"><b>${esc(i.sku)}</b>${ibOver(i) ? ` <span class="badge b-low">+${fmtNum(ibOver(i))} dari PO</span>` : ""}<small>${esc(i.name)}</small>${locs.length > 1 ? `<small>${locs.map((l) => `${esc(ibWh(l))}: ${fmtNum(ibSum(open, (s) => s.sku === i.sku && s.location_id === l))}`).join(" · ")}</small>` : ""}</div><div class="ib-dq"><b>${fmtNum(ibSum(open, (s) => s.sku === i.sku))}</b> pcs</div></div>`).join("") || `<div class="empty">Belum ada barang yang discan.</div>`}</div></details>`}</div>`;
 }
@@ -3705,6 +3723,7 @@ document.addEventListener("click", (e) => {
   if (a === "cam") return ibCam();
   if (a === "typed") { const i = $("ib-scan"), v = i.value; clearTimeout(ibSugT); ibTyped = true; if (!v.trim()) return i.focus(); i.value = ""; return ibScan(v); }
   if (a === "pickbin") { clearTimeout(ibSugT); ibTyped = true; return ibScan(b.dataset.bin); }
+  if (a === "loc") return ibLocSet(id);
   if (a === "dest") { IB.rv.loc = id; IB.sc = null; return ibPaint(); }
   if (a === "rvback") { IB.rv = IB.ask = null; ibMsg(null); return render(); }
   if (a === "scan") return ibRun("Mengambil isi PO dari Jubelio…", () => ibRvOpen(id));
@@ -3742,6 +3761,7 @@ document.addEventListener("change", (e) => {
   if (S.page !== "inbproc") return; const t = e.target;
   if (t.id === "ib-koli") { const id = IB.rv.a.id; return ibKoli().catch((x) => { if (IB.rv && IB.rv.a.id === id) { IB.sc = ["err", x.message, ""]; ibPaint(); } }); }
   if (t.dataset.ibsplit) { const v = IB.rv, k = t.dataset.ibsplit, x = ibParts().share.find((y) => String(y.it.item_id) === k), po = Number(t.dataset.po), n = Math.max(0, Math.round(Number(t.value)) || 0); if (!x) return; const l = v.pos.filter((p) => x.it.by[p.id] > 0).pop().id; v.split[k] = { ...x.c, ...v.split[k], [po]: n }; delete v.split[k][l]; const got = ibParts().share.find((y) => String(y.it.item_id) === k).c[po]; IB.sc = got === n ? null : ["err", `${x.it.sku}: disesuaikan menjadi ${fmtNum(got)} pcs`, "Angka yang diisi tidak sesuai dengan hasil scan atau sisa PO."]; return ibPaint(); }
+  if (t.id === "ib-addloc") { if (t.value) ibLocSet(Number(t.value)); return; }
   if (t.id === "ib-dest") { IB.rv.loc = Number(t.value); IB.sc = null; return ibPaint(); }
   if (t.id === "ib-days") { IB.days = t.value; return render(); }
   if (t.id === "ib-pallet") { IB.pallet = t.checked; return ibRun("Menghitung ulang…", () => ibCalc(IB.doc)); }
