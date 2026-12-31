@@ -3026,6 +3026,27 @@ const ibData = async (qy) => { const { data, error } = await qy; if (error) thro
 const ibNowWib = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 16);
 const ibMin = (a, b) => (Date.parse(b) - Date.parse(a)) / 60000;
 const ibWh = (id) => (S.whs.find((w) => Number(w.location_id) === Number(id)) || (IB.whAll || []).find((w) => Number(w.location_id) === Number(id)) || {}).name || "Gudang " + id;
+// ---- SLA inbound: datang s.d. 12.00 WIB = selesai sampai putaway hari itu; lewat 12.00 = hari kerja berikutnya ----
+// Hari Minggu dan tanggal merah (tabel sla_holidays, sama dengan SLA Store Transfer) tidak dihitung; barang yang datang di hari libur jatuh ke hari kerja berikutnya.
+const IB_SLA = "SLA: datang s.d. 12.00 selesai sampai putaway di hari yang sama, lewat 12.00 di hari kerja berikutnya. Minggu dan tanggal merah tidak dihitung.";
+function ibSlaDay(at) {
+  const ms = Date.parse(at), ymd = trYmd(ms), w = new Date(ms + 7 * 3600000);
+  return trWork(ymd) && w.getUTCHours() * 60 + w.getUTCMinutes() <= 720 ? ymd : trNextWork(ymd);
+}
+// k: 0 = didahulukan manual, 1 = lewat SLA, 2 = batas hari ini, 3 = batas berikutnya, 4 = waktu datang tidak diketahui
+function ibSla(at, urgent) {
+  if (!at) return { k: urgent ? 0 : 4, due: "9999", tag: "" };
+  const due = ibSlaDay(at), now = wibToday(); let n = 0;
+  for (let d = addDays(due, 1); d <= now; d = addDays(d, 1)) if (trWork(d)) n++;
+  const day = TR_FDAY.format(new Date(trDay0(due)));
+  const [c, s] = due < now ? ["b-bad", n ? `Lewat SLA ${n} hari` : "Lewat SLA"] : due === now ? ["b-low", "Batas hari ini"] : ["b-gray", "Batas " + day];
+  return { k: urgent ? 0 : due < now ? 1 : due === now ? 2 : 3, due, late: due < now, tag: `<span class="badge ${c}" title="Batas selesai putaway: ${esc(day)}">${esc(s)}</span>` };
+}
+const ibSlaSort = (l) => l.sort((a, b) => a.sla.k - b.sla.k || (a.sla.due < b.sla.due ? -1 : a.sla.due > b.sla.due ? 1 : 0) || Date.parse(a.arrived_at || a.at || 0) - Date.parse(b.arrived_at || b.at || 0));
+const IB_SLAG = [["Didahulukan", "hot"], ["Lewat SLA", "hot"], ["Selesaikan hari ini", "now"], ["Hari kerja berikutnya", ""], ["Waktu datang tidak diketahui", ""]];
+// judul kelompok disisipkan sebelum baris pertama tiap kelompok; daftar harus sudah diurutkan
+const ibSlaHead = (l, i) => { const k = l[i].sla.k; return i && l[i - 1].sla.k === k ? "" : `<div class="ib-g ${IB_SLAG[k][1]}" data-ibg="${k}">${IB_SLAG[k][0]}<b>${fmtNum(l.filter((x) => x.sla.k === k).length)}</b></div>`; };
+const ibSlaWarn = () => (TR.holRows ? "" : '<span class="ib-bad">Daftar tanggal merah belum termuat; batas SLA sementara hanya melewati hari Minggu</span>');
 // Label gudang: warnanya tetap per gudang supaya mudah dibedakan di daftar
 const IB_WHC = ["#0d9488", "#7c3aed", "#db2777", "#4d7c0f", "#0891b2", "#a16207", "#64748b"];
 const ibWhTag = (id) => `<div class="ib-w"><span style="--c:${Number(id) === -1 ? "#2563eb" : Number(id) === 21 ? "#ea580c" : IB_WHC[Math.abs(Number(id) || 0) % IB_WHC.length]}">${esc(ibWh(id))}</span></div>`;
@@ -3068,6 +3089,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .ib-lc { border:1px solid var(--line); border-radius:10px; padding:8px 12px 10px; margin-top:8px; font-size:13px; } .ib-lc .ib-form { margin-top:4px; } .ib-dst { font-size:14px; }
   .ib-cols { display:flex; flex-wrap:wrap; gap:3px 14px; align-items:center; } .ib-m1 { flex:1 1 220px; min-width:0; } .ib-dt { flex:0 0 210px; min-width:0; } .ib-w { flex:0 0 158px; } .ib-cols .ib-dq { flex:0 0 78px; } .ib-cols .ib-dq > span { display:block; }
   #ib-root .pagehead .field { min-width:0; max-width:100%; } #ib-root .pagehead .field select { min-width:0; max-width:100%; width:100%; text-overflow:ellipsis; }
+  .ib-g { display:flex; align-items:center; gap:7px; margin:10px 0 2px; font-size:11.5px; font-weight:700; color:var(--mute); } .ib-g b { min-width:20px; padding:0 6px; border-radius:9px; text-align:center; font-size:11px; line-height:18px; background:var(--surface2); } .ib-g.hot { color:var(--t-bad,#b91c1c); } .ib-g.hot b { background:var(--bad-soft); } .ib-g.now { color:var(--t-warn,#b45309); } .ib-g.now b { background:var(--low-soft); } .ib-g[hidden] { display:none; } .ib-g + .ib-dr { border-top:0; }
   .ib-w span { display:inline-block; font-size:10.5px; font-weight:700; line-height:1.3; padding:3px 9px; border-radius:7px; color:var(--ink); background:color-mix(in srgb, var(--c) 16%, transparent); box-shadow:inset 3px 0 0 var(--c); overflow-wrap:anywhere; }
   #ib-root .ib-cols .ib-note { -webkit-line-clamp:1; font-size:11.5px; color:var(--mute); cursor:pointer; } #ib-root .ib-cols .ib-note.all { -webkit-line-clamp:unset; } .ib-dl .ib-dr { padding-top:6px; padding-bottom:6px; line-height:1.35; }
   @media (min-width:701px) { .ib-da.del { min-width:62px; justify-content:flex-end; } }
@@ -3188,8 +3210,8 @@ async function ibReceiving() {
   const since = new Date(trDay0(addDays(wibToday(), 1 - Number(IB.days)))).toISOString();
   const [queAll, bills, groups] = await Promise.all([ibQueue(),
     ibData(whQ(sb.from("inb_bills").select("bill_id,bill_no,po_no,supplier,location_id,bill_at,received_by,qty,po_qty,po_added,arrival_id,putaway_no,wa_status,wa_error,arrival:inb_arrivals(created_by,started_by,arrived_at,koli,koli_act,qty_sj,status,seq,po_id,po_no,more_po)")).gte("bill_at", since).order("bill_at", { ascending: false }).limit(500)),
-    ibData(sb.from("inb_wa_groups").select("*"))]);
-  const que = queAll.filter((r) => !S.wh || String(r.location_id) === S.wh), rest = new Map(); for (const r of queAll) if (!que.includes(r)) rest.set(r.location_id, (rest.get(r.location_id) || 0) + ibPoList(r).length);
+    ibData(sb.from("inb_wa_groups").select("*")), trHolidays()]);
+  const que = ibSlaSort(queAll.filter((r) => !S.wh || String(r.location_id) === S.wh).map((r) => ({ ...r, sla: ibSla(r.arrived_at, r.urgent) }))), rest = new Map(); for (const r of queAll) if (S.wh && String(r.location_id) !== S.wh) rest.set(r.location_id, (rest.get(r.location_id) || 0) + ibPoList(r).length);
   IB.que = que; IB.groups = groups;
   // total per kedatangan dihitung dari semua gudang, bukan hanya gudang yang sedang dipilih
   const arrIds = [...new Set(bills.map((b) => b.arrival_id).filter(Boolean))], sib = arrIds.length ? await ibData(sb.from("inb_bills").select("arrival_id,qty").in("arrival_id", arrIds)) : [];
@@ -3203,11 +3225,11 @@ async function ibReceiving() {
   const staff = (b) => [b.arrival && b.arrival.created_by, b.arrival && b.arrival.started_by, b.received_by, pw.get(b.putaway_no)];
   const tot = new Map(); for (const b of sib) tot.set(b.arrival_id, (tot.get(b.arrival_id) || 0) + Number(b.qty));
   const lead = bills.filter((b) => b.arrival).map((b) => ibMin(b.arrival.arrived_at, b.bill_at)), noArr = bills.filter((b) => !b.arrival_id).length;
-  const old = que.filter((r) => ibMin(r.arrived_at, Date.now()) > 1440).length, act = can("inb.checkin");
+  const act = can("inb.checkin");
   // kolom tetap: PO dan vendor, jam check in dan petugas, gudang (bila Semua gudang), jumlah, tombol
-  const qBody = que.map((r, i) => `<div class="ib-dr ib-q ${r.urgent ? "hot" : ""}"><div class="ib-n">${i + 1}</div><div class="ib-dm ib-cols">
-      <div class="ib-m1"><div class="ib-qt"><b>${esc(ibPoTxt(r))}</b>${ibSeq(r)}${r.urgent ? '<span class="badge b-bad">Prioritas</span>' : ""}${r.status === "receiving" ? '<span class="badge b-low">Dalam proses</span>' : ""}</div><small>${esc(r.supplier || "Tanpa nama vendor")}</small>${ibNotes(r)}${r.bill_error ? `<small class="ib-bad">Belum terkirim ke Jubelio: ${esc(r.bill_error)}</small>` : ""}</div>
-      <div class="ib-dt"><small><span class="ib-ci">Check in ${trDt(r.arrived_at)}</span></small><small><span class="${ibMin(r.arrived_at, Date.now()) > 1440 ? "ib-bad" : ""}">menunggu ${trAge(r.arrived_at)}</span></small>${r.created_by ? `<small>${ibWho("oleh", r.created_by)}</small>` : ""}${r.started_by ? `<small>${ibWho("receiving", r.started_by)}</small>` : ""}</div>
+  const qBody = que.map((r, i) => ibSlaHead(que, i) + `<div class="ib-dr ib-q ${r.urgent ? "hot" : ""}"><div class="ib-n">${i + 1}</div><div class="ib-dm ib-cols">
+      <div class="ib-m1"><div class="ib-qt"><b>${esc(ibPoTxt(r))}</b>${r.sla.tag}${ibSeq(r)}${r.urgent ? '<span class="badge b-bad">Prioritas</span>' : ""}${r.status === "receiving" ? '<span class="badge b-low">Dalam proses</span>' : ""}</div><small>${esc(r.supplier || "Tanpa nama vendor")}</small>${ibNotes(r)}${r.bill_error ? `<small class="ib-bad">Belum terkirim ke Jubelio: ${esc(r.bill_error)}</small>` : ""}</div>
+      <div class="ib-dt"><small><span class="ib-ci">Check in ${trDt(r.arrived_at)}</span></small><small><span>menunggu ${trAge(r.arrived_at)}</span></small>${r.created_by ? `<small>${ibWho("oleh", r.created_by)}</small>` : ""}${r.started_by ? `<small>${ibWho("receiving", r.started_by)}</small>` : ""}</div>
       ${S.wh ? "" : ibWhTag(r.location_id)}${ibQty(r.koli, r.qty_sj)}</div>
     <div class="ib-da">${can("inb.receive") ? ibBtn("scan", r.status === "receiving" ? "Lanjutkan" : "Mulai", `data-id="${r.id}" aria-label="${r.status === "receiving" ? "Lanjutkan scan" : "Mulai receiving"} ${esc(r.po_no)}"`, "pri") : ""}
       <details class="ib-menu"><summary aria-label="Pilihan lain untuk ${esc(r.po_no)}" title="Pilihan lain"><span style="font-size:9px;letter-spacing:1px">•••</span></summary><div>${ibBtn("sheet", "Cetak lembar cek", `data-id="${r.id}"`)}${act && r.status === "waiting" ? ibBtn("start", "Mulai tanpa scan", `data-id="${r.id}"`) : ""}${act ? ibBtn("urgent", r.urgent ? "Hapus prioritas" : "Jadikan prioritas", `data-id="${r.id}"`) + ibBtn("cancel", "Batalkan check in", `data-id="${r.id}"`) : ""}${ibDelBtn(r).replace(">Hapus<", ">Hapus check in<")}</div></details></div></div>`).join("");
@@ -3220,8 +3242,8 @@ async function ibReceiving() {
       <div class="ib-dq"><span><b>${fmtNum(b.qty)}</b> pcs</span>${a && a.qty_sj != null ? `<span style="color:var(--mute);font-size:11.5px">SJ ${fmtNum(a.qty_sj)}</span>` : ""}</div></div>
       <div class="ib-da">${ibBtn("pdf", "PDF", `data-id="${b.bill_id}" title="Bukti PDF" aria-label="Bukti PDF ${esc(b.bill_no)}"`)}${ibBtn("xlsx", "Excel", `data-id="${b.bill_id}" title="Unduh Excel" aria-label="Unduh Excel ${esc(b.bill_no)}"`)}${can("inb.wa") ? ibBtn("send", "WA", `data-id="${b.bill_id}" title="${b.wa_status === "sent" ? "Kirim ulang ke WhatsApp" : "Kirim ke WhatsApp"}" data-no="${esc(b.bill_no)}" data-loc="${b.location_id}" aria-label="${b.wa_status === "sent" ? "Kirim ulang" : "Kirim"} WA ${esc(b.bill_no)}"`) : ""}</div></div>`;
   }).join("");
-  return `<div class="pagehead"><p class="lede">Dari scan barang hingga penerbitan BIL di Jubelio.</p>${ibWhSel()}</div>
-    <section class="panel ib-dl" style="position:relative;z-index:2"><h3>Antrean Receiving</h3><div class="ib-stats"><span><b>${fmtNum(que.reduce((k, r) => k + ibPoList(r).length, 0))}</b> PO</span><span><b>${fmtNum(que.filter((r) => r.status === "receiving").length)}</b> dalam proses</span>${old ? `<span class="ib-bad"><b class="ib-bad">${fmtNum(old)}</b> menunggu lebih dari 24 jam</span>` : ""}<span>Urut: prioritas, lalu waktu datang</span>${rest.size ? `<span>Di gudang lain: ${[...rest].map(([l, k]) => `<b>${fmtNum(k)}</b> PO ${esc(ibWh(l))}`).join(", ")}</span>` : ""}</div>${qBody || `<div class="empty">Tidak ada PO dalam antrean.</div>`}</section>
+  return `<div class="pagehead"><p class="lede">${IB_SLA}</p>${ibWhSel()}</div>
+    <section class="panel ib-dl" style="position:relative;z-index:2"><h3>Antrean Receiving</h3><div class="ib-stats"><span><b>${fmtNum(que.reduce((k, r) => k + ibPoList(r).length, 0))}</b> PO</span><span><b>${fmtNum(que.filter((r) => r.status === "receiving").length)}</b> dalam proses</span><span>Urut: prioritas, batas SLA, lalu waktu datang</span>${ibSlaWarn()}${rest.size ? `<span>Di gudang lain: ${[...rest].map(([l, k]) => `<b>${fmtNum(k)}</b> PO ${esc(ibWh(l))}`).join(", ")}</span>` : ""}</div>${qBody || `<div class="empty">Tidak ada PO dalam antrean.</div>`}</section>
     <section class="panel ib-dl"><h3>Riwayat Penerimaan (BIL)</h3><div class="ib-stats"><span title="Selisih dihitung dari seluruh BIL dalam satu kedatangan terhadap surat jalan"><b>${fmtNum(sum(bills, "qty"))}</b> pcs diterima</span><span><b>${fmtNum(bills.length)}</b> BIL</span><span><b>${fmtNum(noArr)}</b> tanpa check in</span>${lead.length ? `<span>Rata-rata proses <b>${fmtDur(mean(lead))}</b></span>` : ""}</div>
       <div class="ib-row" style="gap:8px"><input id="ib-bq" class="ac-in" style="flex:1 1 160px" value="${esc(IB.bq)}" placeholder="Cari BIL, PO, vendor, atau petugas" aria-label="Cari BIL, PO, vendor, atau petugas"><select id="ib-days" class="ac-role" style="height:36px" aria-label="Rentang waktu">${[["1", "Hari ini"], ["7", "7 hari"], ["30", "30 hari"], ["90", "90 hari"]].map(([k, l]) => `<option value="${k}" ${IB.days === k ? "selected" : ""}>${l}</option>`).join("")}</select></div>
       <div class="ib-list scroll">${bBody || '<div class="empty">Belum ada BIL pada rentang ini.</div>'}</div></section>${can("inb.wa") ? ibWaHtml() : ""}`;
@@ -3350,24 +3372,29 @@ async function ibDocs() {
   const docs = q.bills.map((b) => ({ no: b.bill_no, bill: b.bill_id, loc: b.location_id, info: [...info(b).slice(1), b.back && `${b.back} dibatalkan`].filter(Boolean).join(" · "), at: b.bill_at, total: Number(b.qty), done: 0, who: "" }))
     .concat(q.puts.map((p) => ({ no: p.no, billNo: p.bill && p.bill.bill_no, put: p.id, loc: p.loc, info: (p.bill ? info(p.bill) : [p.src]).filter(Boolean).join(" · "), at: p.bill ? p.bill.bill_at : p.start, total: Number(p.total), done: Number(p.done), who: p.who })))
     .filter((d) => here(d.loc));
+  // batas SLA mengikuti jam check in; BIL tanpa check in memakai jam BIL
+  const nos = [...new Set(docs.map((d) => (d.bill ? d.no : d.billNo)).filter(Boolean))], arr = new Map();
+  await Promise.all([trHolidays(), ...Array.from({ length: Math.ceil(nos.length / 100) }, async (_, i) => { for (const b of await ibData(sb.from("inb_bills").select("bill_no,arrival:inb_arrivals(arrived_at,urgent)").in("bill_no", nos.slice(i * 100, i * 100 + 100)))) if (b.arrival) arr.set(b.bill_no, b.arrival); })]);
+  for (const d of docs) { d.arr = arr.get(d.bill ? d.no : d.billNo) || null; d.sla = ibSla(d.arr ? d.arr.arrived_at : d.at, d.arr && d.arr.urgent); }
   const now = docs.filter((d) => !d.at || Date.parse(d.at) >= Date.parse(from)); IB.dold = docs.length - now.length;
-  return now;
+  return ibSlaSort(now);
 }
 // pencarian antrean putaway: semua kata harus cocok dengan nomor BIL, PUT, PO, atau vendor
 const ibDocHit = (d) => { const s = `${d.no} ${d.info}`.toLowerCase(); return IB.dq.toLowerCase().split(/\s+/).every((k) => s.includes(k)); };
 function ibDocFilter() {
   const hit = IB.docs.map(ibDocHit), n = hit.filter(Boolean).length;
   document.querySelectorAll("[data-ibdoc]").forEach((el) => { el.hidden = !hit[+el.dataset.ibdoc]; });
+  document.querySelectorAll("[data-ibg]").forEach((el) => { const k = IB.docs.filter((d, i) => hit[i] && d.sla.k === +el.dataset.ibg).length; el.hidden = !k; el.querySelector("b").textContent = fmtNum(k); });
   $("ib-dn").textContent = IB.dq.trim() ? `${fmtNum(n)} dari ${fmtNum(hit.length)} dokumen` : ""; $("ib-d0").hidden = n > 0 || !hit.length;
 }
 async function ibPutaway() {
   if (IB.doc) return ibPlanHtml();
   const docs = IB.docs = await ibDocs();
   const hit = docs.map(ibDocHit), nHit = hit.filter(Boolean).length, sisa = ibSum(docs.map((d) => ({ qty: d.total - d.done })), () => true);
-  const body = docs.map((d, i) => `<div class="ib-dr" data-ibdoc="${i}" ${hit[i] ? "" : "hidden"}><div class="ib-dm ib-cols"><div class="ib-m1"><div class="ib-qt"><b>${esc(d.no)}</b>${d.done ? `<span class="badge b-low">${fmtNum(d.done)}/${fmtNum(d.total)} ditempatkan</span>` : ""}</div><small>${esc(d.info)}</small></div><div class="ib-dt">${d.at ? `<small><span class="ib-ci">${trDt(d.at)}</span></small>` : ""}${d.who ? `<small>${ibWho("Petugas", d.who)}</small>` : ""}</div>${S.wh ? "" : ibWhTag(d.loc)}<div class="ib-dq"><span><b>${fmtNum(d.total - d.done)}</b> pcs</span></div></div>${ibBtn("plan", "<span>Rekomendasi </span>Rak", `data-i="${i}" aria-label="Rekomendasi Rak ${esc(d.no)}"`, "pri")}</div>`).join("");
-  return `<div class="pagehead"><p class="lede">Rekomendasi rak tujuan berdasarkan kapasitas bin dan lokasi artikel sejenis.</p>${ibWhSel()}</div>
+  const body = docs.map((d, i) => ibSlaHead(docs, i) + `<div class="ib-dr ${d.sla.k ? "" : "hot"}" data-ibdoc="${i}" ${hit[i] ? "" : "hidden"}><div class="ib-dm ib-cols"><div class="ib-m1"><div class="ib-qt"><b>${esc(d.no)}</b>${d.sla.tag}${d.sla.k ? "" : '<span class="badge b-bad">Prioritas</span>'}${d.done ? `<span class="badge b-low">${fmtNum(d.done)}/${fmtNum(d.total)} ditempatkan</span>` : ""}</div><small>${esc(d.info)}</small></div><div class="ib-dt">${d.arr ? `<small><span class="ib-ci">Datang ${trDt(d.arr.arrived_at)}</span></small>` : ""}${d.at ? `<small><span class="${d.arr ? "" : "ib-ci"}">${d.put && !d.billNo ? "Dibuat" : "BIL"} ${trDt(d.at)}</span></small>` : ""}${d.arr ? "" : "<small>tanpa check in</small>"}${d.who ? `<small>${ibWho("Petugas", d.who)}</small>` : ""}</div>${S.wh ? "" : ibWhTag(d.loc)}<div class="ib-dq"><span><b>${fmtNum(d.total - d.done)}</b> pcs</span></div></div>${ibBtn("plan", "<span>Rekomendasi </span>Rak", `data-i="${i}" aria-label="Rekomendasi Rak ${esc(d.no)}"`, "pri")}</div>`).join("");
+  return `<div class="pagehead"><p class="lede">${IB_SLA} Dokumen tanpa check in dihitung dari jam BIL.</p>${ibWhSel()}</div>
     ${IB.dwarn ? `<div class="pk-msg err" style="margin:0 0 12px">${esc(IB.dwarn)}</div>` : ""}
-    <section class="panel ib-dl"><h3>Antrean Putaway</h3><div class="sub">${docs.length ? `<b>${fmtNum(docs.length)}</b> dokumen · <b>${fmtNum(sisa)}</b> pcs belum ditempatkan` : ""}${IB.dold ? `${docs.length ? " · " : ""}${fmtNum(IB.dold)} dokumen lebih dari 60 hari tidak ditampilkan` : ""}</div>${docs.length ? `<div class="ib-row"><input id="ib-dq" type="search" class="ac-in" style="flex:1 1 180px" value="${esc(IB.dq)}" placeholder="Cari nomor BIL, PUT, PO, atau vendor" aria-label="Cari dokumen putaway" autocomplete="off"><span class="sub" id="ib-dn" role="status">${IB.dq.trim() ? `${fmtNum(nHit)} dari ${fmtNum(docs.length)} dokumen` : ""}</span></div><div class="empty" id="ib-d0" ${nHit ? "hidden" : ""}>Dokumen tidak ditemukan. Periksa nomor dan pilihan gudangnya. Dokumen yang telah selesai atau dibatalkan tidak ditampilkan di sini.</div>` : ""}${body || '<div class="empty">Seluruh barang telah ditempatkan.</div>'}</section>`;
+    <section class="panel ib-dl"><h3>Antrean Putaway</h3><div class="sub">${docs.length ? `<b>${fmtNum(docs.length)}</b> dokumen · <b>${fmtNum(sisa)}</b> pcs belum ditempatkan · urut: prioritas, batas SLA, lalu waktu datang ${ibSlaWarn()}` : ""}${IB.dold ? `${docs.length ? " · " : ""}${fmtNum(IB.dold)} dokumen lebih dari 60 hari tidak ditampilkan` : ""}</div>${docs.length ? `<div class="ib-row"><input id="ib-dq" type="search" class="ac-in" style="flex:1 1 180px" value="${esc(IB.dq)}" placeholder="Cari nomor BIL, PUT, PO, atau vendor" aria-label="Cari dokumen putaway" autocomplete="off"><span class="sub" id="ib-dn" role="status">${IB.dq.trim() ? `${fmtNum(nHit)} dari ${fmtNum(docs.length)} dokumen` : ""}</span></div><div class="empty" id="ib-d0" ${nHit ? "hidden" : ""}>Dokumen tidak ditemukan. Periksa nomor dan pilihan gudangnya. Dokumen yang telah selesai atau dibatalkan tidak ditampilkan di sini.</div>` : ""}${body || '<div class="empty">Seluruh barang telah ditempatkan.</div>'}</section>`;
 }
 async function ibOpen(d) {
   const olds = await ibData(sb.from("inb_putaway_plans").select("doc_no,lines,created_at,created_by").in("doc_no", [d.no, d.billNo].filter(Boolean)));
